@@ -308,20 +308,27 @@ fn skills(app: &mut App, ui: &mut Ui) {
 }
 
 // ============================================================================================== Qualities
+fn esc(t: &str) -> String { t.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;") }
+
+/// An entry's own text, read from the user's PDF of its book when it's next to the program ("From your copy of …"):
+/// this app ships no book text. Without the PDF (or if the entry isn't found in it) the book and page instead, with a hint.
+pub fn book_html(src: &str, page: &str, name: &str) -> String {
+    match crate::books::entry(src, page, name) {
+        Some(t) => format!("<p><i>From your copy of {}{}:</i></p>{}", esc(crate::books::have(src).unwrap_or(src)),
+                           if page.is_empty() { String::new() } else { format!(", p.{}", esc(page)) },
+                           t.split('\n').map(|l| format!("<p>{}</p>", esc(l))).collect::<String>()),
+        None => format!("<p>{}</p><p><i>{}</i></p>",
+                        if page.is_empty() { format!("See {}.", esc(src)) } else { format!("See {} p.{}.", esc(src), esc(page)) },
+                        if crate::books::have(src).is_some() { "Not found in your PDF: see the page." }
+                        else { "Put your PDF of this book next to the program to read the text here (File > Rulebook PDFs)." }),
+    }
+}
+
 pub fn quality_detail_pub(q: &V) -> String { quality_detail(q) }
 fn quality_detail(q: &V) -> String {
-    // the book's own text, read from the user's PDF when it's next to the program (this app ships no book text)
     let (src, page, name) = (q["src"].py(), q["page"].py(), q["name"].py());
-    let esc = |t: &str| t.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;");
-    let effect = match crate::books::entry(&src, &page, &name) {
-        Some(t) => format!("<p><i>From your copy of {}, p.{}:</i></p>{}", esc(crate::books::have(&src).unwrap_or(&src)), esc(&page),
-                           t.split('\n').map(|l| format!("<p>{}</p>", esc(l))).collect::<String>()),
-        None => format!("<p>{}</p><p><i>{}</i></p>", esc(&q.get_or("effect", V::from("")).py()),
-                        if crate::books::have(&src).is_some() { "Not found in your PDF: see the page." }
-                        else { "Put your PDF of this book next to the program to read the text here (File > Rulebook PDFs)." }),
-    };
     format!("<h3>{}</h3><p><b>{}</b> · {} Karma per level · max level {} · {} p.{}</p>{}{}", esc(&name), q["type"].py(), q["karma"].py(), q["max"].py(),
-            esc(&src), esc(&page), if q["note"].truthy() { format!("<p><i>{}</i></p>", esc(&q["note"].py())) } else { String::new() }, effect)
+            esc(&src), esc(&page), if q["note"].truthy() { format!("<p><i>{}</i></p>", esc(&q["note"].py())) } else { String::new() }, book_html(&src, &page, &name))
 }
 
 fn qualities(app: &mut App, ui: &mut Ui) {
@@ -554,6 +561,13 @@ fn contacts(app: &mut App, ui: &mut Ui) {
         if ui.button("Add martial art style").clicked() { app.ch["martial_arts"].push(d! {"style" => dt.data["martial_arts"][0]["name"].clone(), "extra" => 0, "names" => ""}); }
         ui.label(format!("Martial arts Karma: {}", num(&r["ma_karma"])));
     });
+    // each chosen style's text (from the user's PDF of its book, or where to find it)
+    let chosen: Vec<String> = app.ch["martial_arts"].l().iter().map(|m| m["style"].py()).filter(|n| !n.is_empty()).collect();
+    for n in chosen {
+        if let Some(st) = dt.data["martial_arts"].l().iter().find(|m| m["name"].py() == n) {
+            ui.group(|ui| html_label(ui, &format!("<h3>{}</h3>{}", esc(&n), book_html(&st["src"].py(), &st["page"].py(), &n))));
+        }
+    }
 }
 
 // ============================================================================================== Magic & Resonance
@@ -561,14 +575,19 @@ fn spell_detail(s: &V) -> String {
     format!("<h3>{}</h3><p>{}{} · Type {} · Range {} · Duration {} · Drain {}{} · {}</p>", s["name"].py(), s["category"].py(),
             if s["subtype"].truthy() { format!(" · {}", s["subtype"].py()) } else { String::new() }, s["type"].py(), s["range"].py(), s["duration"].py(), s["drain"].py(),
             if s["damage"].truthy() { format!(" · Damage {}", s["damage"].py()) } else { String::new() }, s["src"].py())
+        + &book_html(&s["src"].py(), &s["page"].py(), &s["name"].py())
 }
 fn power_detail(p: &V) -> String {
     let mut extra = String::new();
     if p["battr"].truthy() { extra = format!(" · +{} {} per level", p["bonus"].py(), if p["battr"].s() == "DETAIL" { "chosen attribute".into() } else { p["battr"].py() }); }
     if p["init"].truthy() { extra += &format!(" · +{} initiative die per level", p["init"].py()); }
     format!("<h3>{}</h3><p>{} PP per level · max level {}{extra} · {}</p>", p["name"].py(), p["pp"].py(), p["max"].py(), p["src"].py())
+        + &book_html(&p["src"].py(), &p["page"].py(), &p["name"].py())
 }
-fn form_detail(f: &V) -> String { format!("<h3>{}</h3><p>Fade {} · Duration {} · {}</p>", f["name"].py(), f["fade"].py(), f["duration"].py(), f["src"].py()) }
+fn form_detail(f: &V) -> String {
+    format!("<h3>{}</h3><p>Fade {} · Duration {} · {}</p>", f["name"].py(), f["fade"].py(), f["duration"].py(), f["src"].py())
+        + &book_html(&f["src"].py(), &f["page"].py(), &f["name"].py())
+}
 fn cell(v: &V) -> String { if v.is_none() { String::new() } else { v.py() } }
 
 fn magic(app: &mut App, ui: &mut Ui) {
@@ -746,8 +765,7 @@ fn gear_detail(g: &V) -> String {
     if g["ib"].truthy() || g["ir"].truthy() { bits.push(format!("Initiative dice +{}{}", num(&g["ib"]), if g["ir"].truthy() { format!(" +{}×Rating", num(&g["ir"])) } else { String::new() })); }
     if g["dv"].truthy() { bits.push(format!("DV {}", g["dv"].py())); }
     if g["ar"].truthy() { bits.push(format!("AR {}", g["ar"].py())); }
-    format!("<h3>{}</h3><p>{}</p><p>{}</p><p><i>{}{}</i></p>", g["name"].py(), bits.join(" · "), g["stats"].py(), g["src"].py(),
-            if g["page"].py() != "" { format!(" p.{}", g["page"].py()) } else { String::new() })
+    format!("<h3>{}</h3><p>{}</p><p>{}</p>{}", g["name"].py(), bits.join(" · "), g["stats"].py(), book_html(&g["src"].py(), &g["page"].py(), &g["name"].py()))
 }
 
 fn gear(app: &mut App, ui: &mut Ui) {

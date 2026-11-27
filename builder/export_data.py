@@ -114,6 +114,14 @@ data = {
     "cf": {"seat_factor": g["CF_SEAT_FACTOR"], "seat_factor_areas": g["CF_SEAT_FACTOR_AREAS"], "extra_areas": g["CF_EXTRA_AREAS"],
            "add": g["CF_ADD"], "use": {k: list(v) for k, v in g["CF_USE"].items()}},          # weapon accessory -> Top / Barrel / Under / Top or Under (mounts.py)
 }
+# printed pages of spells, adept powers, complex forms and martial arts styles (find_pages.py; facts only), so the app can
+# point to them and read their text from the user's own PDFs
+_ITEM_PAGES = os.path.join(BUILDER, "item_pages.json")
+if os.path.exists(_ITEM_PAGES):
+    _pg = json.load(open(_ITEM_PAGES, encoding="utf-8"))
+    for _k in ("spells", "powers", "forms", "martial_arts"):
+        for _x in data[_k]:
+            _x["page"] = _pg.get(_k, {}).get(_x["name"], "")
 os.makedirs(os.path.dirname(OUT), exist_ok=True)
 with open(OUT, "w", encoding="utf-8") as f:
     json.dump(data, f, ensure_ascii=False, separators=(",", ":"))

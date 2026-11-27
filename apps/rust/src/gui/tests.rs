@@ -1037,4 +1037,9 @@ fn rulebook_pdfs_menu() {
     let q = rules::data().data["qualities"].l().iter().find(|q| q["name"].s() == "Catlike").unwrap().clone();
     let html = super::pages::quality_detail_pub(&q);
     assert!(html.contains("See Core (HK) p.") && html.contains("next to the program"), "{html}");
+    // spells, powers, complex forms, gear and martial arts styles point to their page too (pages from builder/find_pages.py)
+    let spell = rules::data().data["spells"].l().iter().find(|x| x["name"].s() == "Acid Stream").unwrap().clone();
+    assert_eq!(spell["page"].py(), "132");
+    assert!(super::pages::book_html("Core (HK)", "132", "Acid Stream").contains("See Core (HK) p.132."));
+    assert!(super::pages::book_html("Firing Squad", "", "Aikido").contains("See Firing Squad."));
 }
