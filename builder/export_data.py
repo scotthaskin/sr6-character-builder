@@ -122,6 +122,17 @@ if os.path.exists(_ITEM_PAGES):
     for _k in ("spells", "powers", "forms", "martial_arts"):
         for _x in data[_k]:
             _x["page"] = _pg.get(_k, {}).get(_x["name"], "")
+# the book's heading for items whose name in our data differs from it ("Cyberlimb: Foot (obvious)" -> "Cyberlimbs"),
+# found with apps/rust/src/bin/find_aliases.rs and reviewed by hand (builder/item_aliases.json; names and pages only):
+# the app reads that heading from the user's PDF when the item's own name isn't found (section = a broader heading)
+_ALIASES = os.path.join(BUILDER, "item_aliases.json")
+if os.path.exists(_ALIASES):
+    _al = json.load(open(_ALIASES, encoding="utf-8"))
+    for _k, _v in _al.items():
+        for _x in data[_k]:
+            if _x["name"] in _v:
+                _a = _v[_x["name"]]
+                _x["book_name"], _x["book_page"], _x["book_section"] = _a["heading"], _a["page"], _a["section"]
 os.makedirs(os.path.dirname(OUT), exist_ok=True)
 with open(OUT, "w", encoding="utf-8") as f:
     json.dump(data, f, ensure_ascii=False, separators=(",", ":"))

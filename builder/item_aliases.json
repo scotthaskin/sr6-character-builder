@@ -1,0 +1,758 @@
+{
+ "gear": {
+  "All in the Reflexes PACK": {
+   "heading": "All in the Reflexes",
+   "page": 62,
+   "section": false
+  },
+  "Ammo: Assault Cannon, Handloaded (10 rounds)": {
+   "heading": "Handloaded Ammo",
+   "page": 39,
+   "section": false
+  },
+  "Ammo: Assault Cannon, Match-Grade (10 rounds)": {
+   "heading": "Match-Grade Ammo",
+   "page": 39,
+   "section": false
+  },
+  "Ammo: DMSO rounds (10)": {
+   "heading": "Ammo",
+   "page": 261,
+   "section": false
+  },
+  "Ammo: Heavy Pistol/SMG, Handloaded (10 rounds)": {
+   "heading": "Handloaded Ammo",
+   "page": 39,
+   "section": false
+  },
+  "Ammo: Heavy Pistol/SMG, Match-Grade (10 rounds)": {
+   "heading": "Match-Grade Ammo",
+   "page": 39,
+   "section": false
+  },
+  "Ammo: Heavy Pistol/SMG, Stick-n-Shock (10 rounds)": {
+   "heading": "Stick-n-Shock",
+   "page": 262,
+   "section": false
+  },
+  "Ammo: Hold-out/Light Pistol/Machine Pistol, Match-Grade (10 rounds)": {
+   "heading": "Match-Grade Ammo",
+   "page": 39,
+   "section": false
+  },
+  "Ammo: Machine Gun, Handloaded (10 rounds)": {
+   "heading": "Handloaded Ammo",
+   "page": 39,
+   "section": false
+  },
+  "Ammo: Machine Gun, Match-Grade (10 rounds)": {
+   "heading": "Match-Grade Ammo",
+   "page": 39,
+   "section": false
+  },
+  "Ammo: Machine Gun, Stick-n-Shock (10 rounds)": {
+   "heading": "Stick-n-Shock",
+   "page": 262,
+   "section": false
+  },
+  "Ammo: Rifle, APDS (10 rounds)": {
+   "heading": "APDS",
+   "page": 262,
+   "section": false
+  },
+  "Ammo: Rifle, Caseless (10 rounds)": {
+   "heading": "Ammo",
+   "page": 261,
+   "section": false
+  },
+  "Ammo: Rifle, Explosive (10 rounds)": {
+   "heading": "Ammo",
+   "page": 261,
+   "section": false
+  },
+  "Ammo: Rifle, Flechette (10 rounds)": {
+   "heading": "Flechette",
+   "page": 262,
+   "section": false
+  },
+  "Ammo: Rifle, Gel (10 rounds)": {
+   "heading": "Gel",
+   "page": 262,
+   "section": false
+  },
+  "Ammo: Rifle, Handloaded (10 rounds)": {
+   "heading": "Handloaded Ammo",
+   "page": 39,
+   "section": false
+  },
+  "Ammo: Rifle, Match-Grade (10 rounds)": {
+   "heading": "Match-Grade Ammo",
+   "page": 39,
+   "section": false
+  },
+  "Ammo: Rifle, Regular (10 rounds)": {
+   "heading": "Regular",
+   "page": 262,
+   "section": false
+  },
+  "Ammo: Rifle, Stick-n-Shock (10 rounds)": {
+   "heading": "Stick-n-Shock",
+   "page": 262,
+   "section": false
+  },
+  "Ammo: Shotgun, APDS (10 rounds)": {
+   "heading": "APDS",
+   "page": 262,
+   "section": false
+  },
+  "Ammo: Shotgun, Caseless (10 rounds)": {
+   "heading": "Ammo",
+   "page": 261,
+   "section": false
+  },
+  "Ammo: Shotgun, Explosive (10 rounds)": {
+   "heading": "Ammo",
+   "page": 261,
+   "section": false
+  },
+  "Ammo: Shotgun, Flechette (10 rounds)": {
+   "heading": "Flechette",
+   "page": 262,
+   "section": false
+  },
+  "Ammo: Shotgun, Gel (10 rounds)": {
+   "heading": "Gel",
+   "page": 262,
+   "section": false
+  },
+  "Ammo: Shotgun, Handloaded (10 rounds)": {
+   "heading": "Handloaded Ammo",
+   "page": 39,
+   "section": false
+  },
+  "Ammo: Shotgun, Match-Grade (10 rounds)": {
+   "heading": "Match-Grade Ammo",
+   "page": 39,
+   "section": false
+  },
+  "Ammo: Shotgun, Regular (10 rounds)": {
+   "heading": "Regular",
+   "page": 262,
+   "section": false
+  },
+  "Ammo: Shotgun, Stick-n-Shock (10 rounds)": {
+   "heading": "Stick-n-Shock",
+   "page": 262,
+   "section": false
+  },
+  "Ammo: Taser darts (10)": {
+   "heading": "Taser",
+   "page": 262,
+   "section": false
+  },
+  "Ares Super Squirt": {
+   "heading": "Ares S-III Super Squirt",
+   "page": 258,
+   "section": true
+  },
+  "Ares TR-81 Transport": {
+   "heading": "Ares TR Series",
+   "page": 69,
+   "section": true
+  },
+  "Armed Suzuki Mirage PACK": {
+   "heading": "Armed Suzuki Mirage",
+   "page": 65,
+   "section": false
+  },
+  "Arrow (Iron Hawk)": {
+   "heading": "rEVOlution Arms Iron Hawk",
+   "page": 40,
+   "section": true
+  },
+  "Assault Alpenstock": {
+   "heading": "Dassault Alpenstock",
+   "page": 13,
+   "section": true
+  },
+  "Aztechnology Crawler": {
+   "heading": "Aztechnology",
+   "page": 297,
+   "section": false
+  },
+  "Blue Collar Clothes": {
+   "heading": "Blue Collar",
+   "page": 115,
+   "section": false
+  },
+  "Catalyst stick": {
+   "heading": "and catalyst stick",
+   "page": 281,
+   "section": false
+  },
+  "Chrome Dome PACK": {
+   "heading": "Chrome Dome",
+   "page": 63,
+   "section": false
+  },
+  "Close Combat Adept PACK": {
+   "heading": "Close Combat Adept",
+   "page": 50,
+   "section": false
+  },
+  "Cyberarm: Assassin PACK": {
+   "heading": "Cyberarm: Assassin",
+   "page": 64,
+   "section": false
+  },
+  "Cyberarm: Excellence PACK": {
+   "heading": "Cyberarm: Excellence",
+   "page": 63,
+   "section": false
+  },
+  "Cyberarm: Firearm PACK": {
+   "heading": "Cyberarm: Firearm",
+   "page": 64,
+   "section": false
+  },
+  "Cyberarm: Heavily Armed PACK": {
+   "heading": "Cyberarm: Heavily Armed",
+   "page": 64,
+   "section": false
+  },
+  "Cyberears 5 (expanded)": {
+   "heading": "Expanded Cybersenses",
+   "page": 160,
+   "section": true
+  },
+  "Cyberears 6 (expanded)": {
+   "heading": "Expanded Cybersenses",
+   "page": 160,
+   "section": true
+  },
+  "Cybered Covert Operative PACK": {
+   "heading": "Cybered Covert Operative",
+   "page": 52,
+   "section": false
+  },
+  "Cybereyes 5 (expanded)": {
+   "heading": "Expanded Cybersenses",
+   "page": 160,
+   "section": true
+  },
+  "Cybereyes 6 (expanded)": {
+   "heading": "Expanded Cybersenses",
+   "page": 160,
+   "section": true
+  },
+  "Cyberjack Boosters Data Processing Rating 1": {
+   "heading": "Cyberjack Boosters",
+   "page": 38,
+   "section": false
+  },
+  "Cyberleg: Hollow Boot PACK": {
+   "heading": "Cyberleg: Hollow Boot",
+   "page": 64,
+   "section": false
+  },
+  "Cyberlimb: Foot (obvious)": {
+   "heading": "Cyberlimbs",
+   "page": 288,
+   "section": false
+  },
+  "Cyberlimb: Foot (synthetic)": {
+   "heading": "Cyberlimbs",
+   "page": 288,
+   "section": false
+  },
+  "Cyberlimb: Forearm (obvious)": {
+   "heading": "Cyberlimbs",
+   "page": 288,
+   "section": false
+  },
+  "Cyberlimb: Forearm (synthetic)": {
+   "heading": "Cyberlimbs",
+   "page": 288,
+   "section": false
+  },
+  "Cyberlimb: Hand (obvious)": {
+   "heading": "Cyberlimbs",
+   "page": 288,
+   "section": false
+  },
+  "Cyberlimb: Hand (synthetic)": {
+   "heading": "Cyberlimbs",
+   "page": 288,
+   "section": false
+  },
+  "Cyberlimb: Leg (obvious)": {
+   "heading": "Cyberlimbs",
+   "page": 288,
+   "section": false
+  },
+  "Cyberlimb: Leg (synthetic)": {
+   "heading": "Cyberlimbs",
+   "page": 288,
+   "section": false
+  },
+  "Cyberlimb: Skull (obvious)": {
+   "heading": "Cyberlimbs",
+   "page": 288,
+   "section": false
+  },
+  "Cyberlimb: Skull (synthetic)": {
+   "heading": "Cyberlimbs",
+   "page": 288,
+   "section": false
+  },
+  "Cyberlimb: Torso (obvious)": {
+   "heading": "Cyberlimbs",
+   "page": 288,
+   "section": false
+  },
+  "Cyberlimb: Torso (synthetic)": {
+   "heading": "Cyberlimbs",
+   "page": 288,
+   "section": false
+  },
+  "Cyborg Torso PACK": {
+   "heading": "Cyborg Torso",
+   "page": 63,
+   "section": false
+  },
+  "Decker PACK": {
+   "heading": "Decker",
+   "page": 52,
+   "section": false
+  },
+  "Dirt Poor PACK": {
+   "heading": "Dirt Poor",
+   "page": 50,
+   "section": false
+  },
+  "Drone Rigger PACK": {
+   "heading": "Drone Rigger",
+   "page": 55,
+   "section": false
+  },
+  "Expanded reservoir (auto-injector)": {
+   "heading": "Auto-Injector",
+   "page": 39,
+   "section": false
+  },
+  "Extreme Environmental Mods": {
+   "heading": "Extreme Environmental",
+   "page": 123,
+   "section": false
+  },
+  "FN MAG-6 MMG": {
+   "heading": "FN MAG-6",
+   "page": 52,
+   "section": false
+  },
+  "Face PACK": {
+   "heading": "Face",
+   "page": 50,
+   "section": false
+  },
+  "FaceBlind Trucker's Cap": {
+   "heading": "FaceBlind Trucker’s",
+   "page": 116,
+   "section": false
+  },
+  "Fashion accessory (specialized)": {
+   "heading": "Fashion",
+   "page": 117,
+   "section": false
+  },
+  "Fashion accessory (standard)": {
+   "heading": "Fashion",
+   "page": 117,
+   "section": false
+  },
+  "Federated Boeing Blackhawk": {
+   "heading": "Federated Boeing",
+   "page": 299,
+   "section": false
+  },
+  "Full Conversion Cyborg PACK": {
+   "heading": "Full Conversion Cyborg",
+   "page": 52,
+   "section": false
+  },
+  "Full Magician PACK": {
+   "heading": "Full Magician",
+   "page": 50,
+   "section": false
+  },
+  "Full body armor helmet": {
+   "heading": "Full body armor",
+   "page": 265,
+   "section": false
+  },
+  "Gunslinger Adept PACK": {
+   "heading": "Gunslinger Adept",
+   "page": 51,
+   "section": false
+  },
+  "Gunstock Clubs": {
+   "heading": "Clubs",
+   "page": 13,
+   "section": false
+  },
+  "Heavy weapon mount": {
+   "heading": "Weapon Mounts",
+   "page": 295,
+   "section": false
+  },
+  "Hellfire": {
+   "heading": "Ares Hellfire",
+   "page": 142,
+   "section": true
+  },
+  "Hidden Armor Torso PACK": {
+   "heading": "Hidden Armor Torso",
+   "page": 63,
+   "section": false
+  },
+  "Implant weapon: external clip port": {
+   "heading": "cyber implant weapons",
+   "page": 290,
+   "section": true
+  },
+  "Increased spectrum nor Action": {
+   "heading": "Increased Spectrum Hearing",
+   "page": 36,
+   "section": true
+  },
+  "Injection bolt": {
+   "heading": "Injection Arrow/Bolt",
+   "page": 250,
+   "section": true
+  },
+  "Large Turreted Weapon Mount": {
+   "heading": "Weapon Mounts",
+   "page": 142,
+   "section": false
+  },
+  "Leech symbiont: sac": {
+   "heading": "Leech Symbionts",
+   "page": 73,
+   "section": false
+  },
+  "Manual operation (weapon mount)": {
+   "heading": "Weapon Mounts",
+   "page": 295,
+   "section": false
+  },
+  "Max Hardware Decker PACK": {
+   "heading": "Max Hardware Decker",
+   "page": 54,
+   "section": false
+  },
+  "Molotov": {
+   "heading": "molotov cocktail",
+   "page": 157,
+   "section": true
+  },
+  "Mortimer of London Berwick Suit": {
+   "heading": "Mortimer of London Suits",
+   "page": 52,
+   "section": false
+  },
+  "Mortimer of London Crimson Sky Suit": {
+   "heading": "Mortimer of London Suits",
+   "page": 52,
+   "section": false
+  },
+  "Move-by-wire system 1": {
+   "heading": "Move-By-Wire (Rating 1-2)",
+   "page": 42,
+   "section": false
+  },
+  "Move-by-wire system 2": {
+   "heading": "Move-By-Wire (Rating 1-2)",
+   "page": 42,
+   "section": false
+  },
+  "Oerlikon-90": {
+   "heading": "Ruhrmetall Oerlikon-90",
+   "page": 147,
+   "section": true
+  },
+  "Onotari Arms Rhino Hunter A/B": {
+   "heading": "onotari arms",
+   "page": 37,
+   "section": false
+  },
+  "Parashield DART pistol": {
+   "heading": "Parashield DART Series",
+   "page": 258,
+   "section": true
+  },
+  "Pilum ATM": {
+   "heading": "Pilum MPAT",
+   "page": 58,
+   "section": true
+  },
+  "Pixel Tag Drone-Mounted Sprayer": {
+   "heading": "Tag Sprayer",
+   "page": 124,
+   "section": false
+  },
+  "Pixel Tag Handheld Sprayer": {
+   "heading": "Handheld Pixel",
+   "page": 124,
+   "section": false
+  },
+  "Pixel Tag Personal Controller": {
+   "heading": "Pixel Tag Controller",
+   "page": 123,
+   "section": false
+  },
+  "Pixel Tag Professional Controller": {
+   "heading": "Pixel Tag Controller",
+   "page": 123,
+   "section": false
+  },
+  "Railgun ammo LK1 (each)": {
+   "heading": "Railgun Ammo",
+   "page": 142,
+   "section": false
+  },
+  "Railgun ammo LK2 (each)": {
+   "heading": "Railgun Ammo",
+   "page": 142,
+   "section": false
+  },
+  "Railgun ammo LK3 (each)": {
+   "heading": "Railgun Ammo",
+   "page": 142,
+   "section": false
+  },
+  "Railgun ammo LK4 (each)": {
+   "heading": "Railgun Ammo",
+   "page": 142,
+   "section": false
+  },
+  "Rapid Transit Basic": {
+   "heading": "Rapid Transit",
+   "page": 51,
+   "section": false
+  },
+  "Rapid Transit Diamond": {
+   "heading": "Rapid Transit",
+   "page": 51,
+   "section": false
+  },
+  "Rapid Transit Elite": {
+   "heading": "Rapid Transit",
+   "page": 51,
+   "section": false
+  },
+  "Rapid Transit Platinum": {
+   "heading": "Rapid Transit",
+   "page": 51,
+   "section": false
+  },
+  "Red Fox": {
+   "heading": "rEVOlution Arms Red Fox",
+   "page": 44,
+   "section": true
+  },
+  "Rocket, fragmentation": {
+   "heading": "Fragmentation",
+   "page": 263,
+   "section": false
+  },
+  "Shadowland BBS Basic (per month)": {
+   "heading": "Shadowland BBS",
+   "page": 88,
+   "section": false
+  },
+  "Shadowland BBS Premium (per month)": {
+   "heading": "Shadowland BBS",
+   "page": 88,
+   "section": false
+  },
+  "Shadowland BBS Single Use query": {
+   "heading": "Shadowland BBS",
+   "page": 88,
+   "section": false
+  },
+  "Shadowland BBS VIP (per month)": {
+   "heading": "Shadowland BBS",
+   "page": 88,
+   "section": false
+  },
+  "Shiawase Arms Tactical Model 69": {
+   "heading": "shiawase arm",
+   "page": 42,
+   "section": false
+  },
+  "Shiawase Cyber-6": {
+   "heading": "Cyberdecks",
+   "page": 267,
+   "section": false
+  },
+  "Sidecar": {
+   "heading": "Trailers and Sidecars",
+   "page": 127,
+   "section": true
+  },
+  "Small Turreted Weapon Mount": {
+   "heading": "Weapon Mounts",
+   "page": 142,
+   "section": false
+  },
+  "SmartCam External": {
+   "heading": "ProCams and SmartCams",
+   "page": 159,
+   "section": true
+  },
+  "SmartCam Internal": {
+   "heading": "ProCams and SmartCams",
+   "page": 159,
+   "section": true
+  },
+  "Spell formula: Detection": {
+   "heading": "Formulas",
+   "page": 295,
+   "section": false
+  },
+  "Spell formula: Health": {
+   "heading": "Formulas",
+   "page": 295,
+   "section": false
+  },
+  "Spell formula: Illusion": {
+   "heading": "Formulas",
+   "page": 295,
+   "section": false
+  },
+  "Spell formula: Manipulation": {
+   "heading": "Formulas",
+   "page": 295,
+   "section": false
+  },
+  "Springheel Jack PACK": {
+   "heading": "Springheel Jack",
+   "page": 64,
+   "section": false
+  },
+  "Springheel Juggernaut PACK": {
+   "heading": "Springheel Juggernaut",
+   "page": 64,
+   "section": false
+  },
+  "Standard Turreted Weapon Mount": {
+   "heading": "Weapon Mounts",
+   "page": 142,
+   "section": false
+  },
+  "Standard weapon mount": {
+   "heading": "Weapon Mounts",
+   "page": 295,
+   "section": false
+  },
+  "Stealth Torso PACK": {
+   "heading": "Stealth Torso",
+   "page": 63,
+   "section": false
+  },
+  "Steel Tiger": {
+   "heading": "rEVOlution Arms Steel Tiger",
+   "page": 41,
+   "section": true
+  },
+  "Street Samurai PACK": {
+   "heading": "Street Samurai",
+   "page": 53,
+   "section": false
+  },
+  "Thick Skull PACK": {
+   "heading": "Thick Skull",
+   "page": 63,
+   "section": false
+  },
+  "Tool kit": {
+   "heading": "tools",
+   "page": 274,
+   "section": false
+  },
+  "Tool shop": {
+   "heading": "tools",
+   "page": 274,
+   "section": false
+  },
+  "Transport Rigger PACK": {
+   "heading": "Transport Rigger",
+   "page": 55,
+   "section": false
+  },
+  "Vat Job Bioware-Augmented Combat Specialist PACK": {
+   "heading": "Vat Job Bioware-Augmented",
+   "page": 53,
+   "section": false
+  },
+  "Vespae SAM": {
+   "heading": "Vespae MPAD",
+   "page": 58,
+   "section": true
+  },
+  "Weapon security system: RFID tracker": {
+   "heading": "Weapon Security System",
+   "page": 65,
+   "section": false
+  },
+  "Weapons Specialist PACK": {
+   "heading": "Weapons Specialist",
+   "page": 54,
+   "section": false
+  }
+ },
+ "qualities": {
+  "Discreet Smuggler": {
+   "heading": "Discreet Smuggler 133",
+   "page": 133,
+   "section": true
+  },
+  "Divergent Essence": {
+   "heading": "Essence Happen",
+   "page": 14,
+   "section": true
+  },
+  "Essence Regrowth": {
+   "heading": "Essence Happen",
+   "page": 14,
+   "section": true
+  },
+  "Leaking Essence": {
+   "heading": "Essence Happen",
+   "page": 14,
+   "section": true
+  }
+ },
+ "spells": {
+  "Corrode (Object)": {
+   "heading": "Demolish (Object)",
+   "page": 27,
+   "section": true
+  },
+  "Melt (Object)": {
+   "heading": "Demolish (Object)",
+   "page": 27,
+   "section": true
+  },
+  "Ram (Object)": {
+   "heading": "Demolish (Object)",
+   "page": 27,
+   "section": true
+  },
+  "Sludge (Object)": {
+   "heading": "Demolish (Object)",
+   "page": 27,
+   "section": true
+  }
+ }
+}

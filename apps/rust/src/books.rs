@@ -437,7 +437,17 @@ impl Library {
         let offset = BOOKS.iter().find(|b| b.src == src).map(|b| b.offset).unwrap_or(1);
         if self.open.as_ref().map(|o| o.0 != f).unwrap_or(true) { self.open = Document::load(&f).ok().map(|d| (f.clone(), d)); }
         let stops = self.stops.entry(src.to_string()).or_insert_with(|| book_names(src));
-        let v = self.open.as_mut().and_then(|(_, d)| entry_in(d, offset, p, name, stops));
+        let mut v = self.open.as_mut().and_then(|(_, d)| entry_in(d, offset, p, name, stops));
+        // not found under our name: the book's own heading for it, if there's one (builder/item_aliases.json, reviewed);
+        // a broader heading ("Expanded Cybersenses" for "Cybereyes 5 (expanded)") is shown as that section's text
+        if v.as_ref().map(|e| e.section.is_some()).unwrap_or(true) {
+            if let Some((heading, hp, section)) = alias_of(src, name) {
+                let a = self.open.as_mut().and_then(|(_, d)| entry_in(d, offset, hp, &heading, stops))
+                    .filter(|e| e.section.is_none())
+                    .map(|e| Entry { text: e.text, section: if section { Some(heading.clone()) } else { None } });
+                if a.is_some() { v = a; }
+            }
+        }
         self.cache.insert(key, v.clone());
         v
     }
@@ -466,8 +476,17 @@ fn related_words(name: &str) -> (Vec<String>, Vec<String>) {
     (words_of(name), words_of(&kind))
 }
 
+/// the book's heading for an item whose name in our data differs from it, its page, and whether it's a broader section
+fn alias_of(src: &str, name: &str) -> Option<(String, u32, bool)> {
+    if !crate::rules::loaded() { return None; }
+    let d = &crate::rules::data().data;
+    ["gear", "qualities", "spells", "powers", "forms", "martial_arts"].iter().find_map(|k| d[*k].l().iter()
+        .find(|x| x["name"].py() == name && x["src"].py() == src && x["book_name"].truthy())
+        .map(|x| (x["book_name"].py(), x["book_page"].py().parse().unwrap_or(0), x["book_section"].truthy())))
+}
+
 /// every entry name our data has for a book (normalised, also without a bracketed part), across all kinds of data
-fn book_names(src: &str) -> HashSet<String> {
+pub fn book_names(src: &str) -> HashSet<String> {
     let mut out = HashSet::new();
     if !crate::rules::loaded() { return out; }
     let d = &crate::rules::data().data;
