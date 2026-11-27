@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Build the Rust app for Windows and Linux; both end in <repo>/target/rust/<platform>/. Bumps the patch version first
-# (Cargo.toml) and puts it back if anything fails. Runs the spreadsheet comparison and the interaction tests first. Logs: dist/*.log
+# (Cargo.toml) and puts it back if anything fails; SR6_NO_BUMP=1 builds the version as it is (a release). Runs the spreadsheet comparison and the interaction tests first. Logs: dist/*.log
 set -uo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 cd "$HERE"
@@ -11,6 +11,7 @@ export RUSTUP_HOME="$T/rustup" PATH="$T/linux-sys/bin:$T/node/bin:$T/venv/bin:$T
 OLD="$(sed -n 's/^version = "\([0-9.]*\)"/\1/p' Cargo.toml | head -1)"
 IFS=. read -r MA MI PA <<< "$OLD"
 NEW="$MA.$MI.$((PA + 1))"
+[ -n "${SR6_NO_BUMP:-}" ] && NEW="$OLD"
 sed -i "0,/^version = \"$OLD\"/s//version = \"$NEW\"/" Cargo.toml
 echo "Version $OLD -> $NEW"
 fail() { sed -i "0,/^version = \"$NEW\"/s//version = \"$OLD\"/" Cargo.toml; echo "Build failed: version put back to $OLD"; exit 1; }

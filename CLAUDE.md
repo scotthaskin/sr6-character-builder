@@ -26,7 +26,7 @@ comment) is written in our own words, never copied. Check with `builder/check_bo
 top folder and `pdftotext`): it must print "No rulebook text found." The PDFs, and anything extracted from them
 (`builder/flow/`), are never committed.
 
-The top folder may hold your own copies of the rulebook PDFs (git-ignored). Git repository in the top folder (branch `main`); `.gitignore` keeps out the PDFs, `target/`, generated .ods/.xlsx, `.sr6` saves, venvs and build output.
+The top folder may hold your own copies of the rulebook PDFs (git-ignored). Git repository in the top folder (branch `main`, remote `origin` = public GitHub repo scotthaskin/sr6-character-builder); `.gitignore` keeps out the PDFs, `target/`, generated .ods/.xlsx, `.sr6` saves, venvs and build output.
 
 Books in the folder: Core Rulebook (City Edition - Hong Kong), Sixth World Companion, Street Wyrd, Firing Squad, Body Shop, Hack and Slash, Double Clutch, Deadly Arts, Power Plays, No Future, Lifestyles of the Shadowy & Infamous, Gun Rack, Deus ex Arcana, Smooth Operations, Shoot Straight, Null Value, Wild Life, Missions Guide v2.4. Null Value (factions, NPCs) and Wild Life (critters; its qualities are critter qualities) add no character options. The Missions Guide is used only for Section 5 "Spending Karma" (p.11).
 
@@ -145,7 +145,7 @@ The app finds the rulebook PDFs in the program's folder (`books_dir()`: the exec
 
 ## Building this copy
 
-`LICENSE` (MIT, Scott Haskin) and `README.md` (what it is, "You need the books", building, credits: ShadowrunBAV and the Roll20 sheet, unofficial / trademark notice) are in the top folder; the crate says `license = "MIT"`. Setup: `builder/venv` (`python3 -m venv venv && ./venv/bin/pip install openpyxl`); `apps/rust/.toolchain` may be a symlink to another checkout's toolchain (git-ignored either way). `./build_all.sh` builds as usual (first build: 0.3.22, 40 cases 0 differences, 36 tests; 0.3.23 added reading the user's PDFs, 38 tests; then the minor version raised to 0.4.0 on request). Before each commit run `builder/check_book_text.py` with the PDFs in the top folder (symlinks are fine; remove them afterwards if they aren't yours to keep there).
+`LICENSE` (MIT, Scott Haskin) and `README.md` (what it is, "You need the books", building, credits: ShadowrunBAV and the Roll20 sheet, unofficial / trademark notice) are in the top folder; the crate says `license = "MIT"`. Setup: `builder/venv` (`python3 -m venv venv && ./venv/bin/pip install openpyxl`); `apps/rust/.toolchain` may be a symlink to another checkout's toolchain (git-ignored either way). `./build_all.sh` builds as usual (`SR6_NO_BUMP=1 ./build_all.sh` keeps the version, for a release) (first build: 0.3.22, 40 cases 0 differences, 36 tests; 0.3.23 added reading the user's PDFs, 38 tests; then the minor version raised to 0.4.0 on request). Before each commit run `builder/check_book_text.py` with the PDFs in the top folder (symlinks are fine; remove them afterwards if they aren't yours to keep there).
 
 ## Conventions
 
