@@ -3520,7 +3520,7 @@ dependencies = [
 
 [[package]]
 name = "sr6"
-version = "0.4.1"
+version = "0.4.2"
 dependencies = [
  "bav-core",
  "indexmap 2.14.2",

@@ -227,6 +227,9 @@ fn name_forms(name: &str) -> Vec<String> {
     let unnumbered = base.trim_end_matches(|c: char| c.is_ascii_digit() || c == ' ' || c == '-');
     if unnumbered.len() > 3 && unnumbered.len() < base.len() { v.push(norm(unnumbered)); }
     if let Some(i) = base.find(',') { if i > 3 { v.push(norm(&base[..i])); } }
+    // versions described under the model's heading: "OmniStar Valkyrie II Mk. 2" -> "OmniStar Valkyrie II",
+    // "Ingram White Knight Mod 1" -> "Ingram White Knight"
+    if let Some(m) = regex::Regex::new(r"(?i)^(.{4,}?)\s+(?:mk\.?|mod|model|series)\s*[0-9ivx]+$").ok().and_then(|r| r.captures(base).map(|c| c[1].to_string())) { v.push(norm(&m)); }
     // the implanted version described under the device's own heading: "Commlink implant" -> "Commlink"
     if let Some(d) = base.strip_suffix(" implant") { v.push(norm(d)); }
     v.retain(|x| !x.is_empty());
@@ -239,11 +242,65 @@ fn name_forms(name: &str) -> Vec<String> {
 /// of its size. Lines between paragraphs are joined, hyphenated line breaks re-joined; bullets start a new line.
 /// `stops`: the other entries' names in this book (normalised): an entry also ends at a line that is one of them (gear and
 /// spell names are often bold body text, not bigger headings, and pdf-extract doesn't say which font is bold).
-pub fn entry_in(doc: &mut Document, offset: u32, printed_page: u32, name: &str, stops: &HashSet<String>) -> Option<String> {
+/// What was read for an item: its own entry, or (`section` = the heading) the opening text of the section whose table
+/// lists it, for an item that has no text of its own.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Entry { pub text: String, pub section: Option<String> }
+
+pub fn entry_in(doc: &mut Document, offset: u32, printed_page: u32, name: &str, stops: &HashSet<String>) -> Option<Entry> {
     let first = printed_page + offset;
     // the listed page and its neighbours first (a heading at the foot of one page can have its text on the next); then,
-    // for an item whose page is a table, up to 8 pages before and 4 after (descriptions usually come before the table)
+    // for an item whose page is a table, up to 8 pages before and 4 after (descriptions usually come before the table);
+    // then, for an item that's only a row in a table, the section the table is in
     entry_near(doc, first, 1, 1, name, stops).or_else(|| entry_near(doc, first, 8, 4, name, stops))
+        .map(|text| Entry { text, section: None })
+        .or_else(|| section_of(doc, first, name, stops).map(|(h, text)| Entry { text, section: Some(h) }))
+}
+
+/// An item that's only a row in a table (a small-print line starting with its name, on the listed page or a neighbour):
+/// the heading above the table that has body text under it, and that text (its opening, up to about 1,200 characters).
+fn section_of(doc: &mut Document, first: u32, name: &str, stops: &HashSet<String>) -> Option<(String, String)> {
+    let pages = doc.get_pages().len() as u32;
+    let mut lines: Vec<Line> = vec![];
+    let mut on: Vec<u32> = vec![];
+    for p in first.saturating_sub(6).max(1)..=(first + 1).min(pages) { let l = page_lines(doc, p); on.extend(std::iter::repeat(p).take(l.len())); lines.extend(l); }
+    if lines.is_empty() { return None; }
+    let mut by: HashMap<i64, usize> = HashMap::new();
+    for l in &lines { *by.entry((l.size * 2.0).round() as i64).or_default() += l.text.len(); }
+    let body = by.into_iter().max_by_key(|x| x.1).map(|x| x.0 as f64 / 2.0).unwrap_or(9.0);
+    let forms: Vec<String> = name_forms(name).into_iter().filter(|f| f.len() >= 4).collect();
+    let row = [first, first.saturating_sub(1), first + 1].iter().find_map(|&p| (0..lines.len())
+        .find(|&i| on[i] == p && lines[i].size < body - 0.8 && forms.iter().any(|f| norm(&lines[i].text).starts_with(f.as_str()))))?;
+    let digits = |t: &str| t.chars().all(|c| c.is_ascii_digit() || c == ' ');
+    // the section must be about the item (a match only in its text was too often another section): its heading names
+    // the item (two of its name's words, or all of a shorter name: "Colt Arms M-24" for the Colt M-24, "Ocelot"), or is a
+    // generic heading for its kind (every word from the item's name or type, or words like "launchers", "table":
+    // "Missile Launchers", "light pistols"); a single maker's word ("Ares", "Iron") or a category word in another
+    // product's heading ("ReaLeather Armor") isn't enough
+    let (name_w, kind_w) = related_words(name);
+    let related = |h: &str, _t: &str| {
+        let hw = words_of(h);
+        let hit = |w: &String| hw.iter().any(|x| x.starts_with(w.as_str()) || w.starts_with(x.as_str()));
+        let named = name_w.iter().filter(|w| hit(w)).count();
+        if named >= name_w.len().min(2) && named > 0 { return true; }
+        const GENERIC: &[&str] = &["launcher", "table", "series", "line", "kit", "system", "supplie", "weapon", "upgrade", "option", "accessorie"];
+        let known = |x: &String| name_w.iter().chain(kind_w.iter()).any(|w| x.starts_with(w.as_str()) || w.starts_with(x.as_str()))
+            || GENERIC.iter().any(|g| x.starts_with(g));
+        !hw.is_empty() && (named > 0 || kind_w.iter().any(|w| hit(w))) && hw.iter().all(known)
+    };
+    for i in (0..row).rev() {
+        let l = &lines[i];
+        if l.size <= body + 0.3 || l.size > body * 3.0 || digits(&l.text) || l.text.chars().count() < 3 { continue; }
+        let Some((text, _)) = collect(&lines[i + 1..], body, l.size, None, stops, &[]) else { continue };
+        // text that starts mid-sentence is the end of something else that follows this heading in reading order
+        if text.len() < 80 || text.starts_with(|c: char| c.is_lowercase()) || !related(&l.text, &text) { continue; }
+        let cut = if text.len() > 1200 {
+            let head: String = text.chars().take(1200).collect();
+            match head.rfind(". ") { Some(k) if k > 300 => format!("{} …", &head[..k + 1]), _ => format!("{head} …") }
+        } else { text };
+        return Some((l.text.clone(), cut));
+    }
+    None
 }
 
 fn entry_near(doc: &mut Document, first: u32, before: u32, after: u32, name: &str, stops: &HashSet<String>) -> Option<String> {
@@ -257,32 +314,63 @@ fn entry_near(doc: &mut Document, first: u32, before: u32, after: u32, name: &st
     for l in &lines { *by.entry((l.size * 2.0).round() as i64).or_default() += l.text.len(); }
     let body = by.into_iter().max_by_key(|x| x.1).map(|x| x.0 as f64 / 2.0).unwrap_or(9.0);
     let forms = name_forms(name);
-    // the heading: a line bigger than the body text (or, failing that, any line) whose words are the name, nearest page
-    // first (the listed one, then before, then after); it may carry a level range or a note in brackets ("Built Tough
-    // (1 to 4)"), or a stray letter from the other column
     // singular or plural ("Cyberjack" under "Cyberjacks")
-    let same = |n: String, f: &str| n == f || (n.len() > 4 && (n.strip_suffix('s') == Some(f) || f.strip_suffix('s') == Some(n.as_str())));
-    let is_name = |t: &str, f: &str| same(norm(t), f) || t.find('(').map(|k| same(norm(&t[..k]), f)).unwrap_or(false)
-        || t.rsplit_once(' ').map(|(h, last)| last.chars().count() == 1 && norm(h) == f).unwrap_or(false);
-    let find = |p: u32, big: bool| forms.iter().find_map(|f| (0..lines.len()).find(|&i| on[i] == p && (!big || lines[i].size > body + 0.3) && is_name(&lines[i].text, f)));
+    let same = |n: &str, f: &str| n == f || (n.len() > 4 && (n.strip_suffix('s') == Some(f) || f.strip_suffix('s') == Some(n)));
+    // a heading is the name: maybe with a level range or a note in brackets ("Built Tough (1 to 4)"), a stray letter from
+    // the other column, or one of several names joined by "/" ("Saab Javelin 878TI/Gladius 998TI"), where a later one may
+    // leave out the maker ("Gladius 998TI" for "Saab Gladius 998TI": the name ends with it, at least two words)
+    let one = |t: &str, f: &str| {
+        let t = t.trim();
+        same(&norm(t), f) || t.find('(').map(|k| same(&norm(&t[..k]), f)).unwrap_or(false)
+            || t.rsplit_once(' ').map(|(h, last)| last.chars().count() == 1 && norm(h) == f).unwrap_or(false)
+            || (t.split_whitespace().count() >= 2 && norm(t).len() > 5 && f.ends_with(&norm(t)))
+    };
+    let is_name = |t: &str, f: &str| one(t, f) || (t.contains('/') && t.split('/').any(|part| one(part, f)));
+    // headings that wrap onto further lines of the same size ("MEMS Tactical" / "Armor Vest") are read as one: the text
+    // of the heading block starting at line i, and the line after it
+    let block = |i: usize| {
+        let mut t = lines[i].text.clone();
+        let mut j = i + 1;
+        while j < lines.len() && j < i + 3 && on[j] == on[i] && (lines[j].size - lines[i].size).abs() < 0.3 && lines[i].size > body + 0.3 {
+            t = if t.ends_with('/') || t.ends_with('-') { format!("{t}{}", lines[j].text) } else { format!("{t} {}", lines[j].text) };
+            j += 1;
+        }
+        (t, j)
+    };
+    let starts_block = |i: usize| i == 0 || on[i - 1] != on[i] || (lines[i - 1].size - lines[i].size).abs() >= 0.3;
+    // every heading that matches, nearest page first (the listed one, then before, then after), bigger-than-body ones
+    // first; each is tried in turn until one gives text (a table can have the same title as the entry: Core's
+    // "cyberjacks" table before its "Cyberjack" text)
     let mut order: Vec<u32> = vec![first];
     for k in 1..=before.max(after) { if k <= before && first > k { order.push(first - k); } if k <= after { order.push(first + k); } }
-    let start = match order.iter().find_map(|&p| find(p, true)).or_else(|| order.iter().find_map(|&p| find(p, false))) {
-        Some(s) => s,
-        None => return run_in(&lines, &on, &order, &forms, body, stops),
-    };
-    let hsize = lines[start].size;
-    // a heading can run on to a second line ("Spirit/Sprite Affinity" / "(select classification)")
-    let mut from = start + 1;
-    while from < lines.len() && (lines[from].size - hsize).abs() < 0.3 && lines[from].text.starts_with(|c: char| c == '(' || c.is_lowercase()) { from += 1; }
-    let (text, skipped) = collect(&lines[from..], body, hsize, None, stops, &forms)?;
-    // text shared with the entries under it is only taken if it names this one ("Acid Stream is a single-target spell")
-    // or the skipped headings are the same family ("Animate Metal", "Animate Plastic", "Animate Stone"): otherwise an
-    // entry without text of its own would take the next entry's
+    let mut cands: Vec<(usize, usize)> = vec![];          // heading line, first line after the heading
+    for big in [true, false] {
+        for &p in &order {
+            for i in 0..lines.len() {
+                if on[i] != p || (big && lines[i].size <= body + 0.3) || (!big && lines[i].size > body + 0.3) { continue; }
+                let (t, after_h) = if big && starts_block(i) { block(i) } else { (lines[i].text.clone(), i + 1) };
+                if (forms.iter().any(|f| is_name(&t, f)) || forms.iter().any(|f| is_name(&lines[i].text, f))) && !cands.iter().any(|c| c.0 == i) {
+                    cands.push((i, after_h));
+                }
+            }
+        }
+    }
+    if cands.is_empty() { return run_in(&lines, &on, &order, &forms, body, stops); }
     let first_word = |t: &str| norm(t.split_whitespace().next().unwrap_or(""));
-    let family = !skipped.is_empty() && skipped.iter().all(|h| first_word(h) == first_word(name) && first_word(name).len() > 3);
-    if !skipped.is_empty() && !family && !forms.iter().any(|f| norm(&text).contains(f.as_str())) { return None; }
-    Some(text)
+    for (start, after_h) in cands {
+        let hsize = lines[start].size;
+        // a heading can run on to a line in brackets or starting lower case ("(select classification)")
+        let mut from = after_h;
+        while from < lines.len() && (lines[from].size - hsize).abs() < 0.3 && lines[from].text.starts_with(|c: char| c == '(' || c.is_lowercase()) { from += 1; }
+        let Some((text, skipped)) = collect(&lines[from..], body, hsize, None, stops, &forms) else { continue };
+        // text shared with the entries under it is only taken if it names this one ("Acid Stream is a single-target
+        // spell") or the skipped headings are the same family ("Animate Metal", "Animate Plastic"): otherwise an entry
+        // without text of its own would take the next entry's
+        let family = !skipped.is_empty() && skipped.iter().all(|h| first_word(h) == first_word(name) && first_word(name).len() > 3);
+        if !skipped.is_empty() && !family && !forms.iter().any(|f| norm(&text).contains(f.as_str())) { continue; }
+        return Some(text);
+    }
+    None
 }
 
 /// An entry whose name starts its paragraph ("I'm Into It: There are …", Body Shop): from that line to the next
@@ -334,14 +422,14 @@ fn collect(lines: &[Line], body: f64, hsize: f64, next: Option<&dyn Fn(&str) -> 
 
 /// The books found at start (or with File > Reacquire PDFs), the document open now (one at a time) and the entries
 /// read so far (so a page drawn again doesn't read the PDF again).
-pub struct Library { pub found: Vec<Found>, pub dir: PathBuf, open: Option<(PathBuf, Document)>, cache: HashMap<String, Option<String>>,
+pub struct Library { pub found: Vec<Found>, pub dir: PathBuf, open: Option<(PathBuf, Document)>, cache: HashMap<String, Option<Entry>>,
                      stops: HashMap<String, HashSet<String>> }
 
 impl Library {
     pub fn scan_dir(dir: PathBuf) -> Library { Library { found: scan(&dir), dir, open: None, cache: HashMap::new(), stops: HashMap::new() } }
     pub fn book(&self, src: &str) -> Option<&Found> { self.found.iter().find(|f| f.src == src) }
     /// an entry's text from the user's PDF of `src`, or None (no PDF, or the entry wasn't found on that page)
-    pub fn entry(&mut self, src: &str, page: &str, name: &str) -> Option<String> {
+    pub fn entry(&mut self, src: &str, page: &str, name: &str) -> Option<Entry> {
         let key = format!("{src}|{page}|{name}");
         if let Some(v) = self.cache.get(&key) { return v.clone(); }
         let f = self.book(src)?.path.clone();
@@ -353,6 +441,29 @@ impl Library {
         self.cache.insert(key, v.clone());
         v
     }
+}
+
+/// a text's words, lower case, 4+ letters (3 for a short heading's words would catch too much), without common ones,
+/// a final "s" dropped
+fn words_of(t: &str) -> Vec<String> {
+    const COMMON: &[&str] = &["with", "rating", "standard", "round", "rounds", "each", "level", "type", "model", "small",
+                              "large", "basic", "advanced", "other", "general", "item", "gear", "misc", "from", "your", "this"];
+    let mut out: Vec<String> = vec![];
+    for w in t.to_lowercase().split(|c: char| !c.is_alphanumeric()) {
+        let w = w.strip_suffix('s').filter(|x| x.len() >= 4).unwrap_or(w);
+        if w.len() >= 4 && !COMMON.contains(&w) && !out.iter().any(|o| o == w) { out.push(w.to_string()); }
+    }
+    out
+}
+
+/// words that tie a section to an item: those of its name, and (gear) of its category and type ("Ares Light Fire 70",
+/// "Ranged", "Light Pistol" -> [ares, light, fire], [ranged, light, pistol])
+fn related_words(name: &str) -> (Vec<String>, Vec<String>) {
+    let mut kind = String::new();
+    if crate::rules::loaded() {
+        if let Some(g) = crate::rules::data().data["gear"].l().iter().find(|g| g["name"].py() == name) { kind = format!("{} {}", g["cat"].py(), g["sub"].py()); }
+    }
+    (words_of(name), words_of(&kind))
 }
 
 /// every entry name our data has for a book (normalised, also without a bracketed part), across all kinds of data
@@ -376,7 +487,7 @@ static LIB: Mutex<Option<Library>> = Mutex::new(None);
 /// look for the books again (at start, and File > Reacquire PDFs)
 pub fn rescan() { let lib = Library::scan_dir(books_dir()); if let Ok(mut l) = LIB.lock() { *l = Some(lib); } }
 /// an entry's text from the user's PDF, if they have that book next to the program
-pub fn entry(src: &str, page: &str, name: &str) -> Option<String> { LIB.lock().ok()?.as_mut()?.entry(src, page, name) }
+pub fn entry(src: &str, page: &str, name: &str) -> Option<Entry> { LIB.lock().ok()?.as_mut()?.entry(src, page, name) }
 /// whether the user's PDF of a book was found
 pub fn have(src: &str) -> Option<&'static str> { LIB.lock().ok()?.as_ref()?.book(src).map(|f| f.title) }
 /// the list shown by File > Rulebook PDFs…
@@ -404,7 +515,15 @@ mod tests {
     use lopdf::{dictionary, Object, Stream};
 
     /// a two-page PDF: a cover, then a page with a heading (13 pt) and an entry (10.5 pt), titled like a rulebook
-    fn sample_pdf(path: &Path, title: &str) {
+    fn sample_pdf(path: &Path, title: &str) { sample_pages(path, title, &[
+        vec![(20.0, 700.0, "Cover")],
+        vec![(13.0, 740.0, "Night Owl"), (10.5, 720.0, "You see well in the dark and sleep by day."),
+             (10.5, 706.0, "Cost: 3 Karma"), (13.0, 680.0, "Early Bird"), (10.5, 660.0, "The opposite.")],
+        // a section whose items are only rows in its table (small print)
+        vec![(13.0, 740.0, "Widgets"), (10.5, 720.0, "Widgets come in many colours and every runner should carry one or two of them,"),
+             (10.5, 706.0, "just in case a widget is needed on a run."), (7.0, 680.0, "Blue Widget 3 100"), (7.0, 670.0, "Red Widget 4 200")],
+    ]) }
+    fn sample_pages(path: &Path, title: &str, pages: &[Vec<(f64, f64, &str)>]) {
         let mut doc = Document::with_version("1.5");
         let pages_id = doc.new_object_id();
         let font = doc.add_object(dictionary! {"Type" => "Font", "Subtype" => "Type1", "BaseFont" => "Helvetica"});
@@ -421,14 +540,13 @@ mod tests {
             Content { operations: ops }.encode().unwrap()
         };
         let mut kids = vec![];
-        for lines in [vec![(20.0, 700.0, "Cover")],
-                      vec![(13.0, 740.0, "Night Owl"), (10.5, 720.0, "You see well in the dark and sleep by day."),
-                           (10.5, 706.0, "Cost: 3 Karma"), (13.0, 680.0, "Early Bird"), (10.5, 660.0, "The opposite.")]] {
-            let c = doc.add_object(Stream::new(dictionary! {}, text(&lines)));
+        for lines in pages {
+            let c = doc.add_object(Stream::new(dictionary! {}, text(lines)));
             kids.push(Object::from(doc.add_object(dictionary! {"Type" => "Page", "Parent" => pages_id, "Contents" => c, "Resources" => res,
                                                                "MediaBox" => vec![0.into(), 0.into(), 612.into(), 792.into()]})));
         }
-        doc.objects.insert(pages_id, Object::Dictionary(dictionary! {"Type" => "Pages", "Kids" => kids, "Count" => 2}));
+        let count = kids.len() as i64;
+        doc.objects.insert(pages_id, Object::Dictionary(dictionary! {"Type" => "Pages", "Kids" => kids, "Count" => count}));
         let catalog = doc.add_object(dictionary! {"Type" => "Catalog", "Pages" => pages_id});
         let info = doc.add_object(dictionary! {"Title" => Object::string_literal(title)});
         doc.trailer.set("Root", catalog);
@@ -447,10 +565,14 @@ mod tests {
         let mut lib = Library::scan_dir(dir.clone());
         assert_eq!(lib.found.iter().map(|f| f.src).collect::<Vec<_>>(), vec!["Body Shop"], "known by what's inside, not the file name");
         // printed page 1 = the PDF's second page (the cover comes first)
-        assert_eq!(lib.entry("Body Shop", "1", "Night Owl").as_deref(), Some("You see well in the dark and sleep by day. Cost: 3 Karma"));
-        assert_eq!(lib.entry("Body Shop", "1", "Night Owl (Diurnal)").as_deref(), Some("You see well in the dark and sleep by day. Cost: 3 Karma"));
-        assert_eq!(lib.entry("Body Shop", "1", "Early Bird").as_deref(), Some("The opposite."));
+        assert_eq!(lib.entry("Body Shop", "1", "Night Owl").map(|e| e.text).as_deref(), Some("You see well in the dark and sleep by day. Cost: 3 Karma"));
+        assert_eq!(lib.entry("Body Shop", "1", "Night Owl (Diurnal)").map(|e| e.text).as_deref(), Some("You see well in the dark and sleep by day. Cost: 3 Karma"));
+        assert_eq!(lib.entry("Body Shop", "1", "Early Bird").map(|e| e.text).as_deref(), Some("The opposite."));
         assert_eq!(lib.entry("Body Shop", "1", "Missing"), None);
+        // an item that's only a row in a table: the text of the section the table is in, with its heading
+        let w = lib.entry("Body Shop", "2", "Blue Widget").unwrap();
+        assert_eq!(w.section.as_deref(), Some("Widgets"));
+        assert!(w.text.starts_with("Widgets come in many colours"), "{}", w.text);
         assert_eq!(lib.entry("Core (HK)", "1", "Night Owl"), None, "no PDF of that book");
         let _ = std::fs::remove_dir_all(&dir);
     }

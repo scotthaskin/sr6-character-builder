@@ -314,9 +314,11 @@ fn esc(t: &str) -> String { t.replace('&', "&amp;").replace('<', "&lt;").replace
 /// this app ships no book text. Without the PDF (or if the entry isn't found in it) the book and page instead, with a hint.
 pub fn book_html(src: &str, page: &str, name: &str) -> String {
     match crate::books::entry(src, page, name) {
-        Some(t) => format!("<p><i>From your copy of {}{}:</i></p>{}", esc(crate::books::have(src).unwrap_or(src)),
+        Some(e) => format!("<p><i>From your copy of {}{}{}:</i></p>{}", esc(crate::books::have(src).unwrap_or(src)),
                            if page.is_empty() { String::new() } else { format!(", p.{}", esc(page)) },
-                           t.split('\n').map(|l| format!("<p>{}</p>", esc(l))).collect::<String>()),
+                           // an item that's only a row in a table: the text of the section the table is in
+                           match &e.section { Some(h) => format!(", the section on {} (this item is in its table)", esc(h)), None => String::new() },
+                           e.text.split('\n').map(|l| format!("<p>{}</p>", esc(l))).collect::<String>()),
         None => format!("<p>{}</p><p><i>{}</i></p>",
                         if page.is_empty() { format!("See {}.", esc(src)) } else { format!("See {} p.{}.", esc(src), esc(page)) },
                         if crate::books::have(src).is_some() { "Not found in your PDF: see the page." }
