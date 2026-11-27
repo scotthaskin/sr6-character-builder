@@ -1,0 +1,46 @@
+[package]
+name = "sr6"
+version = "0.4.0"
+license = "MIT"
+edition = "2021"
+description = "Shadowrun 6E Character Builder (Tauri window, TypeScript front end)"
+build = "build.rs"
+
+[lib]
+path = "src/lib.rs"
+
+[[bin]]
+name = "SR6CharacterBuilder"
+path = "src/main.rs"
+
+[dependencies]
+serde_json = { version = "1", features = ["preserve_order"] }
+indexmap = "2"
+regex = "1"
+serde = { version = "1", features = ["derive", "rc"] }
+tauri = { version = "=2.12.7", default-features = false, features = ["wry", "compression", "common-controls-v6", "dynamic-acl", "x11", "custom-protocol"] }
+tauri-plugin-dialog = "=2.8.4"
+tauri-plugin-clipboard-manager = "=2.5.0"
+# ShadowrunBAV's rules (MIT, by reverend0): vehicles designed from scratch by Double Clutch "Build Your Dream" (p.147-157)
+# and the mods on them; pinned to a commit, updated on purpose
+# reading the user's own rulebook PDFs (src/books.rs); pure Rust, so the Windows build stays one file
+lopdf = { version = "0.42", default-features = false }
+pdf-extract = "0.12"
+bav-core = { git = "https://github.com/reverend0/ShadowrunBAV", rev = "105e3ca33fd185e161bcf3214b0b9f814f64cb43" }
+
+[profile.release]
+opt-level = 3
+lto = "thin"          # uses all cores; full LTO ("fat", 1 codegen unit) took ~3x longer for a ~5% smaller file
+strip = true
+
+# for the parity test and cargo test (build_all.sh): quick to build, fast enough to run
+[profile.quick]
+inherits = "release"
+opt-level = 1
+lto = false
+codegen-units = 256
+incremental = true
+strip = false
+
+[build-dependencies]
+tauri-build = { version = "=2.7.6", features = [] }

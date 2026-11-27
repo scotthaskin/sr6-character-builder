@@ -1,0 +1,610 @@
+//! The desktop app's state and behaviour: menus, career-mode spending confirmation / undo, dialogs. Counterpart of the
+//! App class and dialogs in apps/python-qt/sr6/gui.py. The pages are drawn by plain functions through `ui::Ui` from the
+//! character (`ch`); after a change `r = rules::compute(ch)` runs once, and in career mode a pause of COMMIT_DELAY
+//! (timed by the front end) checks the spending. The window is Tauri with a TypeScript front end (desktop.rs, web/).
+pub mod desktop;
+pub mod pages;
+pub mod ui;
+pub mod widgets;
+pub mod purchases;
+pub mod deck;
+pub mod vehicle;
+pub mod vehicle_design;
+#[cfg(test)]
+mod tests;
+
+use crate::d;
+use crate::rules;
+use crate::value::*;
+use std::time::{Duration, Instant};
+use ui::{Ev, Ui};
+use widgets::*;
+
+pub const APP_NAME: &str = "Shadowrun 6E Character Builder";
+pub const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
+pub const COMMIT_DELAY: Duration = Duration::from_millis(700);
+pub const WORK_RATE: i64 = 2000;          // Shadowrun Missions Guide v2.4 p.20: 1 Karma <-> 2,000¥
+pub const PAGES: [&str; 11] = ["Identity & Priorities", "Attributes", "Skills", "Qualities", "Contacts & Martial Arts", "Magic & Resonance",
+                               "Gear & Lifestyle", "Advanced Options", "Summary & Validation", "Career", "Character Sheet"];
+pub const DLG_BASE: i32 = 1_000_000;          // dialog widget ids start here (page widgets below)
+
+/// canonical JSON (sorted keys), like json.dumps(ch, sort_keys=True)
+pub fn snapshot(v: &V) -> String {
+    match v {
+        V::Dict(d) => {
+            let mut ks: Vec<&String> = d.keys().collect();
+            ks.sort();
+            format!("{{{}}}", ks.iter().map(|k| format!("{}: {}", serde_json::to_string(k).unwrap(), snapshot(&d[*k]))).collect::<Vec<_>>().join(", "))
+        }
+        V::List(l) => format!("[{}]", l.iter().map(snapshot).collect::<Vec<_>>().join(", ")),
+        _ => v.to_json(None),
+    }
+}
+
+#[derive(Clone)]
+pub enum Next { New, Open, OpenPath(String), Example, Quit }
+
+/// What a dialog button does
+#[derive(Clone)]
+pub enum Act {
+    Nothing,
+    AcceptSpend,
+    PutBack,
+    LockPurchases,
+    RemoveQuality(String, usize),
+    GearRemove { i: usize, with_fitted: Option<bool> },
+    SaveThen(Next),
+    DiscardThen(Next),
+}
+
+pub enum PriceThen { Buy { name: String, host: Option<usize> }, Sell { gone: Vec<usize>, paid: V, name: String } }
+pub enum PickFor { Quality(String), Spells, Powers, Forms }
+
+pub enum Dlg {
+    Message { title: String, text: String },
+    Ask { title: String, text: String, buttons: Vec<(String, Act)> },
+    Picker { picker: Picker, target: PickFor },
+    Price { title: String, text: String, label: String, amount: i64, none: bool, none_label: String, then: PriceThen },
+    Convert { to_nuyen: bool },
+    Finish { conv: i64, sure: bool },
+    SpecName { skill: String, opts: Vec<String>, name: String },
+    Deck { d: V },
+    Vehicle { d: V },
+}
+
+#[derive(Default)]
+pub struct Settings { pub recent: Vec<String>, pub lastdir: String,
+                      /// Gear page: the user's order of the gear tables, and the collapsed ones (by title)
+                      pub gear_order: Vec<String>, pub gear_closed: Vec<String> }
+fn settings_path() -> std::path::PathBuf {
+    let base = std::env::var("APPDATA").or_else(|_| std::env::var("XDG_CONFIG_HOME")).unwrap_or_else(|_| format!("{}/.config", std::env::var("HOME").unwrap_or_default()));
+    std::path::Path::new(&base).join("SR6Builder").join("rust-app.json")
+}
+impl Settings {
+    fn load() -> Settings {
+        let v = std::fs::read_to_string(settings_path()).ok().and_then(|t| V::parse(&t).ok()).unwrap_or(V::None);
+        let strs = |k: &str| v[k].l().iter().map(|x| x.py()).collect::<Vec<String>>();
+        Settings { recent: strs("recent"), lastdir: v["lastdir"].s().to_string(), gear_order: strs("gear_order"), gear_closed: strs("gear_closed") }
+    }
+    pub(crate) fn save(&self) {
+        if cfg!(test) { return; }          // tests don't touch the user's settings
+        let p = settings_path();
+        let _ = std::fs::create_dir_all(p.parent().unwrap());
+        let l = |x: &Vec<String>| V::List(x.iter().map(V::from).collect());
+        let v = d! {"recent" => l(&self.recent), "lastdir" => self.lastdir.as_str(), "gear_order" => l(&self.gear_order), "gear_closed" => l(&self.gear_closed)};
+        let _ = std::fs::write(p, v.to_json(Some(1)));
+    }
+}
+
+/// Per-page UI state (search boxes, catalog selection)
+#[derive(Default)]
+pub struct PageState {
+    pub q_search: String,
+    pub sp_search: String, pub pw_search: String, pub cf_search: String,
+    pub g_search: String, pub g_type: String, pub g_avail: bool, pub g_sel: Option<String>, pub g_sort: Option<(usize, bool)>, pub g_open: std::collections::HashSet<String>, pub o_collapse_empty: bool, pub o_jump: bool, pub undo_req: Option<String>,
+    pub o_search: String, pub o_type: String, pub o_sel: Option<usize>,
+    pub q_sel: Option<(String, usize)>,
+}
+
+/// What the window provides: file dialogs, the clipboard (tests run without one)
+pub trait Files: Send {
+    fn open(&self, dir: &str) -> Option<String>;
+    /// open a file of one kind (e.g. a ShadowrunBAV design, "bav"); by default the general open dialog
+    fn open_kind(&self, dir: &str, _filter: &str, _ext: &str) -> Option<String> { self.open(dir) }
+    fn save(&self, dir: &str, name: &str, filter: &str, ext: &str) -> Option<String>;
+    fn copy(&self, text: &str);
+}
+
+pub struct App {
+    pub ch: V,
+    pub r: V,
+    last_ch: V,
+    pub path: Option<String>,
+    pub dirty: bool,
+    pub page: usize,
+    pub dialogs: Vec<Dlg>,
+    pub st: PageState,
+    pub book_orders: Vec<Vec<String>>,
+    pub(crate) settings: Settings,
+    pub status_msg: String,
+    pub status_at: Option<Instant>,
+    // career mode: spending confirmation and undo (back to the last save)
+    changed_at: Option<Instant>,
+    history: Vec<String>,
+    hist_pos: usize,
+    accepted: String,
+    accepted_r: V,
+    saved_snap: String,
+    pub preconfirmed: bool,
+    /// the box being typed in (career mode: typing on in it doesn't trigger the spending question)
+    pending_id: Option<i32>,
+    pub allow_close: bool,
+    pub clipboard: Option<String>,
+    pub files: Option<Box<dyn Files>>,
+    /// set when the program should end (Quit, or closing after the save question)
+    pub quit: bool,
+}
+
+impl App {
+    pub fn new(path: Option<String>) -> App {
+        let dt = rules::data();
+        let mut lifes: Vec<&V> = dt.data["lifestyles"].l().iter().collect();
+        lifes.sort_by(|a, b| a["cost"].partial_cmp(&b["cost"]).unwrap_or(std::cmp::Ordering::Equal));
+        let book_orders = vec![dt.all_attrs.clone(), dt.skills.l().iter().map(|s| s["name"].py()).collect(), lifes.iter().map(|l| l["name"].py()).collect(),
+            dt.data["grades"].l().iter().map(|g| g["name"].py()).collect(), dt.data["metatypes"].l().iter().map(|m| m["name"].py()).collect(),
+            rules::magic_types(), strs(&rules::METHODS), rules::adv_types(), strs(&["Points", "Karma"]), strs(&rules::KNOWLEDGE_TYPES)];
+        crate::books::rescan();          // the user's rulebook PDFs next to the program
+        let ch = rules::new_character();
+        let r = rules::compute(&ch);
+        let mut app = App { last_ch: ch.clone(), ch, r, path: None, dirty: false, page: 0, dialogs: vec![], st: PageState::default(), book_orders,
+            settings: Settings::load(), status_msg: String::new(), status_at: None, changed_at: None, history: vec![], hist_pos: 0, accepted: String::new(), accepted_r: V::None,
+            saved_snap: String::new(), preconfirmed: false, pending_id: None, allow_close: false, clipboard: None, files: None, quit: false };
+        app.mark_saved();
+        if let Some(p) = path { app.open_path(&p); }
+        app
+    }
+
+    pub fn az(&self, items: &[String]) -> Vec<String> { az(items, &self.book_orders) }
+    pub fn career(&self) -> bool { self.ch["career"]["finished"].truthy() }
+    pub fn msg(&mut self, text: &str) { self.status_msg = text.to_string(); self.status_at = Some(Instant::now()); }
+    pub fn info(&mut self, title: &str, text: &str) { self.dialogs.push(Dlg::Message { title: title.into(), text: text.into() }); }
+
+    /// Karma log entry for a purchase made on another page (the log works out the cost); detail names a specialization
+    pub fn log_raise(&mut self, typ: &str, what: &str, to: V, reason: &str, detail: &str) {
+        let mut e = d! {"date" => "", "reason" => reason, "earned" => "", "type" => typ, "what" => what, "from" => "", "to" => to, "override" => ""};
+        if !detail.is_empty() { e.set("detail", detail); }
+        self.ch["career"]["karma_log"].push(e);
+    }
+
+    fn recompute(&mut self) {
+        self.r = rules::compute(&self.ch);
+        self.last_ch = self.ch.clone();
+    }
+
+    // ---------------- career mode: spending confirmation and undo ----------------
+    fn reset_history(&mut self) {
+        let snap = snapshot(&self.ch);
+        self.history = vec![snap.clone()];
+        self.hist_pos = 0;
+        self.accepted = snap;
+        self.accepted_r = self.r.clone();
+    }
+    pub fn mark_saved(&mut self) {
+        self.changed_at = None;
+        self.saved_snap = snapshot(&self.ch);
+        self.reset_history();
+    }
+    fn spent(r: &V) -> (V, V) { (r["career"]["karma"]["spent"].clone(), &r["career"]["nuyen"]["expenses"] + &r["career"]["nuyen"]["gear"]) }
+
+    /// After a pause following a change, in career mode: refuse it if Karma or nuyen would go below zero, ask before
+    /// spending (No puts it back), then record it as an undo step. In creation the state just becomes the new baseline.
+    fn commit_change(&mut self) {
+        let snap = snapshot(&self.ch);
+        if snap == self.accepted { return; }
+        let (old, r) = (self.accepted_r.clone(), self.r.clone());
+        if !(r["career"]["finished"].truthy() && old["career"]["finished"].truthy()) { self.reset_history(); return; }
+        let (ka0, ka1) = (old["career"]["karma"]["available"].clone(), r["career"]["karma"]["available"].clone());
+        let (nb0, nb1) = (old["career"]["nuyen"]["balance"].clone(), r["career"]["nuyen"]["balance"].clone());
+        let ((k0, n0), (k1, n1)) = (Self::spent(&old), Self::spent(&r));
+        let pre = std::mem::take(&mut self.preconfirmed);
+        let mut neg = vec![];
+        if ka1 < 0 && ka1 < ka0 {
+            neg.push(if k1 > k0 { format!("It costs {} Karma but only {} Karma is available ({} short).", num(&(&k1 - &k0)), num(&vmax(&V::Int(0), &ka0)), num(&-&ka1)) }
+                     else { format!("Karma would drop to {}.", num(&ka1)) });
+        }
+        if nb1 < 0 && nb1 < nb0 {
+            neg.push(if n1 > n0 { format!("It costs {} but only {} is available ({} short).", money(&(&n1 - &n0)), money(&vmax(&V::Int(0), &nb0)), money(&-&nb1)) }
+                     else { format!("Nuyen would drop to {}.", money(&nb1)) });
+        }
+        if !neg.is_empty() {          // career mode can't go below zero: refused and put back
+            let acc = self.accepted.clone();
+            self.restore(&acc);
+            self.info("Can't afford this", &format!("Can't afford this change:\n\n{}\n\nKarma and nuyen can't go below zero in career mode, so the change has been put back.",
+                neg.iter().map(|x| format!("• {x}")).collect::<Vec<_>>().join("\n")));
+            return;
+        }
+        if (k1 > k0 || n1 > n0) && !pre {
+            let mut lines = vec![];
+            if k1 > k0 { lines.push(format!("• Spend {} Karma: Karma {} → {}", num(&(&k1 - &k0)), num(&ka0), num(&ka1))); }
+            if n1 > n0 { lines.push(format!("• Spend {}: Nuyen {} → {}", money(&(&n1 - &n0)), money(&nb0), money(&nb1))); }
+            self.dialogs.push(Dlg::Ask { title: "Spend Karma / nuyen?".into(), text: format!("This change will:\n\n{}\n\nMake the change?", lines.join("\n")),
+                buttons: vec![("Yes".into(), Act::AcceptSpend), ("No".into(), Act::PutBack)] });
+            return;
+        }
+        self.accept_current();
+    }
+    fn accept_current(&mut self) {
+        self.record_purchase();
+        let snap = snapshot(&self.ch);
+        self.history.truncate(self.hist_pos + 1);
+        self.history.push(snap.clone());
+        self.hist_pos = self.history.len() - 1;
+        self.accepted = snap;
+        self.accepted_r = self.r.clone();
+    }
+    fn restore(&mut self, snap: &str) {          // a recorded state, without asking or recording it again
+        self.changed_at = None;
+        self.ch = rules::normalize(V::parse(snap).unwrap_or_else(|_| rules::new_character()));
+        self.recompute();
+        self.accepted = snap.to_string();
+        self.accepted_r = self.r.clone();
+        self.dirty = snap != self.saved_snap;
+    }
+    /// career mode: keep a change that spent nuyen / Karma on the undo list; a pay day (more income / Karma earned) clears that kind
+    fn record_purchase(&mut self) {
+        let (old_r, r) = (&self.accepted_r, &self.r);
+        if !(r["career"]["finished"].truthy() && old_r["career"]["finished"].truthy()) { return; }
+        let Ok(old) = V::parse(&self.accepted) else { return; };
+        let ((k0, n0), (k1, n1)) = (Self::spent(old_r), Self::spent(r));
+        let paid_n = r["career"]["nuyen"]["income"] > old_r["career"]["nuyen"]["income"];
+        let paid_k = r["career"]["karma"]["earned"] > old_r["career"]["karma"]["earned"];
+        let mut list: Vec<V> = self.ch["career"]["purchases"].l().to_vec();
+        list.retain(|e| !((paid_n && e["kind"].s() == "nuyen") || (paid_k && e["kind"].s() == "karma")));
+        for (kind, more, amount) in [("karma", k1 > k0, &k1 - &k0), ("nuyen", n1 > n0, &n1 - &n0)] {
+            if !more { continue; }
+            if let Some(p) = purchases::diff(&purchases::strip(&old), &purchases::strip(&self.ch)) {
+                list.push(crate::d! {"kind" => kind, "amount" => amount, "what" => purchases::describe(&self.ch, &p), "patch" => p});
+            }
+        }
+        self.ch["career"].set("purchases", V::List(list));
+    }
+    /// the character's own gear table order / collapsed tables (saved with "Save order for character"), if it has one:
+    /// becomes the window's; returns whether it had one
+    pub(crate) fn apply_gear_view(&mut self) -> bool {
+        let gv = &self.ch["gear_view"];
+        if !gv.is_dict() { return false; }
+        self.settings.gear_order = gv["order"].l().iter().map(|x| x.py()).collect();
+        self.settings.gear_closed = gv["closed"].l().iter().map(|x| x.py()).collect();
+        self.settings.save();
+        true
+    }
+    /// lock what was bought / spent so far (a pay day by hand): nothing before it can be undone; a 0¥ and a 0 Karma
+    /// row on the logs show where
+    pub(crate) fn lock_purchases(&mut self) {
+        self.ch["career"].set("purchases", V::list());
+        self.ch["career"]["nuyen_log"].push(crate::d! {"date" => "", "desc" => "Purchases locked", "income" => 0, "expense" => ""});
+        self.ch["career"]["karma_log"].push(crate::d! {"date" => "", "reason" => "Karma spending locked", "earned" => 0, "type" => "", "what" => "", "from" => "", "to" => "", "override" => ""});
+        self.after_change();
+        self.msg("Purchases and Karma spending locked: they can no longer be undone");
+    }
+    /// the last purchase ("nuyen") or Karma spend ("karma") that can still be undone
+    pub fn last_purchase(&self, kind: &str) -> Option<V> {
+        if !self.career() { return None; }
+        self.ch["career"]["purchases"].l().iter().rev().find(|e| e["kind"].s() == kind).cloned()
+    }
+    /// undo the last purchase / Karma spend: its patch backwards on the current character (a change of its own, Edit > Undo can redo it)
+    pub(crate) fn undo_purchase(&mut self, kind: &str) {
+        if !self.dialogs.is_empty() { return; }
+        if self.changed_at.take().is_some() && snapshot(&self.ch) != self.accepted { self.commit_change(); if !self.dialogs.is_empty() { return; } }
+        let list: Vec<V> = self.ch["career"]["purchases"].l().to_vec();
+        let Some(idx) = list.iter().rposition(|e| e["kind"].s() == kind) else { return; };
+        let e = list[idx].clone();
+        match purchases::revert(&purchases::strip(&self.ch), &e["patch"]) {
+            Ok(mut new) => {
+                // the same change may be on the list for both kinds (it spent nuyen and Karma): both go
+                let rest: Vec<V> = list.into_iter().filter(|x| x["patch"] != e["patch"]).collect();
+                new["career"].set("purchases", V::List(rest));
+                self.ch = new;
+                self.changed_at = None;
+                self.recompute();
+                self.accept_current();
+                self.dirty = snapshot(&self.ch) != self.saved_snap;
+                let back = if kind == "nuyen" { money(&e["amount"]) } else { format!("{} Karma", num(&e["amount"])) };
+                self.msg(&format!("Undone: {} ({back} back)", e["what"].py()));
+            }
+            Err(why) => self.info("Can't undo", &format!("Can't undo \"{}\": {why}.\n\nEdit > Undo goes back step by step since the last save.", e["what"].py())),
+        }
+    }
+    fn can_undo(&self) -> bool { self.career() && self.hist_pos > 0 }
+    fn can_redo(&self) -> bool { self.career() && self.hist_pos + 1 < self.history.len() }
+    pub(crate) fn undo(&mut self) {
+        if !self.career() || !self.dialogs.is_empty() { return; }
+        if self.changed_at.take().is_some() && snapshot(&self.ch) != self.accepted { self.commit_change(); if !self.dialogs.is_empty() { return; } }
+        if self.hist_pos > 0 { self.hist_pos -= 1; let s = self.history[self.hist_pos].clone(); self.restore(&s); }
+    }
+    pub(crate) fn redo(&mut self) {
+        if self.can_redo() && self.dialogs.is_empty() { self.hist_pos += 1; let s = self.history[self.hist_pos].clone(); self.restore(&s); }
+    }
+    /// the pause after a change is over: check the spending (the front end calls this COMMIT_DELAY after the last
+    /// change, again while a dialog is open; the tests call it directly)
+    pub fn commit_now(&mut self) {
+        if self.changed_at.is_none() || !self.dialogs.is_empty() { return; }
+        self.changed_at = None;
+        self.commit_change();
+    }
+    /// a change waits for commit_now
+    pub fn pending(&self) -> bool { self.changed_at.is_some() }
+
+    // ---------------- files ----------------
+    pub fn start_dir_pub(&self) -> String { self.start_dir() }
+    fn start_dir(&self) -> String { if self.settings.lastdir.is_empty() { std::env::var("HOME").or_else(|_| std::env::var("USERPROFILE")).unwrap_or_default() } else { self.settings.lastdir.clone() } }
+    fn add_recent(&mut self, p: &str) {
+        self.settings.recent.retain(|x| x != p);
+        self.settings.recent.insert(0, p.to_string());
+        self.settings.recent.truncate(8);
+        if let Some(dir) = std::path::Path::new(p).parent() { self.settings.lastdir = dir.to_string_lossy().into(); }
+        self.settings.save();
+    }
+    pub fn open_path(&mut self, p: &str) {
+        match rules::load(p) {
+            Ok(ch) => {
+                self.ch = ch;
+                self.path = Some(p.to_string());
+                self.dirty = false;
+                self.add_recent(p);
+                self.recompute();
+                if rules::freeze_carry(&mut self.ch, &self.r) { self.recompute(); }          // a career file from before carry-over was recorded
+                self.mark_saved();
+                self.apply_gear_view();
+            }
+            Err(e) => self.info(APP_NAME, &format!("Couldn't open {p}:\n{e}")),
+        }
+    }
+    pub(crate) fn save(&mut self) -> bool {
+        let Some(p) = self.path.clone() else { return self.save_as(); };
+        match rules::save(&self.ch, &p, APP_VERSION) {
+            Ok(()) => { self.dirty = false; self.mark_saved(); self.msg(&format!("Saved {p}")); true }
+            Err(e) => { self.info(APP_NAME, &format!("Couldn't save {p}:\n{e}")); false }
+        }
+    }
+    fn save_as(&mut self) -> bool {
+        let base = if self.ch["name"].truthy() { self.ch["name"].py() } else { "character".into() }.trim().replace(['/', '\\'], "-");
+        let Some(mut p) = self.files.as_ref().and_then(|f| f.save(&self.start_dir(), &format!("{base}.sr6"), "Shadowrun 6E character", "sr6")) else { return false; };
+        if std::path::Path::new(&p).extension().is_none() { p += ".sr6"; }
+        self.path = Some(p.clone());
+        self.add_recent(&p);
+        self.save()
+    }
+    fn go(&mut self, next: Next) {
+        match next {
+            Next::New => { self.ch = rules::new_character(); self.path = None; self.dirty = false; self.recompute(); self.mark_saved(); }
+            Next::Example => { self.ch = rules::example_character(); self.path = None; self.dirty = true; self.recompute(); self.reset_history(); }
+            Next::Open => {
+                if let Some(p) = self.files.as_ref().and_then(|f| f.open(&self.start_dir())) { self.open_path(&p); }
+            }
+            Next::OpenPath(p) => self.open_path(&p),
+            Next::Quit => { self.allow_close = true; self.quit = true; }
+        }
+        self.st.o_sel = None;
+        self.st.q_sel = None;
+    }
+    fn maybe_save_then(&mut self, next: Next) {
+        if !self.dirty { self.go(next); return; }
+        self.dialogs.push(Dlg::Ask { title: APP_NAME.into(), text: "Save changes to this character?".into(),
+            buttons: vec![("Save".into(), Act::SaveThen(next.clone())), ("Discard".into(), Act::DiscardThen(next)), ("Cancel".into(), Act::Nothing)] });
+    }
+
+    // ---------------- dialog actions ----------------
+    fn act(&mut self, a: Act) {
+        match a {
+            Act::Nothing => {}
+            Act::AcceptSpend => self.accept_current(),
+            Act::LockPurchases => self.lock_purchases(),
+            Act::PutBack => { let acc = self.accepted.clone(); self.restore(&acc); self.msg("Change put back: nothing was spent"); }
+            Act::RemoveQuality(key, i) => { self.ch[key.as_str()].lm().remove(i); }
+            Act::GearRemove { i, with_fitted } => pages::gear_remove_price(self, i, with_fitted),
+            Act::SaveThen(next) => { if self.save() { self.go(next); } }
+            Act::DiscardThen(next) => self.go(next),
+        }
+    }
+
+    /// the top dialog (drawn, or handling its event)
+    fn show_dialog(&mut self, ui: &mut Ui) {
+        let Some(top) = self.dialogs.pop() else { return; };
+        let mut keep: Option<Dlg> = None;
+        let mut action: Option<Act> = None;
+        match top {
+            Dlg::Message { title, text } => {
+                ui.title = title.clone();
+                ui.para(&text);
+                let close = ui.button("OK").clicked();
+                if !close { keep = Some(Dlg::Message { title, text }); }
+            }
+            Dlg::Ask { title, text, buttons } => {
+                ui.title = title.clone();
+                ui.para(&text);
+                ui.horizontal(|ui| { for (label, a) in &buttons { if ui.button(label).clicked() { action = Some(a.clone()); } } });
+                if action.is_none() { keep = Some(Dlg::Ask { title, text, buttons }); }
+            }
+            Dlg::Picker { mut picker, target } => match picker.show(ui) {
+                PickerResult::Open => keep = Some(Dlg::Picker { picker, target }),
+                PickerResult::Cancel => {}
+                PickerResult::Add(names) => pages::picked(self, target, names),
+            },
+            Dlg::Price { title, text, label, mut amount, mut none, none_label, then } => {
+                let mut done: Option<bool> = None;
+                ui.title = title.clone();
+                ui.width = 480.0;
+                html_label(ui, &text);
+                ui.horizontal(|ui| {
+                    ui.label(&label);
+                    ui.enabled(!none, |ui| { if let Some(v) = ui.spin_w(amount, 0, 999_999_999, false, 150.0) { amount = v; } });
+                    ui.label("¥");
+                });
+                ui.checkbox(&mut none, &none_label);
+                ui.horizontal(|ui| { if ui.button("OK").clicked() { done = Some(true); } if ui.button("Cancel").clicked() { done = Some(false); } });
+                match done {
+                    None => keep = Some(Dlg::Price { title, text, label, amount, none, none_label, then }),
+                    Some(false) => {}
+                    Some(true) => pages::price_done(self, then, if none { 0 } else { amount }),
+                }
+            }
+            Dlg::Convert { mut to_nuyen } => {
+                let (k, nu) = (self.r["career"]["karma"]["available"].clone(), self.r["career"]["nuyen"]["balance"].clone());
+                let mut done: Option<bool> = None;
+                ui.title = "Work for the Man / Work for the People".into();
+                ui.width = 540.0;
+                ui.hint("Shadowrun Missions Guide v2.4 p.20: once between adventures you may Work for the Man (trade 1 Karma for 2,000¥) or Work for the \
+                         People (trade 2,000¥ for 1 Karma); at most 1 Karma each time. It's a downtime activity, so do it only once between adventures.");
+                ui.radio(&mut to_nuyen, true, "Work for the Man: 1 Karma → 2,000¥");
+                ui.radio(&mut to_nuyen, false, "Work for the People: 2,000¥ → 1 Karma");
+                let ok = if to_nuyen { k >= 1 } else { nu >= WORK_RATE };
+                let (k1, n1) = if to_nuyen { (&k - 1, &nu + WORK_RATE) } else { (&k + 1, &nu - WORK_RATE) };
+                if ok { ui.label(format!("Karma {} → {} · Nuyen {} → {}", num(&k), num(&k1), money(&nu), money(&n1))); }
+                else { ui.colored(if to_nuyen { "Not enough Karma (needs 1)" } else { "Not enough nuyen (needs 2,000¥)" }, BAD_FG, true); }
+                ui.horizontal(|ui| {
+                    if ui.button_e(ok, "Do it").clicked() { done = Some(true); }
+                    if ui.button("Cancel").clicked() { done = Some(false); }
+                });
+                match done { None => keep = Some(Dlg::Convert { to_nuyen }), Some(false) => {}, Some(true) => pages::convert_done(self, to_nuyen) }
+            }
+            Dlg::Finish { conv, sure } => match pages::finish_dialog(self, ui, conv, sure) {
+                (Some(c), s) => keep = Some(Dlg::Finish { conv: c, sure: s }),
+                (None, _) => {}
+            },
+            Dlg::Deck { mut d } => if let deck::Done::Open = deck::show(self, ui, &mut d) { keep = Some(Dlg::Deck { d }); },
+            Dlg::Vehicle { mut d } => if let vehicle::Done::Open = vehicle::show(self, ui, &mut d) { keep = Some(Dlg::Vehicle { d }); },
+            Dlg::SpecName { skill, opts, mut name } => {
+                let mut done: Option<bool> = None;
+                ui.title = format!("{skill}: specialization");
+                ui.width = 440.0;
+                ui.label("Specialization (5 Karma; pick or type one):");
+                let mut v = V::from(name.clone());
+                if combo_edit(ui, "specname", &mut v, &opts, 320.0) { name = v.py(); }
+                ui.horizontal(|ui| {
+                    if ui.button_e(!name.trim().is_empty(), "OK").clicked() { done = Some(true); }
+                    if ui.button("Cancel").clicked() { done = Some(false); }
+                });
+                match done {
+                    None => keep = Some(Dlg::SpecName { skill, opts, name }),
+                    Some(false) => {}
+                    Some(true) => { let nm = name.trim().to_string(); self.log_raise("Specialization", &skill, V::from(""), &format!("Specialization: {nm} (Skills page)"), &nm); }
+                }
+            }
+        }
+        if let Some(k) = keep { self.dialogs.push(k); }
+        if let Some(a) = action { self.act(a); }
+    }
+
+    // ---------------- menus ----------------
+    pub fn menu(&mut self, m: &str) {
+        if !self.dialogs.is_empty() { return; }
+        match m {
+            "new" => self.maybe_save_then(Next::New),
+            "open" => self.maybe_save_then(Next::Open),
+            "save" => { self.save(); }
+            "saveas" => { self.save_as(); }
+            "example" => self.maybe_save_then(Next::Example),
+            "pdf" | "html" | "roll20" | "print" | "rules" => pages::export(self, m),
+            "books" => { let t = crate::books::report(); self.info("Rulebook PDFs", &t); }
+            "rebooks" => { crate::books::rescan(); let t = crate::books::report(); self.info("Rulebook PDFs", &t); }
+            "quit" => self.maybe_save_then(Next::Quit),
+            "undo" => self.undo(),
+            "redo" => self.redo(),
+            "about" => {
+                let dd = &rules::data().data;
+                let t = format!("{APP_NAME}\nVersion {APP_VERSION} (Rust / Tauri with a TypeScript front end)\n\nCharacter creation and career tracking for Shadowrun, Sixth World, using the \
+                    same rules and data as the spreadsheet builder.\n\nData: {} gear items, {} qualities, {} spells, {} adept powers, {} complex forms, {} metatypes, \
+                    extracted from the rulebook PDFs (Core City Edition: Hong Kong and supplements).\n\nCharacter files (.sr6) are plain JSON.\n\n\
+                    Vehicles designed from scratch use ShadowrunBAV's rules (bav-core, github.com/reverend0/ShadowrunBAV), \
+                    MIT License, Copyright (c) 2026 reverend0.",
+                    dd["gear"].len(), dd["qualities"].len(), dd["spells"].len(), dd["powers"].len(), dd["forms"].len(), dd["metatypes"].len());
+                self.info(APP_NAME, &t);
+            }
+            _ => {
+                if let Some(p) = m.strip_prefix("recent:") { self.maybe_save_then(Next::OpenPath(p.to_string())); }
+                else if let Some(k) = m.strip_prefix("page:").and_then(|x| x.parse::<usize>().ok()) { if k < PAGES.len() { self.page = k; } }
+            }
+        }
+    }
+
+    // ---------------- passes ----------------
+    /// the page drawn, with an optional pending event
+    pub fn page_pass(&mut self, ev: Option<Ev>) -> Ui {
+        let mut ui = Ui::new(0, ev);
+        pages::show(self, &mut ui);
+        ui
+    }
+    pub fn dialog_pass(&mut self, ev: Option<Ev>) -> Option<Ui> {
+        if self.dialogs.is_empty() { return None; }
+        let mut ui = Ui::new(DLG_BASE, ev);
+        self.show_dialog(&mut ui);
+        Some(ui)
+    }
+    /// an edit / click from the window
+    pub fn event(&mut self, ev: Ev) {
+        let in_dialog = ev.id() >= DLG_BASE || ev.id() == -2;
+        let typing = matches!(ev, Ev::Edit(..));
+        // career mode: a purchase / Karma spend waiting for its question locks the page: anything but more typing in
+        // the same box first asks about it, and is dropped (user's choice, Nov 2026)
+        if self.dialogs.is_empty() && !in_dialog && self.spend_pending() && !(typing && self.pending_id == Some(ev.id())) {
+            self.changed_at = None;
+            self.commit_change();
+            if !self.dialogs.is_empty() { self.msg("Confirm or cancel the purchase first"); return; }
+        }
+        let id = ev.id();
+        if !self.dialogs.is_empty() { if in_dialog { self.dialog_pass(Some(ev)); } }
+        else if !in_dialog { self.page_pass(Some(ev)); }
+        self.after_change();
+        self.pending_id = if typing { Some(id) } else { None };
+        // a click that spends (buy, a button, OK in the price dialog) asks right away; typing waits for the pause
+        if !typing && self.dialogs.is_empty() && self.spend_pending() { self.changed_at = None; self.commit_change(); }
+    }
+    /// career mode: the current change (not yet accepted) spends Karma or nuyen
+    fn spend_pending(&self) -> bool {
+        if !self.career() || self.changed_at.is_none() || !self.accepted_r["career"]["finished"].truthy() { return false; }
+        let ((k0, n0), (k1, n1)) = (Self::spent(&self.accepted_r), Self::spent(&self.r));
+        k1 > k0 || n1 > n0
+    }
+    /// after a change: recompute, then (career mode) check the spending once typing pauses
+    pub fn after_change(&mut self) {
+        if self.ch != self.last_ch {
+            self.recompute();
+            self.dirty = true;
+            self.changed_at = Some(Instant::now());
+        }
+        if let Some(t) = self.clipboard.take() { if let Some(f) = &self.files { f.copy(&t); } }
+    }
+
+    /// everything the window shows, as JSON for the front end
+    pub fn view(&mut self) -> serde_json::Value {
+        use serde_json::json;
+        let mut page = self.page_pass(None);
+        if self.ch != self.last_ch { self.after_change(); page = self.page_pass(None); }          // a page that filled in a default
+        let mut dlg = self.dialog_pass(None);
+        let (mut table, mut index) = (vec![], std::collections::HashMap::new());
+        ui::intern_opts(&mut page.blocks, &mut table, &mut index);
+        if let Some(d) = &mut dlg { ui::intern_opts(&mut d.blocks, &mut table, &mut index); }
+        let title = format!("{}{} — {APP_NAME} {APP_VERSION}", self.path.as_ref().map(|p| std::path::Path::new(p).file_name().unwrap().to_string_lossy().to_string()).unwrap_or("Untitled".into()),
+                            if self.dirty { " *" } else { "" });
+        let r = &self.r;
+        let legal = r["legal"].truthy();
+        let status = if legal { if r["career"]["finished"].truthy() { "In play" } else { "Legal" } } else { "Not legal yet" };
+        let (k, nu) = if r["career"]["finished"].truthy() { (r["career"]["karma"]["available"].clone(), r["career"]["nuyen"]["balance"].clone()) }
+                      else { (r["karma"]["remaining"].clone(), r["nuyen"]["remaining"].clone()) };
+        let mut right = vec![format!("Karma {}", num(&k)), format!("Nuyen {}", money(&nu)), format!("Essence {}", ess(&r["essence"]))];
+        if self.ch["method"].s() == "Point Buy" { right.push(format!("CP {}/100", num(&r["cp_total"]))); }
+        let dash = |v: &V| if v.truthy() { v.py() } else { rules::DASH.to_string() };
+        let name = format!("{}  ·  {}  ·  {}", if self.ch["name"].truthy() { self.ch["name"].py() } else { "Unnamed runner".into() }, dash(&self.ch["metatype"]), dash(&self.ch["magic_type"]));
+        let nav: Vec<serde_json::Value> = PAGES.iter().enumerate().map(|(i, p)| json!({"text": p, "bad": pages::issues(i, r)})).collect();
+        let status_msg = match self.status_at { Some(t) if t.elapsed() < Duration::from_secs(5) => self.status_msg.clone(), _ => String::new() };
+        json!({
+            "title": title, "name": name, "right": right, "legal": legal, "status": status, "msg": status_msg,
+            "nav": nav, "page": self.page, "blocks": page.blocks, "list": page.lists[0],
+            "dialog": dlg.as_ref().map(|d| json!({"title": d.title, "width": d.width, "blocks": d.blocks, "list": d.lists[1]})),
+            "opts": table.iter().map(|o| o.as_ref().clone()).collect::<Vec<_>>(),
+            "recent": self.settings.recent, "canUndo": self.can_undo(), "canRedo": self.can_redo(),
+            "pending": self.pending(), "commitMs": COMMIT_DELAY.as_millis() as u64,
+        })
+    }
+}

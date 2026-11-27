@@ -1,0 +1,73 @@
+{"name": "Acid Stream", "sec": "Combat", "cat": null, "vals": ["LOS", "P", "I", "5", "P, Special"], "line": 349}
+{"name": "Toxic Wave", "sec": "Combat", "cat": "Indirect Combat, Area", "vals": ["LOS (A)", "P", "I", "6", "P, Special"], "line": 355}
+{"name": "Clout", "sec": "Combat", "cat": "Indirect Combat", "vals": ["LOS", "P", "I", "3", "S"], "line": 369}
+{"name": "MAGE", "sec": "Combat", "cat": "Indirect Combat", "vals": ["LOS", "P", "I", "5", "P, Special"], "line": 371}
+{"name": "Blast", "sec": "Combat", "cat": "Indirect Combat, Area", "vals": ["LOS (A)", "P", "I", "4", "S"], "line": 376}
+{"name": "MAGE", "sec": "Combat", "cat": "Indirect Combat, Area", "vals": ["LOS (A)", "P", "I", "6", "P, Special"], "line": 378}
+{"name": "Flamestrike", "sec": "Combat", "cat": "Indirect Combat", "vals": ["LOS", "P", "I", "5", "P, Special"], "line": 389}
+{"name": "Manabolt", "sec": "Combat", "cat": "Direct Combat", "vals": ["LOS", "M", "I", "4", "P"], "line": 394}
+{"name": "Fireball", "sec": "Combat", "cat": "Indirect Combat, Area", "vals": ["LOS (A)", "P", "I", "6", "P, Special"], "line": 396}
+{"name": "Manaball", "sec": "Combat", "cat": null, "vals": ["LOS (A)", "M", "I", "5", "P"], "line": 400}
+{"name": "Ice Spear", "sec": "Combat", "cat": "Indirect Combat", "vals": ["LOS", "P", "I", "5", "P, Special"], "line": 408}
+{"name": "Powerbolt", "sec": "Combat", "cat": "Direct Combat", "vals": ["LOS", "P", "I", "4", "P"], "line": 408}
+{"name": "Ice Storm", "sec": "Combat", "cat": "Indirect Combat, Area", "vals": ["LOS (A)", "P", "I", "6", "P, Special"], "line": 412}
+{"name": "Powerball", "sec": "Combat", "cat": "Direct Combat, Area", "vals": ["LOS (A)", "P", "I", "5", "P"], "line": 412}
+{"name": "Analyze Device", "sec": "Combat", "cat": null, "vals": ["Touch", "P", "S", "2"], "line": 419}
+{"name": "Stunbolt", "sec": "Combat", "cat": "Direct Combat", "vals": ["LOS", "M", "I", "3", "S"], "line": 421}
+{"name": "Stunball", "sec": "Combat", "cat": "Direct Combat, Area", "vals": ["LOS (A)", "M", "I", "4", "S"], "line": 429}
+{"name": "Analyze Magic", "sec": "Detection", "cat": null, "vals": ["Touch", "P", "S", "3"], "line": 439}
+{"name": "Analyze Truth", "sec": "Detection", "cat": null, "vals": ["Touch", "M", "S", "3"], "line": 451}
+{"name": "Clairaudience", "sec": "Detection", "cat": null, "vals": ["Touch", "M", "S", "3"], "line": 465}
+{"name": "Clairvoyance", "sec": "Detection", "cat": null, "vals": ["Touch", "M", "S", "3"], "line": 487}
+{"name": "Mindlink", "sec": "Detection", "cat": null, "vals": ["Touch", "M", "S", "3"], "line": 491}
+{"name": "Combat Sense", "sec": "Detection", "cat": null, "vals": ["Touch", "M", "S", "3"], "line": 504}
+{"name": "Mind Probe", "sec": "Detection", "cat": null, "vals": ["Touch", "P", "S", "5"], "line": 511}
+{"name": "Detect Enemies", "sec": "Detection", "cat": null, "vals": ["Touch", "M", "S", "3"], "line": 515}
+{"name": "Detect Life", "sec": "Detection", "cat": null, "vals": ["Touch", "M", "S", "3"], "line": 530}
+{"name": "Detect Magic", "sec": "Health", "cat": null, "vals": ["Touch", "M", "S", "4"], "line": 542}
+{"name": "Antidote", "sec": "Health", "cat": null, "vals": ["Touch", "P", "P", "5"], "line": 552}
+{"name": "Decrease Attribute", "sec": "Health", "cat": null, "vals": ["Touch", "P", "S", "3"], "line": 563}
+{"name": "Cleansing Heal", "sec": "Health", "cat": null, "vals": ["Touch", "P", "P", "5"], "line": 567}
+{"name": "Cooling Heal", "sec": "Health", "cat": null, "vals": ["Touch", "P", "P", "5", "Touch"], "line": 579}
+{"name": "Heal", "sec": "Health", "cat": null, "vals": ["Touch", "P", "P", "3"], "line": 579}
+{"name": "Increase Attribute", "sec": "Health", "cat": null, "vals": ["Touch", "P", "S", "3", "heal 1 box of Stun, Ph"], "line": 591}
+{"name": "Increase Reflexes", "sec": "Illusion", "cat": null, "vals": ["Touch", "P", "S", "5", "they affect only one s"], "line": 611}
+{"name": "Agony", "sec": "Illusion", "cat": "Single-Sense", "vals": ["LOS", "M", "S", "3"], "line": 619}
+{"name": "Resist Pain", "sec": "Illusion", "cat": null, "vals": ["Touch", "M", "S", "3", "completely filled, the"], "line": 627}
+{"name": "Stabilize", "sec": "Illusion", "cat": null, "vals": ["Touch", "M", "P", "3"], "line": 637}
+{"name": "Confusion", "sec": "Illusion", "cat": "Multi-Sense", "vals": ["LOS", "M", "S", "3"], "line": 639}
+{"name": "LOS           M            S", "sec": "Illusion", "cat": "Multi-Sense", "vals": ["LOS", "P", "S", "4"], "line": 646}
+{"name": "Warming Heal", "sec": "Illusion", "cat": null, "vals": ["Touch", "P", "P", "5", "with the number equali"], "line": 653}
+{"name": "Physical Mask", "sec": "Illusion", "cat": "Multi-Sense", "vals": ["Touch", "P", "S", "4"], "line": 661}
+{"name": "Hush", "sec": "Illusion", "cat": "Single-Sense", "vals": ["Touch", "M", "S", "3", "to see through the"], "line": 671}
+{"name": "Silence", "sec": "Illusion", "cat": "Single-Sense", "vals": ["Touch", "P", "S", "4"], "line": 678}
+{"name": "Phantasm", "sec": "Illusion", "cat": "Multi-Sense", "vals": ["LOS(A)", "M", "S", "3"], "line": 681}
+{"name": "Trid Phantasm", "sec": "Illusion", "cat": null, "vals": ["LOS(A)", "P", "S", "4"], "line": 687}
+{"name": "Invisibility", "sec": "Illusion", "cat": "Single-Sense", "vals": ["Touch", "M", "S", "3", "sight. The spellcas"], "line": 696}
+{"name": "Improved Invisibility", "sec": "Illusion", "cat": "Single-Sense", "vals": ["Touch", "P", "S", "4", "phones, and other t"], "line": 702}
+{"name": "Sensor Sneak", "sec": "Illusion", "cat": "Multi-Sense", "vals": ["Touch", "P", "S", "2"], "line": 707}
+{"name": "Mask", "sec": "Illusion", "cat": "Multi-Sense", "vals": ["Touch", "M", "S", "3"], "line": 718}
+{"name": "Animate Metal", "sec": "Manipulation", "cat": null, "vals": ["LOS", "P", "L", "6"], "line": 773}
+{"name": "Animate Plastic", "sec": "Manipulation", "cat": null, "vals": ["LOS", "P", "L", "3", "ho\u2019s pursuers s"], "line": 778}
+{"name": "Animate Stone", "sec": "Manipulation", "cat": null, "vals": ["LOS", "P", "L", "5", "guard can try t"], "line": 784}
+{"name": "Animate Wood", "sec": "Manipulation", "cat": null, "vals": ["LOS", "P", "L", "4"], "line": 789}
+{"name": "Armor", "sec": "Manipulation", "cat": null, "vals": ["Touch", "P", "S", "4", "LOS(A)"], "line": 798}
+{"name": "Darkness", "sec": "Manipulation", "cat": null, "vals": ["LOS(A)", "P", "S", "3"], "line": 798}
+{"name": "Light", "sec": "Manipulation", "cat": null, "vals": ["LOS(A)", "P", "S", "3"], "line": 804}
+{"name": "Control Actions", "sec": "Manipulation", "cat": null, "vals": ["LOS", "M", "L", "4", "or lower (using Dark"], "line": 809}
+{"name": "Elemental Armor", "sec": "Manipulation", "cat": null, "vals": ["Touch", "M", "S", "5"], "line": 818}
+{"name": "Control Thoughts", "sec": "Manipulation", "cat": null, "vals": ["LOS", "M", "L", "4", "would not gain the B"], "line": 836}
+{"name": "Fling", "sec": "Manipulation", "cat": null, "vals": ["LOS", "P", "I", "5"], "line": 850}
+{"name": "Focus Burst", "sec": "Manipulation", "cat": null, "vals": ["Touch", "M", "L", "7", "Touch"], "line": 867}
+{"name": "Mystic Armor", "sec": "Manipulation", "cat": null, "vals": ["Touch", "M", "S", "3"], "line": 867}
+{"name": null, "sec": "Manipulation", "cat": null, "vals": ["LOS", "P", "S", "4"], "line": 879}
+{"name": "Levitate", "sec": "Manipulation", "cat": null, "vals": ["LOS", "P", "S", "6", "this spell, a mage"], "line": 882}
+{"name": "Physical Barrier", "sec": "Manipulation", "cat": null, "vals": ["LOS (A)", "P", "S", "6"], "line": 897}
+{"name": "Mana Barrier", "sec": "Manipulation", "cat": null, "vals": ["LOS (A)", "M", "S", "5", "spell casts a barri"], "line": 904}
+{"name": "Shape Metal", "sec": "Manipulation", "cat": null, "vals": ["LOS", "P", "S", "5"], "line": 912}
+{"name": "LOS            P            S", "sec": "Manipulation", "cat": null, "vals": ["LOS", "P", "S", "2"], "line": 918}
+{"name": "LOS            P            S", "sec": "Manipulation", "cat": null, "vals": ["LOS", "P", "S", "4"], "line": 923}
+{"name": "Shape Wood", "sec": "Manipulation", "cat": null, "vals": ["LOS", "P", "S", "3"], "line": 928}
+{"name": "Thunder", "sec": "Manipulation", "cat": null, "vals": ["LOS (A)", "P", "S", "3"], "line": 939}
+{"name": "Strengthen Wall", "sec": "Manipulation", "cat": null, "vals": ["LOS(A)", "P", "S", "4", "for 1 combat round aft"], "line": 951}
+{"name": "Vehicle Armor", "sec": "Manipulation", "cat": null, "vals": ["Touch", "P", "S", "6"], "line": 958}

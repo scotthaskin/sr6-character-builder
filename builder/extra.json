@@ -1,0 +1,1301 @@
+{
+"gunrack": [
+{
+"name": "Bates-Brown Combat Boots",
+"type": "clothing",
+"avail": "2",
+"cost": 200.0,
+"stats": "DV 3S"
+},
+{
+"name": "Hand Talons",
+"type": "blade",
+"avail": "4(L)",
+"cost": 75.0,
+"stats": "DV 2P, AR 8/—/—/—/—"
+},
+{
+"name": "Heritage Claymore",
+"type": "blade",
+"avail": "3(L)",
+"cost": 750.0,
+"stats": "DV 4P, AR 12/—/—/—/—"
+},
+{
+"name": "Tactical Hammer (short)",
+"type": "CLUB",
+"avail": "4",
+"cost": 200.0,
+"stats": "DV 2P, AR 8/—/—/—/—"
+},
+{
+"name": "Tactical Hammer",
+"type": "CLUB",
+"avail": "4",
+"cost": 300.0,
+"stats": "DV 4P, AR 9/—/—/—/—"
+},
+{
+"name": "Ash Arms Combat Chainsaw",
+"type": "exotic melee",
+"avail": "3",
+"cost": 1000.0,
+"stats": "DV 4P, AR 10/—/—/—/—"
+},
+{
+"name": "Manriki Chain",
+"type": "exotic melee",
+"avail": "2",
+"cost": 150.0,
+"stats": "DV 4S, AR 5/6/—/—/—"
+},
+{
+"name": "Urban Tribe Tomahawk Mk Ii",
+"type": "exotic melee",
+"avail": "3",
+"cost": 150.0,
+"stats": "DV 2P, AR 10/9/—/—/—"
+},
+{
+"name": "Xiphos Gladius",
+"type": "exotic melee",
+"avail": "4",
+"cost": 300.0,
+"stats": "DV 3P, AR 10/—/—/—/—"
+},
+{
+"name": "Collapsible Crossbow (light)",
+"type": "bow",
+"avail": "3(L)",
+"cost": 300.0,
+"stats": "DV 2P, Mode SS, Ammo 4(m), AR 6/8/2/—/—"
+},
+{
+"name": "Collapsible Crossbow (standard)",
+"type": "bow",
+"avail": "3(L)",
+"cost": 600.0,
+"stats": "DV 3P, Mode SS, Ammo 4(m), AR 2/10/4/2/—"
+},
+{
+"name": "Collapsible Crossbow (heavy)",
+"type": "bow",
+"avail": "4(L)",
+"cost": 850.0,
+"stats": "DV 4P, Mode SS, Ammo 4(m), AR 2/8/6/4/—"
+},
+{
+"name": "Colt Secret Agent",
+"type": "hold-out pistol",
+"avail": "3",
+"cost": 550.0,
+"stats": "DV 2P, Mode SS, Ammo 6(c), AR 9/7/—/—/—"
+},
+{
+"name": "Streetline Special",
+"type": "hold-out pistol",
+"avail": "2",
+"cost": 200.0,
+"stats": "DV 2P, Mode SS, Ammo 6(c), AR 8/8/—/—/—"
+},
+{
+"name": "Walther Palm Pistol",
+"type": "hold-out pistol",
+"avail": "2",
+"cost": 345.0,
+"stats": "DV 2P, Mode SS/BF, Ammo 6(b), AR 12/7/—/—/—"
+},
+{
+"name": "Colt America L36",
+"type": "light pistol",
+"avail": "2(L)",
+"cost": 230.0,
+"stats": "DV 2P, Mode SA, Ammo 11(c), AR 8/8/6/—/—"
+},
+{
+"name": "Hk P50",
+"type": "light pistol",
+"avail": "2(L)",
+"cost": 450.0,
+"stats": "DV 2P, Mode SA, Ammo 15(c), AR 10/8/5/—/—"
+},
+{
+"name": "Ares Predator Vi",
+"type": "heavy pistol",
+"avail": "2(L)",
+"cost": 750.0,
+"stats": "DV 3P, Mode SA/BF, Ammo 15(c), AR 10/10/8/—/—"
+},
+{
+"name": "Ares Viper Silvergun",
+"type": "heavy pistol",
+"avail": "4(L)",
+"cost": 610.0,
+"stats": "DV 4P(f), Mode SA/BF, Ammo 30(c), AR 12/8/6/—/—"
+},
+{
+"name": "Cavalier Marshal",
+"type": "heavy pistol",
+"avail": "2(L)",
+"cost": 650.0,
+"stats": "DV 3P, Mode SS/SA, Ammo 6(cy), AR 8/10/6/—/—"
+},
+{
+"name": "Hk P60 Tactical",
+"type": "heavy pistol",
+"avail": "2(L)",
+"cost": 700.0,
+"stats": "DV 3P, Mode SA, Ammo 15(c), AR 9/10/6/—/—"
+},
+{
+"name": "Nemesis Arms Praetorian Ii",
+"type": "heavy pistol",
+"avail": "3(L)",
+"cost": 500.0,
+"stats": "DV 3P, Mode SA, Ammo 12(c), AR 9/8/8/—/—"
+},
+{
+"name": "Ruger Super Warhawk",
+"type": "heavy pistol",
+"avail": "3(L)",
+"cost": 400.0,
+"stats": "DV 4P, Mode SA, Ammo 6(cy), AR 8/11/8/—/—"
+},
+{
+"name": "Steyr Tmp",
+"type": "machine pistol",
+"avail": "3(L)",
+"cost": 690.0,
+"stats": "DV 2P, Mode SA/FA, Ammo 30(c), AR 8/8/6/—/—"
+},
+{
+"name": "Ultimax 71",
+"type": "machine pistol",
+"avail": "3(L)",
+"cost": 550.0,
+"stats": "DV 2P, Mode BF/FA, Ammo 15(c), AR 10/8/8/—/—"
+},
+{
+"name": "Ingram Smartgun Xi",
+"type": "Submachine gun",
+"avail": "3(L)",
+"cost": 750.0,
+"stats": "DV 3P, Mode SA/BF, Ammo 32(c), AR 11/9/6/—/—"
+},
+{
+"name": "Colt Ms-27",
+"type": "shotgun",
+"avail": "3(L)",
+"cost": 950.0,
+"stats": "DV 4P, Mode SA/BF/FA, Ammo 12(c), AR 5/11/8/—/—"
+},
+{
+"name": "Franchi Spas-24",
+"type": "shotgun",
+"avail": "3(L)",
+"cost": 750.0,
+"stats": "DV 4P, Mode SA/BF, Ammo 10(m), AR 4/11/6/—/—"
+},
+{
+"name": "Mossberg Cmdt",
+"type": "shotgun",
+"avail": "4(L)",
+"cost": 700.0,
+"stats": "DV 4P, Mode SA/BF, Ammo 10(c), AR 4/11/7/—/—"
+},
+{
+"name": "Pjss Model 55",
+"type": "shotgun",
+"avail": "5(L)",
+"cost": 325.0,
+"stats": "DV 4P, Mode SA/BF(short), Ammo 2(b), AR 3/12/8/—/—"
+},
+{
+"name": "Pjss Model 55 (shotgun)",
+"type": "shotgun",
+"avail": "6(I)",
+"cost": 2050.0,
+"stats": "DV 5P, Mode SA/BF/FA, Ammo 12(c), AR 5/11/7/—/—"
+},
+{
+"name": "Remington Roomsweeper",
+"type": "shotgun",
+"avail": "2(L)",
+"cost": 325.0,
+"stats": "DV 5P, Mode SA, Ammo 8(m), AR 9/8/4/—/—"
+},
+{
+"name": "Ak-97",
+"type": "assault rifle",
+"avail": "2(L)",
+"cost": 2100.0,
+"stats": "DV 5P, Mode SA/BF/FA, Ammo 38(c), AR 4/11/9/7/1"
+},
+{
+"name": "Barret Model 122",
+"type": "sniper rifle",
+"avail": "6(I)",
+"cost": 15200.0,
+"stats": "DV 6P, Mode SA, Ammo 10(c), AR 1/8/11/16/14"
+},
+{
+"name": "Cavalier Crockett Ebr",
+"type": "sniper rifle",
+"avail": "5(I)",
+"cost": 9050.0,
+"stats": "DV 5P, Mode SA/BF, Ammo 20(c), AR 3/8/11/8/8"
+},
+{
+"name": "Izom Artemis",
+"type": "assault rifle",
+"avail": "4(L)",
+"cost": 1800.0,
+"stats": "DV 3P, Mode BF/FA, Ammo 8(c), AR 4/10/8/—/—"
+},
+{
+"name": "Onotari Arms Rhino Hunter A/B",
+"type": "sporting rifle",
+"avail": "4(L)",
+"cost": 12500.0,
+"stats": "DV 6P, Mode SS, Ammo 7(m), AR 1/4/11/11/10"
+},
+{
+"name": "Onotari Arms War Hound",
+"type": "assault rifle",
+"avail": "5(L)",
+"cost": 3100.0,
+"stats": "DV 5P, Mode SA/BF/FA, Ammo 38(c), AR 4/11/9/6/2"
+},
+{
+"name": "Onotari Arms War Hound (shotgun)",
+"type": "assault rifle",
+"avail": "4(L)",
+"cost": 7500.0,
+"stats": "DV 5P, Mode SA/BF, Ammo 20(m), AR 1/7/10/9/8"
+},
+{
+"name": "Ruger 101",
+"type": "sporting rifle",
+"avail": "2(L)",
+"cost": 11100.0,
+"stats": "DV 5P, Mode SA, Ammo 8(m), AR 2/6/10/12/11"
+},
+{
+"name": "Shiawase Arms Tactical Model 69",
+"type": "sniper rifle",
+"avail": "5(I)",
+"cost": 16000.0,
+"stats": "DV 6P, Mode SA, Ammo 10(m), AR 1/8/12/16/12"
+},
+{
+"name": "Yamaha Raiden",
+"type": "sniper rifle",
+"avail": "5(L)",
+"cost": 3200.0,
+"stats": "DV 4P, Mode SA/BF/FA, Ammo 60(c), AR 4/11/10/7/2"
+},
+{
+"name": "Yamaha Raiden (shotgun)",
+"type": "sniper rifle",
+"avail": "6(I)",
+"cost": 15000.0,
+"stats": "DV 7P, Mode FA, Ammo 100(belt), AR 1/10/10/10/8"
+},
+{
+"name": "Ares Arms Vigorous",
+"type": "assault cannon",
+"avail": "4(I)",
+"cost": 12500.0,
+"stats": "DV 7P, Mode SA, Ammo 15(c), AR 1/19/11/9/6"
+},
+{
+"name": "Crackshot Arms Roaring Thunder",
+"type": "machine gun",
+"avail": "4(L)",
+"cost": 5500.0,
+"stats": "DV 3P, Mode BF/FA, Ammo 100(belt), AR 4/12/10/—/—"
+},
+{
+"name": "Ingram Black Knight",
+"type": "machine gun",
+"avail": "3(L)",
+"cost": 9200.0,
+"stats": "DV 6P, Mode BF/FA, Ammo 10(m), AR 1/10/11/8/8"
+},
+{
+"name": "Ingram Valiant",
+"type": "assault cannon",
+"avail": "4(L)",
+"cost": 4175.0,
+"stats": "DV 4P, Mode SA/BF/FA, Ammo 50(c), AR 2/11/12/7/3"
+},
+{
+"name": "Panther Xxl",
+"type": "machine gun",
+"avail": "6(I)",
+"cost": 10000.0,
+"stats": "DV 7P, Mode SA, Ammo 15(c), AR 1/9/12/8/6"
+},
+{
+"name": "Shiawase Arms Nemesis",
+"type": "machine gun",
+"avail": "4(L)",
+"cost": 4550.0,
+"stats": "DV 4P, Mode BF/FA, Ammo 50(c), AR 4/11/11/8/2"
+},
+{
+"name": "Ares Scylla",
+"type": "special weapon",
+"avail": "8(I)",
+"cost": 15000.0,
+"stats": "DV 7S, Mode SS, Ammo Special, AR 8/10/6/—/—"
+},
+{
+"name": "Narcoject Hornet",
+"type": "special weapon",
+"avail": "3",
+"cost": 500.0,
+"stats": "DV As, Mode SS, Ammo 9(m), AR 6/8/10/—/—"
+},
+{
+"name": "Shiawase Blazer",
+"type": "special weapon",
+"avail": "4(L)",
+"cost": 2500.0,
+"stats": "DV 6P, Mode SS, Ammo 5(m), AR 14/12/10/—/—"
+},
+{
+"name": "Krime Thumper",
+"type": "launcher",
+"avail": "3(L)",
+"cost": 1500.0,
+"stats": "DV As, Mode SA, Ammo 3(m), AR —/8/7/5/—"
+}
+],
+"preps": [
+{
+"name": "Acid on Demand",
+"cost": 600.0,
+"stats": "Preparation: Acid Stream, Verbal, Drain 8"
+},
+{
+"name": "Acid Wash",
+"cost": 600.0,
+"stats": "Preparation: Toxic Wave, Verbal, Drain 8"
+},
+{
+"name": "Arcane Taser",
+"cost": 450.0,
+"stats": "Preparation: Lightning Bolt, Somatic, Drain 7"
+},
+{
+"name": "Arcane Taser Plus",
+"cost": 600.0,
+"stats": "Preparation: Lightning Ball, Verbal, Drain 9"
+},
+{
+"name": "Bean Counter Bean",
+"cost": 350.0,
+"stats": "Preparation: Scrutinize, Material (Saliva), Drain 6"
+},
+{
+"name": "BOOMStick Extreme!",
+"cost": 500.0,
+"stats": "Preparation: Thunderstruck,, Drain 9; 10 (Extreme)"
+},
+{
+"name": "Boost Pills",
+"cost": 400.0,
+"stats": "Preparation: Increase Attribute,, Drain 5"
+},
+{
+"name": "Bruce Lee Keychain",
+"cost": 75.0,
+"stats": "Preparation: Punch, Verbal, Drain 5"
+},
+{
+"name": "Climbing Gear",
+"cost": 500.0,
+"stats": "Preparation: Gecko Crawl, Verbal, Drain 7"
+},
+{
+"name": "Deep Breath Disk",
+"cost": 450.0,
+"stats": "Preparation: Oxygenate, Material (Saliva), Drain 6"
+},
+{
+"name": "Disco Distraction",
+"cost": 550.0,
+"stats": "Preparation: Chaff, Verbal, Drain 8"
+},
+{
+"name": "The Doctor’s Right Hand",
+"cost": 500.0,
+"stats": "Preparation: Diagnose, Verbal, Drain 7"
+},
+{
+"name": "Don’t Piss Off",
+"cost": 600.0,
+"stats": "Preparation: Anaphylaxis, Material (Saliva),, Drain 7"
+},
+{
+"name": "Dreamweaver",
+"cost": 450.0,
+"stats": "Preparation: Dreams, Verbal, Drain 6"
+},
+{
+"name": "Drop It Like It’s Hot",
+"cost": 350.0,
+"stats": "Preparation: Hot Potato, Verbal, Drain 6"
+},
+{
+"name": "Duvall Special",
+"cost": 750.0,
+"stats": "Preparation: Napalm, Delayed Verbal (1 Com-, Drain 11"
+},
+{
+"name": "Emergency Exit",
+"cost": 450.0,
+"stats": "Preparation: Catfall, Verbal, Drain 6"
+},
+{
+"name": "Finger of Death",
+"cost": 450.0,
+"stats": "Preparation: Death Touch, Delayed Verbal, Drain 5"
+},
+{
+"name": "FireStick",
+"cost": 550.0,
+"stats": "Preparation: Flamestrike, Verbal, Drain 8"
+},
+{
+"name": "Float Switch",
+"cost": 350.0,
+"stats": "Preparation: Levitate, Somatic, Verbal, Drain 8"
+},
+{
+"name": "Better Than Two",
+"cost": 350.0,
+"stats": "Preparation: Catalog, Verbal, Drain 8"
+},
+{
+"name": "Frigid Lance",
+"cost": 100.0,
+"stats": "Preparation: Ice Spear, Verbal, Drain 8"
+},
+{
+"name": "Frigid Rain",
+"cost": 400.0,
+"stats": "Preparation: Ice Storm, Verbal, Somatic, Drain 8"
+},
+{
+"name": "Gap in Their Shields",
+"cost": 350.0,
+"stats": "Preparation: Mana Window, Material (Air), Drain 5"
+},
+{
+"name": "Go Juice!",
+"cost": 550.0,
+"stats": "Preparation: Increase Reflexes,, Drain 7"
+},
+{
+"name": "I Am That Good",
+"cost": 600.0,
+"stats": "Preparation: Mob Mind, Verbal, Somatic, Drain 7"
+},
+{
+"name": "InfoStick",
+"cost": 350.0,
+"stats": "Preparation: Analyze Device, Verbal, Drain 5"
+},
+{
+"name": "Instant Decorator",
+"cost": 550.0,
+"stats": "Preparation: Phantomscape, Verbal, Drain 8+"
+},
+{
+"name": "Instant Garden",
+"cost": 550.0,
+"stats": "Preparation: Rosebush, Verbal, Drain 8"
+},
+{
+"name": "Instant Ice Rink",
+"cost": 500.0,
+"stats": "Preparation: Ice Sheet, Material, Drain 7"
+},
+{
+"name": "Instant Makeover",
+"cost": 550.0,
+"stats": "Preparation: Makeover, Verbal, Somatic, Drain 6"
+},
+{
+"name": "Instant Outfit",
+"cost": 450.0,
+"stats": "Preparation: Fashion, Material (Saliva), Drain 6"
+},
+{
+"name": "Instant Rejuvenation",
+"cost": 450.0,
+"stats": "Preparation: Healthy Glow, Material (Saliva), Drain 6"
+},
+{
+"name": "Instant Shield",
+"cost": 500.0,
+"stats": "Preparation: Armor, Verbal, Drain 7"
+},
+{
+"name": "Instant Wall",
+"cost": 600.0,
+"stats": "Preparation: Physical Barrier, Verbal, Drain 9"
+},
+{
+"name": "Instant Window",
+"cost": 300.0,
+"stats": "Preparation: Looking Glass, Somatic, Verbal, Drain Varies by substance"
+},
+{
+"name": "Lie Detector",
+"cost": 450.0,
+"stats": "Preparation: Analyze Truth, Contact, Verbal, Drain 5"
+},
+{
+"name": "Long-Range Headphones",
+"cost": 450.0,
+"stats": "Preparation: Clairaudience, Somatic, Verbal, Drain 5"
+},
+{
+"name": "Long-Range Legerdemain",
+"cost": 500.0,
+"stats": "Preparation: Magic Fingers, Verbal, Drain 7"
+},
+{
+"name": "Long-Range Lenses",
+"cost": 100.0,
+"stats": "Preparation: Clairvoyance, Somatic, Verbal, Drain 5"
+},
+{
+"name": "Louisville Slumberer",
+"cost": 300.0,
+"stats": "Preparation: Stunbolt, Verbal, Drain 6"
+},
+{
+"name": "The Magic Nozzle",
+"cost": 450.0,
+"stats": "Preparation: Hose or Tsunami, Somatic, Drain 6 (Hose); 8 (Tsunami)"
+},
+{
+"name": "The Magic Window",
+"cost": 400.0,
+"stats": "Preparation: Astral Window, Somatic, Drain 5"
+},
+{
+"name": "MagicZap Marble Plus",
+"cost": 400.0,
+"stats": "Preparation: Disrupt or, Drain Disrupt (7);"
+},
+{
+"name": "ManaBenzoate",
+"cost": 550.0,
+"stats": "Preparation: Preserve, Verbal, Somatic, Drain 7"
+},
+{
+"name": "Mana Bread",
+"cost": 500.0,
+"stats": "Preparation: Nutrition, Verbal, Drain 7"
+},
+{
+"name": "Manadyne XX-10 Series",
+"cost": 500.0,
+"stats": "Preparation: Manabolt (MB-10), Drain"
+},
+{
+"name": "Manadyne XX-100 Series",
+"cost": 500.0,
+"stats": "Preparation: Manaball (MB-100) or, Drain 7"
+},
+{
+"name": "Mojo Scanner",
+"cost": 450.0,
+"stats": "Preparation: Analyze Magic, Verbal, Somatic, Drain 5                                       99"
+},
+{
+"name": "No Job Too Big",
+"cost": 500.0,
+"stats": "Preparation: Wreck [Wall] or, Drain 7 (Wreck); 9 (Demolish)"
+},
+{
+"name": "One Less in the World",
+"cost": 450.0,
+"stats": "Preparation: Slay or Bane, Verbal, Drain 6 (Slay); 6 (Bane)"
+},
+{
+"name": "Pain Stick",
+"cost": 450.0,
+"stats": "Preparation: Agony, Verbal, Somatic, Drain 5"
+},
+{
+"name": "Pay No Attention",
+"cost": 150.0,
+"stats": "Preparation: Disregard, Verbal, Drain 8"
+},
+{
+"name": "PetSpy",
+"cost": 450.0,
+"stats": "Preparation: Animal Sense, Material (Saliva), Drain 6"
+},
+{
+"name": "Plant Superfood",
+"cost": 500.0,
+"stats": "Preparation: Vine, Verbal, Drain 7"
+},
+{
+"name": "Privacy Pill",
+"cost": 400.0,
+"stats": "Preparation: Mindlink, Material (Saliva), Drain 5"
+},
+{
+"name": "Private Eye on the Sly",
+"cost": 550.0,
+"stats": "Preparation: Passenger, Verbal, Drain 8"
+},
+{
+"name": "No Pets Allowed",
+"cost": 400.0,
+"stats": "Preparation: Foreboding (PP) or Disquiet, Drain 7 (Foreboding); 6 (Disquiet)"
+},
+{
+"name": "Remodeling Ring",
+"cost": 400.0,
+"stats": "Preparation: Ram [Wall], Verbal, Somatic, Drain 4"
+},
+{
+"name": "Remote Slapping Glove",
+"cost": 400.0,
+"stats": "Preparation: Clout or Blast, Verbal, Somatic, Drain 5 (Clout); 6 (Blast)"
+},
+{
+"name": "On Four Bald Tires",
+"cost": 350.0,
+"stats": "Preparation: Melt [Tire] or Sludge [Tire], Verbal, Drain 6 (RMH); 8 (OFBT)"
+},
+{
+"name": "Satan’s Left Nut",
+"cost": 750.0,
+"stats": "Preparation: Hellblast, Delayed Verbal, Drain 11"
+},
+{
+"name": "Secret Handshake",
+"cost": 450.0,
+"stats": "Preparation: Babble or Thieves’ Cant,, Drain 5 (Babble); 6 (Thieves’ Cant)"
+},
+{
+"name": "The Sizzler",
+"cost": 700.0,
+"stats": "Preparation: Fireball, Delayed Verbal, Drain 9"
+},
+{
+"name": "Sleeping Powder",
+"cost": 400.0,
+"stats": "Preparation: Knockout, Verbal, Somatic, Drain 4"
+},
+{
+"name": "Slowing the Competition",
+"cost": 450.0,
+"stats": "Preparation: Decrease Attribute,, Drain 5"
+},
+{
+"name": "Spell Shield",
+"cost": 550.0,
+"stats": "Preparation: Mana Barrier, Verbal, Somatic, Drain 7"
+},
+{
+"name": "Stuffer Shack Snack Stoppers",
+"cost": 450.0,
+"stats": "Preparation: Fast, Material (Saliva), Drain 6"
+},
+{
+"name": "Stump Remover",
+"cost": 550.0,
+"stats": "Preparation: Rot, Verbal, Somatic, Drain 7"
+},
+{
+"name": "Strain Breaker",
+"cost": 500.0,
+"stats": "Preparation: Treat, Verbal, Somatic, Drain 6"
+},
+{
+"name": "Super-Epipen",
+"cost": 400.0,
+"stats": "Preparation: Ephedrine, Material (Blood), Drain 6"
+},
+{
+"name": "Superbinder",
+"cost": 300.0,
+"stats": "Preparation: Glue, Verbal, Drain Varies by substance"
+},
+{
+"name": "Sway the Moody Masses",
+"cost": 550.0,
+"stats": "Preparation: Mob Mood, Verbal, Somatic, Drain 7"
+},
+{
+"name": "Trade-in Tonic",
+"cost": 450.0,
+"stats": "Preparation: Vehicle Mask, Material (saliva), Drain 6+"
+},
+{
+"name": "Translation Lenses",
+"cost": 500.0,
+"stats": "Preparation: Translate, Somatic, Verbal, Drain 6"
+},
+{
+"name": "Twinsies!",
+"cost": 450.0,
+"stats": "Preparation: Double Image, Verbal, Drain 6"
+},
+{
+"name": "UV CleanStick",
+"cost": 450.0,
+"stats": "Preparation: Sterilize, Material (Chlorine),, Drain 5"
+},
+{
+"name": "Wizarding Wall",
+"cost": 700.0,
+"stats": "Preparation: Manascape, Verbal,, Drain 10"
+}
+],
+"packs": [
+{
+"name": "Shadowrunner Starter PACK",
+"cost": 25000.0,
+"stats": "Gear: Fake SIN (rating 4), two fake licenses (rating 4, spec- ify license), Hermes Ikon commlink, Meta Link commlink, stealth tags (10), bug scanner, tag eraser, area jammer (rating 6), micro-transcei"
+},
+{
+"name": "Dirt Poor PACK",
+"cost": 8000.0,
+"stats": "Vehicle: Chrysler-Nissan Jackrabbit (w/ rating 2 maneu- vering autosoft) Fake Licenses (rating 4, from the starter PACK): Magi- cian, Stun Grenades (license also covers the Flash-pak) Lifestyle (upgra"
+},
+{
+"name": "Full Magician PACK",
+"cost": 50000.0,
+"stats": "Vehicle: Chrysler-Nissan Jackrabbit (w/ rating 2 maneu- vering autosoft) Fake Licenses (rating 4, from the starter PACK): Magi- cian, Stun Grenades (license also covers the Flash-pak) Lifestyle (upgra"
+},
+{
+"name": "Close Combat Adept PACK",
+"cost": 50000.0,
+"stats": ""
+},
+{
+"name": "Face PACK",
+"cost": 50000.0,
+"stats": ""
+},
+{
+"name": "Gunslinger Adept PACK",
+"cost": 50000.0,
+"stats": ""
+},
+{
+"name": "Cybered Covert Operative PACK",
+"cost": 150000.0,
+"stats": "Augmentations: Cyberarm (synthetic, Agility 6, shock limb, retractable spur), skin pocket (used), wired reflexes (rating 2, used), voice modulator (rating 3, used) Weapons: 4 throwing stars, light col"
+},
+{
+"name": "Decker PACK",
+"cost": 275000.0,
+"stats": "Augmentations: cyberjack (rating 6, used), datajack Cyberdeck: Renraku Kitsune Software: Agent (rating 6), Baby Monitor, Browse, Config- urator, Edit, Encryption, Signal Scrubber, Toolbox, Armor, Biof"
+},
+{
+"name": "Full Conversion Cyborg PACK",
+"cost": 450000.0,
+"stats": "Augmentations: Cyberskull (alphaware, obvious, armor 4), cyber torso (alphaware, obvious, armor 5, smuggling compartment), cyberarm (alphaware, obvious, Agility 6, Strength 5, gyromount), cyberarm (al"
+},
+{
+"name": "Street Samurai PACK",
+"cost": 275000.0,
+"stats": "Augmentations: Wired reflexes (rating 2, used), reaction enhancers (rating 2), bone lacing (aluminum), muscle replacement (rating 2), cybereyes (rating 4, flare compen- sation, low-light vision, smart"
+},
+{
+"name": "Vat Job Bioware-Augmented Combat Specialist PACK",
+"cost": 275000.0,
+"stats": "Augmentations: Adrenaline pump (rating 2, used), bone density augmentation (rating 4, used), muscle augmen- tation (rating 2, used), muscle toner (rating 2, used), synaptic booster (rating 2, used), s"
+},
+{
+"name": "Weapons Specialist PACK",
+"cost": 275000.0,
+"stats": "Augmentations: Cyberears (basic system, damper), cybereyes (rating 3, flare compensation, smartlink, ther- mographic vision, vision magnification), wired reflexes (rating 2, used), muscle toner (ratin"
+},
+{
+"name": "Max Hardware Decker PACK",
+"cost": 450000.0,
+"stats": "Augmentations: Cerebral booster (rating 3), cyberjack (rating 6, used), cyberdeck (Shiawase Cyber-6), datajack, cybereyes (rating 4, flare compensation, low-light vision, smartlink, thermographic visi"
+},
+{
+"name": "Transport Rigger PACK",
+"cost": 450000.0,
+"stats": "Augmentations: Cerebral booster (rating 2), control rig (rating 3, used), cybereyes (rating 3, w/ flare compensa- tion, low-light vision, smartlink, thermographic vision) Weapons: Ares Predator VI (w/"
+},
+{
+"name": "Drone Rigger PACK",
+"cost": 450000.0,
+"stats": "Augmentations: Cerebral booster (rating 2), control rig (rating 2, used), cybereyes (rating 3, w/ flare compensa- tion, low-light vision, smartlink, thermographic vision) Weapons: Ares Crusader II (w/"
+},
+{
+"name": "Augmented for Firearms PACK",
+"cost": 25000.0,
+"stats": "Augmentations: Cybereyes (rating 3, w/ flare compen- sation, low-light vision, vision magnification, smart reflex recorder (Firearms, used) Weapons: Ares Predator VI (w/ quickdraw holster, sile 5 vari"
+},
+{
+"name": "Surveillance Kit PACK",
+"cost": 5000.0,
+"stats": ""
+},
+{
+"name": "Hacker PACK A PACK",
+"cost": 324670.0,
+"stats": ""
+},
+{
+"name": "Hacker PACK B PACK",
+"cost": 215170.0,
+"stats": ""
+},
+{
+"name": "Hacker PACK C PACK",
+"cost": 184170.0,
+"stats": ""
+},
+{
+"name": "Hacker PACK E PACK",
+"cost": 129170.0,
+"stats": ""
+},
+{
+"name": "Hacker PACK F PACK",
+"cost": 64870.0,
+"stats": ""
+},
+{
+"name": "Cybereyes PACK A PACK",
+"cost": 24500.0,
+"stats": ""
+},
+{
+"name": "Cybereyes PACK B PACK",
+"cost": 15500.0,
+"stats": ""
+},
+{
+"name": "Cybereyes PACK C PACK",
+"cost": 14500.0,
+"stats": ""
+},
+{
+"name": "Cybereyes PACK D PACK",
+"cost": 11000.0,
+"stats": ""
+},
+{
+"name": "Cybereyes PACK E PACK",
+"cost": 5500.0,
+"stats": ""
+},
+{
+"name": "Cyberears PACK A PACK",
+"cost": 39750.0,
+"stats": ""
+},
+{
+"name": "Cyberears PACK B PACK",
+"cost": 31750.0,
+"stats": ""
+},
+{
+"name": "Cyberears PACK C PACK",
+"cost": 28750.0,
+"stats": "Augmentations: skilljack (rating 6), skillwires (rating 6 Software: activesoft (rating 6, choose any one skill when purchased) Alternate grade costs: used 150,000 nuyen/1.32 Essence, alpha 318,000 nuy"
+},
+{
+"name": "Cyberears PACK D PACK",
+"cost": 22750.0,
+"stats": "Augmentations: skilljack (rating 6), skillwires (rating 6 Software: activesoft (rating 6, choose any one skill when purchased) Alternate grade costs: used 150,000 nuyen/1.32 Essence, alpha 318,000 nuy"
+},
+{
+"name": "Cyberears PACK E PACK",
+"cost": 13250.0,
+"stats": "Augmentations: skilljack (rating 6), skillwires (rating 6 Software: activesoft (rating 6, choose any one skill when purchased) Alternate grade costs: used 150,000 nuyen/1.32 Essence, alpha 318,000 nuy"
+},
+{
+"name": "Skill Rig PACK A PACK",
+"cost": 270000.0,
+"stats": "Augmentations: skilljack (rating 6), skillwires (rating 6 Software: activesoft (rating 6, choose any one skill when purchased) Alternate grade costs: used 150,000 nuyen/1.32 Essence, alpha 318,000 nuy"
+},
+{
+"name": "Skill Rig PACK B PACK",
+"cost": 200000.0,
+"stats": "Augmentations: skilljack (rating 5), skillwires (rating 5) Software: activesoft (rating 5, choose any one skill when purchased) Alternate grade costs: used 125,000 nuyen/1.1 Essence, alpha 265,000 nuy"
+},
+{
+"name": "Skill Rig PACK",
+"cost": 160000.0,
+"stats": "Augmentations: skilljack (rating 4), skillwires (rating 4) Software: activesoft (rating 4, choose any one skill when purchased) Alternate grade costs: used 100,000 nuyen/0.88 Essence, alpha 212,000 nu"
+},
+{
+"name": "All in the Reflexes PACK",
+"cost": 180000.0,
+"stats": ""
+},
+{
+"name": "Thick Skull PACK",
+"cost": 25000.0,
+"stats": ""
+},
+{
+"name": "Chrome Dome PACK",
+"cost": 30000.0,
+"stats": ""
+},
+{
+"name": "Stealth Torso PACK",
+"cost": 31000.0,
+"stats": ""
+},
+{
+"name": "Hidden Armor Torso PACK",
+"cost": 50000.0,
+"stats": ""
+},
+{
+"name": "Cyborg Torso PACK",
+"cost": 51000.0,
+"stats": ""
+},
+{
+"name": "Cyberarm: Excellence PACK",
+"cost": 60000.0,
+"stats": ""
+},
+{
+"name": "Cyberarm: Secret Handshake PACK",
+"cost": 41000.0,
+"stats": ""
+},
+{
+"name": "Cyberarm: Assassin PACK",
+"cost": 50000.0,
+"stats": ""
+},
+{
+"name": "Cyberarm: Firearm PACK",
+"cost": 52650.0,
+"stats": "Augmentations: two cyberlegs (obvious, Agility 6, Strength 6, hydraulic jacks rating 6) Alternate grade costs: used 60,000 nuyen/2.2 Essence, alpha 144,000 nuyen/1.6 Essence, beta 180,000 nuyen/1.4 Es"
+},
+{
+"name": "Cyberarm: Heavily Armed PACK",
+"cost": 56000.0,
+"stats": "Augmentations: two cyberlegs (obvious, Agility 6, Strength 6, hydraulic jacks rating 6) Alternate grade costs: used 60,000 nuyen/2.2 Essence, alpha 144,000 nuyen/1.6 Essence, beta 180,000 nuyen/1.4 Es"
+},
+{
+"name": "Cyberleg: Hollow Boot PACK",
+"cost": 51000.0,
+"stats": "Augmentations: two cyberlegs (obvious, Agility 6, Strength 6, hydraulic jacks rating 6) Alternate grade costs: used 60,000 nuyen/2.2 Essence, alpha 144,000 nuyen/1.6 Essence, beta 180,000 nuyen/1.4 Es"
+},
+{
+"name": "Springheel Jack PACK",
+"cost": 120000.0,
+"stats": "Augmentations: two cyberlegs (obvious, Agility 6, Strength 6, hydraulic jacks rating 6) Alternate grade costs: used 60,000 nuyen/2.2 Essence, alpha 144,000 nuyen/1.6 Essence, beta 180,000 nuyen/1.4 Es"
+},
+{
+"name": "Springheel Juggernaut PACK",
+"cost": 180000.0,
+"stats": "Augmentations: two cyberlegs (obvious, Agility 6, Strength 6, armor 6, hydraulic jacks rating 6) Alternate grade costs: used 90,000 nuyen/2.2 Essence, alpha 216,000 nuyen/1.6 Essence, beta 270,000 nuy"
+},
+{
+"name": "Armed Harley-Davidson Scorpion PACK",
+"cost": 30500.0,
+"stats": ""
+},
+{
+"name": "Armed Yamaha Growler PACK",
+"cost": 17050.0,
+"stats": ""
+},
+{
+"name": "Armed Suzuki Mirage PACK",
+"cost": 26308.0,
+"stats": ""
+},
+{
+"name": "Armed Hyundai Shin-Hyung PACK",
+"cost": 32400.0,
+"stats": ""
+},
+{
+"name": "Armed Ford Americar PACK",
+"cost": 38750.0,
+"stats": ""
+},
+{
+"name": "Armed Eurocar Westwind X80 PACK",
+"cost": 145200.0,
+"stats": ""
+},
+{
+"name": "Armed GMC Bulldog PACK",
+"cost": 52000.0,
+"stats": ""
+},
+{
+"name": "Armed Range Rover Model 2080 PACK",
+"cost": 127650.0,
+"stats": ""
+},
+{
+"name": "Armed Samuvani Criscraft Otter PACK",
+"cost": 39200.0,
+"stats": ""
+},
+{
+"name": "Armed Aztechnology Nightrunner PACK",
+"cost": 58900.0,
+"stats": ""
+},
+{
+"name": "Armed GMC Riverine PACK",
+"cost": 165250.0,
+"stats": ""
+},
+{
+"name": "Armed Small Wheeled Drone PACK",
+"cost": 24160.0,
+"stats": ""
+},
+{
+"name": "Armed Small Walker Drone PACK",
+"cost": 8550.0,
+"stats": ""
+},
+{
+"name": "Armed Small Rotor Drone PACK",
+"cost": 8000.0,
+"stats": ""
+},
+{
+"name": "Stealthy Medium Wheeled Drone PACK",
+"cost": 7500.0,
+"stats": ""
+},
+{
+"name": "Loud Medium Wheeled Drone PACK",
+"cost": 8300.0,
+"stats": ""
+},
+{
+"name": "Light Anthro Drone PACK",
+"cost": 6125.0,
+"stats": ""
+},
+{
+"name": "Heavy Anthro Drone PACK",
+"cost": 12900.0,
+"stats": ""
+},
+{
+"name": "Assault Roto-Drone PACK",
+"cost": 9700.0,
+"stats": ""
+},
+{
+"name": "Fire Support Roto-Drone PACK",
+"cost": 9200.0,
+"stats": ""
+},
+{
+"name": "Rocket Launcher Roto-Drone PACK",
+"cost": 23100.0,
+"stats": ""
+},
+{
+"name": "Roto-Drone PACK",
+"cost": 15100.0,
+"stats": ""
+},
+{
+"name": "Airstrike Drone PACK",
+"cost": 31400.0,
+"stats": ""
+},
+{
+"name": "Ultimate Combat Drone PACK",
+"cost": 51700.0,
+"stats": ""
+},
+{
+"name": "Budget Heavy Combat Drone PACK",
+"cost": 35200.0,
+"stats": ""
+},
+{
+"name": "Sky Patrol Dalmatian PACK",
+"cost": 19900.0,
+"stats": ""
+},
+{
+"name": "Basic RCC PACK",
+"cost": 32360.0,
+"stats": ""
+},
+{
+"name": "Professional RCC PACK",
+"cost": 78360.0,
+"stats": ""
+},
+{
+"name": "Elite RCC PACK",
+"cost": 107360.0,
+"stats": ""
+},
+{
+"name": "Dirty Tricks Vehicle PACK",
+"cost": 11150.0,
+"stats": ""
+},
+{
+"name": "Gun Ports Vehicle PACK",
+"cost": 4000.0,
+"stats": ""
+}
+],
+"dcmods": [
+{
+"name": "Oil Slick Sprayer",
+"avail": "4(I)",
+"cost": "1,000¥"
+},
+{
+"name": "Road Strip Ejector",
+"avail": "4(I)",
+"cost": "1,000¥"
+},
+{
+"name": "Spike Strip",
+"avail": "3(I)",
+"cost": "250¥ 5 ("
+},
+{
+"name": "Gas Dispersal System",
+"avail": "5(L)",
+"cost": "2,000¥ + up to five doses of toxin"
+},
+{
+"name": "Zapper Strip",
+"avail": "3(L)",
+"cost": "1,000¥ motorcycle tire"
+},
+{
+"name": "Tires",
+"avail": "2",
+"cost": "800¥/1,600¥"
+},
+{
+"name": "Racing Tires",
+"avail": "2",
+"cost": "500¥/1,000¥"
+},
+{
+"name": "Powered Breakdow",
+"avail": "3",
+"cost": "3,000¥ joints that allo"
+},
+{
+"name": "Cargo Factor",
+"avail": "2",
+"cost": "800¥ equal to 150 perc"
+},
+{
+"name": "Version 1 (Gas Dispersal Security System)",
+"avail": "4(I)",
+"cost": "3,000¥ + Toxins"
+},
+{
+"name": "Version 1 (Gas",
+"avail": "6(L)",
+"cost": "2,000¥ 2"
+},
+{
+"name": "Level 1",
+"avail": "4",
+"cost": "Body x 1,000¥ or fairing, thi"
+},
+{
+"name": "Level 2",
+"avail": "6",
+"cost": "Body x 3,000¥ can be changed"
+},
+{
+"name": "RAM Plating",
+"avail": "4(I)",
+"cost": "1,500¥ x Rating are Acceleration"
+},
+{
+"name": "Acceleration to",
+"avail": "4(I)",
+"cost": "Rating x 2,500¥/4,000¥ MOD SL"
+},
+{
+"name": "GridLink",
+"avail": "2",
+"cost": "500¥ MOD SL"
+},
+{
+"name": "Size Class 1",
+"avail": "3",
+"cost": "1,500¥ bat round. The g"
+},
+{
+"name": "Size Class 3",
+"avail": "3",
+"cost": "6,500¥"
+},
+{
+"name": "Passive Stealth Features",
+"avail": "3",
+"cost": "1,000¥"
+},
+{
+"name": "Pilot (Rating 2)",
+"avail": "3",
+"cost": "2,000¥"
+},
+{
+"name": "Countermeasures (ECM)",
+"avail": "4(L)",
+"cost": "Rating x 500¥ out any additi"
+},
+{
+"name": "Rati",
+"avail": "3",
+"cost": "7,000¥ fines the attri"
+},
+{
+"name": "Rigger Interface",
+"avail": "2",
+"cost": "1,000¥ other teammates"
+},
+{
+"name": "Standard",
+"avail": "3(I)",
+"cost": "3,000¥"
+},
+{
+"name": "Large",
+"avail": "3(I)",
+"cost": "4,500¥"
+},
+{
+"name": "Small",
+"avail": "2(I)",
+"cost": "1,500¥"
+}
+]
+}

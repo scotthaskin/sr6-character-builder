@@ -1,0 +1,388 @@
+// Shadowrun 6E Character Builder: the TypeScript front end of the Rust app. The Rust side (src/gui/) describes every
+// page and dialog as a tree of blocks > columns > panels > lines / grid rows > cells; this file draws that tree as HTML
+// and sends edits and clicks back by the cell's id. Every command answers with the whole view, which is patched into
+// the page (elements are reused where the same widget stays, so a field being typed in keeps its focus).
+import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
+
+// ---------------------------------------------------------------------------------------------- the view (Rust: App::view)
+const K = { TEXT: 0, EDIT: 1, MULTI: 2, SPIN: 3, COMBO: 4, CHECK: 5, BUTTON: 6, SELECT: 7, SPACE: 8, SEP: 9, LIST: 10, RICH: 11, RADIO: 12, HTML: 13 } as const;
+const FG = 0xff1a1a1a;
+
+interface Cell {
+  kind: number; id: number; text: string; rich: string; value: string; num: number; lo: number; hi: number; on: boolean;
+  enabled: boolean; tip: string; w: number; fg: number; bg: number; bold: boolean; italic: boolean; size: number;
+  wrap: boolean; sym: boolean; oi: number; cols: number[]; gcol: number; reveal: boolean;
+}
+interface Item { stripe: boolean; cells: Cell[]; grid: number; table: boolean }
+interface Panel { title: string; framed: boolean; items: Item[] }
+interface Col { panels: Panel[]; stretch: boolean }
+interface Block { cols: Col[] }
+interface Row { mark: string; cols: string[]; level: number; selected: boolean; bold: boolean; italic: boolean; tip: string }
+interface Dialog { title: string; width: number; blocks: Block[]; list: Row[] }
+interface View {
+  title: string; name: string; right: string[]; legal: boolean; status: string; msg: string;
+  nav: { text: string; bad: boolean }[]; page: number; blocks: Block[]; list: Row[]; dialog: Dialog | null;
+  opts: string[][]; recent: string[]; canUndo: boolean; canRedo: boolean; pending: boolean; commitMs: number;
+}
+// (the JSON shape serde reads for Rust's ui::Ev: one-value variants take the value, the others an array)
+type Ev = { t: "Edit"; a: [number, string] } | { t: "Click"; a: number } | { t: "Dbl"; a: number }
+        | { t: "List"; a: [number, number, boolean] } | { t: "ListDbl"; a: [number, number] };
+
+// ---------------------------------------------------------------------------------------------- talking to Rust
+let chain: Promise<void> = Promise.resolve();
+/** commands run one after another, so the answers come back in order */
+function send(cmd: string, args: Record<string, unknown> = {}): void {
+  chain = chain.then(async () => {
+    try { render(await invoke<View>(cmd, args)); }
+    catch (e) { console.error(cmd, e); document.getElementById("statusbar")!.textContent = `Error: ${e}`; }
+  });
+}
+const ev = (e: Ev) => send("event", { ev: e });
+const edit = (id: number, v: string) => ev({ t: "Edit", a: [id, v] });
+const click = (id: number) => ev({ t: "Click", a: id });
+
+// ---------------------------------------------------------------------------------------------- a tiny virtual DOM
+interface VNode {
+  tag: string;
+  key?: string;
+  cls?: string;
+  attrs?: Record<string, string>;
+  style?: string;
+  text?: string;
+  html?: string;
+  props?: Record<string, unknown>;
+  kids?: VNode[];
+  init?: (el: HTMLElement) => void;
+  /** children made by init (a dropdown's options): left alone on updates */
+  own?: boolean;
+}
+type El = HTMLElement & { __v?: VNode };
+
+function h(tag: string, o: Omit<VNode, "tag" | "kids"> = {}, kids?: VNode[]): VNode { return { tag, ...o, kids }; }
+const keyOf = (v: VNode) => `${v.tag}|${v.key ?? ""}`;
+
+function create(v: VNode): El {
+  const el = document.createElement(v.tag) as El;
+  update(el, v, true);
+  v.init?.(el);
+  return el;
+}
+function update(el: El, v: VNode, fresh = false): void {
+  const old = fresh ? undefined : el.__v;
+  if ((old?.cls ?? "") !== (v.cls ?? "")) el.className = v.cls ?? "";
+  if ((old?.style ?? "") !== (v.style ?? "")) el.setAttribute("style", v.style ?? "");
+  const oa = old?.attrs ?? {}, na = v.attrs ?? {};
+  for (const k in oa) if (!(k in na)) el.removeAttribute(k);
+  for (const k in na) if (oa[k] !== na[k]) el.setAttribute(k, na[k]);
+  for (const k in v.props ?? {}) {
+    const val = v.props![k];
+    // a field being typed in keeps what's typed (Rust mirrors it anyway)
+    if (k === "value" && el === document.activeElement && !fresh) continue;
+    if ((el as unknown as Record<string, unknown>)[k] !== val) (el as unknown as Record<string, unknown>)[k] = val;
+  }
+  if (v.html !== undefined) { if (old?.html !== v.html) el.innerHTML = v.html; }
+  else if (v.text !== undefined) { if (fresh || old?.text !== v.text) el.textContent = v.text; }
+  else if (!v.own) patch(el, v.kids ?? []);
+  el.__v = v;
+}
+function patch(parent: HTMLElement, vs: VNode[]): void {
+  for (let i = 0; i < vs.length; i++) {
+    const cur = parent.children[i] as El | undefined;
+    if (cur && cur.__v && keyOf(cur.__v) === keyOf(vs[i])) update(cur, vs[i]);
+    else if (cur) parent.replaceChild(create(vs[i]), cur);
+    else parent.appendChild(create(vs[i]));
+  }
+  while (parent.children.length > vs.length) parent.removeChild(parent.lastElementChild!);
+}
+
+// ---------------------------------------------------------------------------------------------- cells
+const css = (argb: number) => `rgba(${(argb >>> 16) & 255},${(argb >>> 8) & 255},${argb & 255},${((argb >>> 24) & 255) / 255})`;
+let opts: string[][] = [];
+
+/** the little HTML the detail texts use: h3, p, b, i, br (anything else becomes text) */
+function clean(html: string): string {
+  const doc = new DOMParser().parseFromString(`<div>${html}</div>`, "text/html");
+  const out = (n: Node): string => {
+    if (n.nodeType === Node.TEXT_NODE) return esc(n.textContent ?? "");
+    if (n.nodeType !== Node.ELEMENT_NODE) return "";
+    const tag = (n as Element).tagName.toLowerCase();
+    const inner = Array.from(n.childNodes).map(out).join("");
+    return ["h3", "p", "b", "i", "br"].includes(tag) ? (tag === "br" ? "<br>" : `<${tag}>${inner}</${tag}>`) : inner;
+  };
+  return Array.from(doc.body.firstChild!.childNodes).map(out).join("");
+}
+const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+
+/** a datalist for typed-text dropdowns, shared by identical option lists */
+const lists = new Map<string, string>();
+function datalist(o: string[]): string {
+  const sig = o.join("\u0001");
+  let id = lists.get(sig);
+  if (!id) {
+    id = `dl${lists.size}`;
+    lists.set(sig, id);
+    const dl = document.createElement("datalist");
+    dl.id = id;
+    for (const x of o) if (x) { const op = document.createElement("option"); op.value = x; dl.appendChild(op); }
+    document.getElementById("datalists")!.appendChild(dl);
+  }
+  return id;
+}
+
+function textCell(c: Cell): VNode {
+  const st: string[] = [];
+  if (c.fg && c.fg !== FG) st.push(`color:${css(c.fg)}`);
+  if (c.bg) st.push(`background:${css(c.bg)}`);
+  if (c.size && c.size !== 13) st.push(`font-size:${c.size}px`);
+  let cls = c.wrap ? "para" : "t";
+  if (c.bold) cls += " bold";
+  if (c.italic) cls += " ital";
+  if (c.sym) cls += " sym";
+  if (c.bg && c.w === 0) cls += " banner";
+  else if (c.bg) cls += " status";
+  if (c.fg === 0xff6e6e6e && c.wrap) cls += " hint";
+  return h(c.wrap || (c.bg && c.w === 0) ? "div" : "span", { key: "t", cls, style: st.join(";"), text: c.text, attrs: c.tip ? { title: c.tip } : {} });
+}
+
+function cell(c: Cell, which: number): VNode {
+  const tip: Record<string, string> = c.tip ? { title: c.tip } : {};
+  const dis = !c.enabled;
+  const w = c.w > 0 ? `width:${c.w}px` : "";
+  switch (c.kind) {
+    case K.TEXT: return textCell(c);
+    case K.EDIT:
+      return h("input", { key: `e${c.id}`, attrs: { type: "text", placeholder: c.text, spellcheck: "false", "data-id": String(c.id), ...tip }, style: w,
+        props: { value: c.value, disabled: dis }, init: el => { el.addEventListener("input", () => edit(+el.dataset.id!, (el as HTMLInputElement).value));
+          if (c.on) setTimeout(() => el.focus(), 0); } });
+    case K.MULTI:
+      return h("textarea", { key: `m${c.id}`, attrs: { rows: String(c.num), placeholder: c.text, "data-id": String(c.id) }, props: { value: c.value, disabled: dis },
+        init: el => el.addEventListener("input", () => edit(+el.dataset.id!, (el as HTMLTextAreaElement).value)) });
+    case K.SPIN:
+      return h("span", { key: `n${c.id}`, cls: dis ? "num off" : "num", style: `width:${c.w || 84}px`, attrs: tip }, [
+        h("input", { attrs: { type: "text", inputmode: "numeric", "data-id": String(c.id) }, props: { value: c.value, disabled: dis },
+          init: el => el.addEventListener("input", () => edit(+el.dataset.id!, (el as HTMLInputElement).value)) }),
+        h("span", { cls: "arr" }, [
+          h("button", { text: "▲", attrs: { tabindex: "-1", "data-id": String(c.id) }, props: { disabled: dis || c.num >= c.hi },
+            init: el => el.addEventListener("click", () => edit(+el.dataset.id!, "▴")) }),
+          h("button", { text: "▼", attrs: { tabindex: "-1", "data-id": String(c.id) }, props: { disabled: dis || c.num <= c.lo },
+            init: el => el.addEventListener("click", () => edit(+el.dataset.id!, "▾")) }),
+        ]),
+      ]);
+    case K.COMBO: {
+      const o = c.oi >= 0 ? opts[c.oi] : [];
+      if (c.on) {          // typed text, with the options as suggestions
+        return h("input", { key: `c${c.id}`, attrs: { type: "text", list: datalist(o), spellcheck: "false", "data-id": String(c.id), ...tip }, style: w,
+          props: { value: c.value, disabled: dis }, init: el => el.addEventListener("input", () => edit(+el.dataset.id!, (el as HTMLInputElement).value)) });
+      }
+      return selectNode(c, o.includes(c.value) ? o : [c.value, ...o], w, dis, tip);
+    }
+    case K.CHECK:
+      return h("label", { key: `k${c.id}`, cls: dis ? "chk off" : "chk", attrs: tip }, [
+        h("input", { attrs: { type: "checkbox", "data-id": String(c.id) }, props: { checked: c.on, disabled: dis },
+          init: el => el.addEventListener("change", () => edit(+el.dataset.id!, (el as HTMLInputElement).checked ? "1" : "0")) }),
+        ...(c.text ? [h("span", { text: c.text })] : []),
+      ]);
+    case K.RADIO:
+      return h("label", { key: `r${c.id}`, cls: dis ? "chk off" : "chk" }, [
+        h("input", { attrs: { type: "radio", "data-id": String(c.id) }, props: { checked: c.on, disabled: dis },
+          init: el => el.addEventListener("click", () => click(+el.dataset.id!)) }),
+        h("span", { text: c.text }),
+      ]);
+    case K.BUTTON:
+      return h("button", { key: `b${c.id}`, text: c.text, attrs: { "data-id": String(c.id), ...tip }, props: { disabled: dis },
+        init: el => el.addEventListener("click", () => click(+el.dataset.id!)) });
+    case K.SELECT:
+      return h("div", { key: `l${c.id}`, cls: `sel${c.on ? " on" : ""}${c.bold ? " bold" : ""}${c.reveal ? " reveal" : ""}`, text: c.text, attrs: { "data-id": String(c.id), ...tip },
+        init: el => { el.addEventListener("click", () => click(+el.dataset.id!)); el.addEventListener("dblclick", () => ev({ t: "Dbl", a: +el.dataset.id! })); } });
+    case K.SPACE: return h("span", { key: "sp", style: `width:${c.w}px;flex:none` });
+    case K.SEP: return h("hr", { key: "hr", cls: "sep" });
+    case K.LIST: return listNode(c, which);
+    case K.RICH: return h("div", { key: "rich", cls: "rich", html: clean(c.rich) });
+    case K.HTML:
+      return h("iframe", { key: "html", cls: "sheet", attrs: { sandbox: "allow-same-origin", srcdoc: c.rich },
+        init: el => el.addEventListener("load", () => {          // as tall as the sheet
+          const d = (el as HTMLIFrameElement).contentDocument;
+          if (d) (el as HTMLIFrameElement).style.height = `${d.documentElement.scrollHeight + 20}px`;
+        }) });
+  }
+  return h("span", { key: "?" });
+}
+
+/** a dropdown; rebuilt when its options change */
+function selectNode(c: Cell, all: string[], w: string, dis: boolean, tip: Record<string, string>): VNode {
+  return h("select", { key: `s${c.id}|${hash(all.join("\u0001"))}`, own: true, attrs: { "data-id": String(c.id), ...tip }, style: w, props: { disabled: dis, value: c.value },
+    init: el => {
+      for (const x of all) { const op = document.createElement("option"); op.value = x; op.textContent = x || " "; el.appendChild(op); }
+      (el as HTMLSelectElement).value = c.value;
+      el.addEventListener("change", () => edit(+el.dataset.id!, (el as HTMLSelectElement).value));
+    } });
+}
+function hash(s: string): number { let x = 5381; for (let i = 0; i < s.length; i++) x = ((x * 33) ^ s.charCodeAt(i)) >>> 0; return x; }
+
+/** a scrolling list (the gear catalog on the page, the picker in a dialog) */
+let pageList: Row[] = [];
+let dialogList: Row[] = [];
+function listNode(c: Cell, which: number): VNode {
+  const rows = which === 0 ? pageList : dialogList;
+  const widths = c.cols;
+  const head = c.text ? [h("div", { cls: "lrow lhead" }, [h("span", { cls: "mark" }),
+    ...c.text.split("\t").map((t, k) => h("span", { cls: "bold sorth", style: k < widths.length ? `width:${widths[k]}px` : "", text: t,
+      attrs: { "data-col": String(k), title: "Sort by this column (click again to reverse)" },
+      init: el => el.addEventListener("click", () => ev({ t: "List", a: [which, -1 - +el.dataset.col!, false] })) }))])] : [];
+  return h("div", { key: `list${which}`, cls: "list", style: `height:${c.lo}px;width:${c.w}px` }, [...head, ...rows.map((r, i) =>
+    h("div", { cls: `lrow${r.selected ? " on" : ""}`, style: `padding-left:${r.level * 18 + 4}px`, attrs: { "data-row": String(i), ...(r.tip ? { title: r.tip } : {}) },
+      init: el => {
+        el.addEventListener("click", e => ev({ t: "List", a: [which, +el.dataset.row!, e.ctrlKey || e.metaKey || e.shiftKey] }));
+        el.addEventListener("dblclick", () => ev({ t: "ListDbl", a: [which, +el.dataset.row!] }));
+      } }, [
+      h("span", { cls: "mark", text: r.mark === "▸" ? "▶" : r.mark === "▾" ? "▼" : r.mark }),
+      ...r.cols.map((t, k) => h("span", { cls: `${r.bold ? "bold" : ""}${r.italic ? " ital" : ""}`, style: k < widths.length ? `width:${widths[k]}px` : "", text: t })),
+    ]))]);
+}
+
+// ---------------------------------------------------------------------------------------------- blocks > columns > panels > rows
+function panelKids(p: Panel, which: number): VNode[] {
+  const out: VNode[] = [];
+  if (p.title) out.push(h("div", { key: "title", cls: "ptitle", text: p.title }));
+  let i = 0;
+  while (i < p.items.length) {
+    const it = p.items[i];
+    if (it.grid > 0) {          // a grid: consecutive rows of one grid become a table, cells drawn together share a column
+      const rows: Item[] = [];
+      while (i < p.items.length && p.items[i].grid === it.grid) rows.push(p.items[i++]);
+      const ncol = Math.max(...rows.map(r => r.cells.reduce((m, c) => Math.max(m, c.gcol + 1), 0)), 1);
+      const table = rows.some(r => r.table);
+      // a data table's first row is its header when it's all bold text
+      const head = table && rows[0].cells.length > 0 && rows[0].cells.every(c => c.kind === K.TEXT && (c.bold || c.text === ""));
+      // a column that's empty text in every row (e.g. the Point Buy column when another method is used, or the ware columns
+      // of the armor table) isn't drawn; the header doesn't count, except in a table with no rows yet
+      const body = head && rows.length > 1 ? rows.slice(1) : rows;
+      const used = Array.from({ length: ncol }, (_, k) => body.some(r => r.cells.some(c => c.gcol === k && !(c.kind === K.TEXT && c.text === ""))));
+      out.push(h("table", { key: table ? "table" : "form", cls: table ? "grid table" : "grid form" }, [h("tbody", {}, rows.map((r, ri) => {
+        const tds: VNode[] = [];
+        for (let k = 0; k < ncol; k++) {
+          if (!used[k]) continue;
+          const cs = r.cells.filter(c => c.gcol === k).map(c => cell(c, which));
+          tds.push(h(head && ri === 0 ? "th" : "td", {}, cs.length > 1 ? [h("div", { cls: "grp" }, cs)] : cs));
+        }
+        return h("tr", { cls: r.stripe && !(head && ri === 0) ? "stripe" : "" }, tds);
+      }).concat(head && rows.length === 1          // no rows yet: an empty white area under the headers, as an empty Qt table
+        ? [h("tr", { cls: "none" }, [h("td", { attrs: { colspan: String(used.filter(x => x).length) } })])] : []))]));
+    } else {
+      out.push(h("div", { key: "line", cls: it.stripe ? "line stripe" : "line" }, it.cells.map(c => cell(c, which))));
+      i++;
+    }
+  }
+  return out;
+}
+function blocksNode(blocks: Block[], which: number): VNode[] {
+  return blocks.map(b => h("div", { cls: "block" }, b.cols.map(c =>
+    h("div", { cls: c.stretch ? "col stretch" : "col" }, c.panels.map(p => h("div", { cls: p.framed ? "panel framed" : "panel" }, panelKids(p, which)))))));
+}
+
+// ---------------------------------------------------------------------------------------------- menus
+interface MItem { label: string; cmd?: string; key?: string; off?: boolean; sub?: MItem[]; sep?: boolean }
+const PAGE_KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9"];
+function menus(v: View): { title: string; items: MItem[] }[] {
+  return [
+    { title: "File", items: [
+      { label: "New character", cmd: "new", key: "Ctrl+N" }, { label: "Open…", cmd: "open", key: "Ctrl+O" },
+      { label: "Open recent", sub: v.recent.length ? v.recent.map(p => ({ label: p, cmd: `recent:${p}` })) : [{ label: "(none)", off: true }] },
+      { label: "Save", cmd: "save", key: "Ctrl+S" }, { label: "Save as…", cmd: "saveas" }, { label: "", sep: true },
+      { label: "Load example character (Razor)", cmd: "example" }, { label: "", sep: true },
+      { label: "Export character sheet as PDF…", cmd: "pdf" }, { label: "Export character sheet as HTML…", cmd: "html" },
+      { label: "Export for Roll20…", cmd: "roll20" }, { label: "Print character sheet…", cmd: "print" }, { label: "", sep: true },
+      { label: "Rulebook PDFs…", cmd: "books" }, { label: "Reacquire PDFs", cmd: "rebooks" }, { label: "", sep: true },
+      { label: "Quit", cmd: "quit" },
+    ] },
+    { title: "Edit", items: [
+      { label: "Undo", cmd: "undo", key: "Ctrl+Z", off: !v.canUndo }, { label: "Redo", cmd: "redo", key: "Ctrl+Y", off: !v.canRedo },
+    ] },
+    { title: "Go", items: v.nav.map((n, i) => ({ label: n.text, cmd: `page:${i}`, key: i < 9 ? `Ctrl+${PAGE_KEYS[i]}` : undefined })) },
+    { title: "Help", items: [{ label: "Rules built in", cmd: "rules" }, { label: "About", cmd: "about" }] },
+  ];
+}
+let openMenu = -1;
+function menuItems(items: MItem[]): VNode[] {
+  return items.map(m => m.sep ? h("div", { cls: "msep" }) : h("div", {
+    cls: `mi${m.off ? " off" : ""}${m.sub ? " sub" : ""}`, attrs: { "data-cmd": m.cmd ?? "" },
+    init: el => el.addEventListener("click", e => {
+      const cmd = el.dataset.cmd;
+      if (!cmd || el.classList.contains("off")) return;
+      e.stopPropagation();
+      openMenu = -1;
+      renderMenus();
+      send("menu", { m: cmd });
+    }) }, [h("span", { text: m.label }), ...(m.key ? [h("span", { cls: "key", text: m.key })] : []),
+           ...(m.sub ? [h("span", { cls: "key", text: "▶" }), h("div", { cls: "items" }, menuItems(m.sub))] : [])]));
+}
+let lastView: View | null = null;
+function renderMenus(): void {
+  if (!lastView) return;
+  patch(document.getElementById("menubar")!, menus(lastView).map((m, i) => h("div", { cls: `menu${openMenu === i ? " open" : ""}`, attrs: { "data-i": String(i) } }, [
+    h("div", { cls: "title", text: m.title, init: el => {
+      el.addEventListener("click", e => { e.stopPropagation(); const k = +(el.parentElement as HTMLElement).dataset.i!; openMenu = openMenu === k ? -1 : k; renderMenus(); });
+      el.addEventListener("mouseenter", () => { const k = +(el.parentElement as HTMLElement).dataset.i!; if (openMenu >= 0 && openMenu !== k) { openMenu = k; renderMenus(); } });
+    } }),
+    h("div", { cls: "items" }, menuItems(m.items)),
+  ])));
+}
+document.addEventListener("click", () => { if (openMenu >= 0) { openMenu = -1; renderMenus(); } });
+
+// ---------------------------------------------------------------------------------------------- the whole window
+let commitTimer = 0;
+let msgTimer = 0;
+let shownPage = -1;
+function render(v: View): void {
+  lastView = v;
+  opts = v.opts;
+  pageList = v.list;
+  dialogList = v.dialog?.list ?? [];
+  document.title = v.title;
+  renderMenus();
+  document.getElementById("strip-name")!.textContent = v.name;
+  patch(document.getElementById("strip-right")!, v.right.map(t => h("span", { text: t })));
+  const st = document.getElementById("strip-status")!;
+  st.textContent = v.status;
+  st.className = `pill ${v.legal ? "ok" : "bad"}`;
+  patch(document.getElementById("nav")!, v.nav.map((n, i) => h("div", { cls: `${i === v.page ? "cur" : ""}${n.bad ? " badp" : ""}`, text: n.text, attrs: { "data-i": String(i) },
+    init: el => el.addEventListener("click", () => send("menu", { m: `page:${el.dataset.i}` })) })));
+  const page = document.getElementById("page")!;
+  patch(page, [h("div", { cls: "blocks", key: `p${v.page}` }, blocksNode(v.blocks, 0))]);
+  if (shownPage !== v.page) { shownPage = v.page; document.getElementById("page-scroll")!.scrollTo(0, 0); }
+  // a cell to bring into view once (e.g. gear just bought)
+  page.querySelector(".reveal")?.scrollIntoView({ block: "center", inline: "nearest" });
+  const sb = document.getElementById("statusbar")!;
+  sb.textContent = v.msg;
+  clearTimeout(msgTimer);
+  if (v.msg) msgTimer = window.setTimeout(() => { sb.textContent = ""; }, 5000);
+  const ov = document.getElementById("overlay")!;
+  if (v.dialog) {
+    ov.hidden = false;
+    document.getElementById("dialog")!.style.width = `${v.dialog.width}px`;
+    document.getElementById("dialog-title")!.textContent = v.dialog.title;
+    patch(document.getElementById("dialog-body")!, [h("div", { cls: "blocks", key: `d${v.dialog.title}` }, blocksNode(v.dialog.blocks, 1))]);
+  } else {
+    ov.hidden = true;
+    patch(document.getElementById("dialog-body")!, []);
+  }
+  // career mode: the spending check runs once typing pauses (Rust keeps "pending" until it ran)
+  clearTimeout(commitTimer);
+  if (v.pending) commitTimer = window.setTimeout(() => send("commit"), v.commitMs);
+}
+
+// keyboard shortcuts (as in the other apps); Ctrl+Z / Ctrl+Y in a text field undo the typing instead
+document.addEventListener("keydown", e => {
+  if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
+  const inText = (e.target as HTMLElement).matches?.("input[type=text], textarea");
+  const k = e.key.toLowerCase();
+  const map: Record<string, string> = { n: "new", o: "open", s: "save", z: e.shiftKey ? "redo" : "undo", y: "redo" };
+  if (PAGE_KEYS.includes(k) && !e.shiftKey) { e.preventDefault(); send("menu", { m: `page:${+k - 1}` }); return; }
+  if (map[k] && !(inText && (k === "z" || k === "y"))) { e.preventDefault(); send("menu", { m: map[k] }); }
+  if (k === "r" || k === "p") e.preventDefault();          // no web view reload / print
+});
+document.addEventListener("contextmenu", e => { if (!(e.target as HTMLElement).matches?.("input[type=text], textarea")) e.preventDefault(); });
+
+listen("refresh", () => send("view"));          // e.g. closing the window asked about saving first
+send("view");

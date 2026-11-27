@@ -1,0 +1,1040 @@
+//! Interaction tests: the app driven through its widgets and dialogs, the same way the window does (each widget found by
+//! its text, then an edit / click event with its id), without opening a window. cargo test --release
+use super::*;
+
+fn setup() { if !rules::loaded() { rules::load_data_text(include_str!("../../../../shared/sr6data.json")).unwrap(); } }
+/// the cells shown now (the top dialog if one is open, else the page)
+fn shown(app: &mut App) -> Ui { if app.dialogs.is_empty() { app.page_pass(None) } else { app.dialog_pass(None).unwrap() } }
+fn find(app: &mut App, text: &str) -> i32 {
+    let ui = shown(app);
+    let c = ui.cells().into_iter().find(|c| c.text == text && c.id != 0).cloned();
+    c.unwrap_or_else(|| panic!("no widget {text:?}")).id
+}
+fn find_starts(app: &mut App, text: &str) -> i32 {
+    let ui = shown(app);
+    let c = ui.cells().into_iter().find(|c| c.text.starts_with(text) && c.id != 0).cloned();
+    c.unwrap_or_else(|| panic!("no widget {text:?}")).id
+}
+fn click(app: &mut App, text: &str) { let id = find(app, text); app.event(Ev::Click(id)); app.view(); }
+fn tick(app: &mut App, text: &str) { let id = find_starts(app, text); app.event(Ev::Edit(id, "1".into())); app.view(); }
+fn commit(app: &mut App) { app.commit_now(); app.view(); }
+
+#[test]
+fn example_is_legal_and_pages_draw() {
+    setup();
+    let mut app = App::new(None);
+    app.ch = rules::example_character();
+    app.after_change();
+    assert!(app.r["legal"].truthy());
+    for p in 0..PAGES.len() { app.page = p; let ui = app.page_pass(None); assert!(!ui.cells().is_empty(), "page {p} draws"); }
+}
+
+#[test]
+fn knowledge_row_added_with_button() {
+    setup();
+    let mut app = App::new(None);
+    app.page = 2;
+    let n0 = app.ch["knowledge"].len();
+    click(&mut app, "Add knowledge skill");
+    assert_eq!(app.ch["knowledge"].len(), n0 + 1);
+    // typing a name goes into the new row
+    let ui = app.page_pass(None);
+    let id = ui.cells().iter().filter(|c| c.kind == ui::K_COMBO && c.on).last().unwrap().id;
+    app.event(Ev::Edit(id, "Sperethiel".into()));
+    assert_eq!(app.ch["knowledge"][n0]["name"].s(), "Sperethiel");
+}
+
+#[test]
+fn number_box_arrows_and_typing() {
+    setup();
+    let mut app = App::new(None);
+    app.page = 4;
+    click(&mut app, "Add contact");
+    let ui = app.page_pass(None);
+    let id = ui.cells().iter().find(|c| c.kind == ui::K_SPIN).unwrap().id;          // the first contact's Connection
+    app.event(Ev::Edit(id, "▴".into()));
+    assert_eq!(app.ch["contacts"][0]["connection"].int(), 2);
+    app.event(Ev::Edit(id, "5".into()));
+    assert_eq!(app.ch["contacts"][0]["connection"].int(), 5);
+    app.event(Ev::Edit(id, "▾".into()));
+    assert_eq!(app.ch["contacts"][0]["connection"].int(), 4);
+}
+
+#[test]
+fn finish_creation_then_career_spending() {
+    setup();
+    let mut app = App::new(None);
+    app.ch = rules::example_character();
+    app.after_change();
+    app.page = 9;
+    // finish creation through the dialog: needs the "can't be undone" box
+    tick(&mut app, "Creation finished");
+    assert!(matches!(app.dialogs.last(), Some(Dlg::Finish { .. })));
+    tick(&mut app, "I understand this can't be undone");
+    click(&mut app, "Finish creation");
+    assert!(app.career(), "creation finished");
+    assert!(!app.ch["career"]["carry_karma"].blank(), "carry-over frozen");
+    commit(&mut app);
+    // earn Karma, then raise an attribute: the spending question appears; No puts it back, Yes keeps it
+    app.ch["career"]["karma_log"].push(d! {"date" => "", "reason" => "run", "earned" => 100, "type" => "", "what" => "", "from" => "", "to" => "", "override" => ""});
+    app.after_change();
+    commit(&mut app);
+    let k0 = app.r["career"]["karma"]["available"].clone();
+    let body = app.r["career"]["attrs"]["Body"]["current"].int();
+    app.log_raise("Attribute", "Body", V::Int(body + 1), "test", "");
+    app.after_change();
+    commit(&mut app);
+    assert!(matches!(app.dialogs.last(), Some(Dlg::Ask { title, .. }) if title == "Spend Karma / nuyen?"));
+    click(&mut app, "No");
+    assert_eq!(app.r["career"]["karma"]["available"], k0, "No puts it back");
+    app.log_raise("Attribute", "Body", V::Int(body + 1), "test", "");
+    app.after_change();
+    commit(&mut app);
+    click(&mut app, "Yes");
+    let cost = (body + 1) * 5;
+    assert_eq!(app.r["career"]["karma"]["available"], &k0 - cost, "Yes spends 5 x the new rating");
+    assert_eq!(app.r["career"]["attrs"]["Body"]["current"].int(), body + 1);
+    // undo goes back to before the raise; redo forward again
+    app.menu("undo");
+    assert_eq!(app.r["career"]["karma"]["available"], k0, "undo");
+    app.menu("redo");
+    assert_eq!(app.r["career"]["attrs"]["Body"]["current"].int(), body + 1, "redo");
+    // raising through the Attributes page's box logs it too
+    app.page = 1;
+    let ui = app.page_pass(None);
+    let id = ui.cells().iter().filter(|c| c.kind == ui::K_SPIN && c.enabled && c.num == body + 1).next().unwrap().id;
+    app.event(Ev::Edit(id, "▴".into()));
+    commit(&mut app);
+    click(&mut app, "Yes");
+    assert_eq!(app.r["career"]["attrs"]["Body"]["current"].int(), body + 2, "raised on the page");
+    // can't go below zero: an unaffordable change is refused and put back
+    let avail = app.r["career"]["karma"]["available"].int();
+    app.ch["career"]["karma_log"].push(d! {"date" => "", "reason" => "x", "earned" => "", "type" => "Other", "what" => "", "from" => "", "to" => "", "override" => avail + 50});
+    app.after_change();
+    commit(&mut app);
+    assert!(matches!(app.dialogs.last(), Some(Dlg::Message { title, .. }) if title == "Can't afford this"));
+    click(&mut app, "OK");
+    assert_eq!(app.r["career"]["karma"]["available"].int(), avail, "refused");
+    // Work for the Man: 1 Karma -> 2,000¥, no second question
+    app.page = 9;
+    let (k1, n1) = (app.r["career"]["karma"]["available"].clone(), app.r["career"]["nuyen"]["balance"].clone());
+    click(&mut app, "Work for the Man / Work for the People…");
+    click(&mut app, "Do it");
+    commit(&mut app);
+    assert!(app.dialogs.is_empty(), "the dialog was the confirmation");
+    assert_eq!(app.r["career"]["karma"]["available"], &k1 - 1);
+    assert_eq!(app.r["career"]["nuyen"]["balance"], &n1 + 2000);
+}
+
+#[test]
+fn picker_adds_a_quality() {
+    setup();
+    let mut app = App::new(None);
+    app.page = 3;
+    click(&mut app, "Add positive quality…");
+    assert!(matches!(app.dialogs.last(), Some(Dlg::Picker { .. })));
+    let ui = app.dialog_pass(None).unwrap();
+    let search = ui.cells().iter().find(|c| c.kind == ui::K_EDIT).unwrap().id;
+    app.event(Ev::Edit(search, "Analytical Mind".into()));
+    let ui = app.dialog_pass(None).unwrap();
+    let k = ui.lists[1].iter().position(|r| r.cols[0] == "Analytical Mind").expect("listed");
+    app.event(Ev::ListDbl(1, k as i32));          // double click adds it
+    assert!(app.dialogs.is_empty());
+    assert!(app.ch["positive"].l().iter().any(|q| q["name"].s() == "Analytical Mind"));
+}
+
+#[test]
+fn gear_catalog_opens_and_adds() {
+    setup();
+    let mut app = App::new(None);
+    app.page = 6;
+    let ui = app.page_pass(None);
+    let k = ui.lists[0].iter().position(|r| r.cols[0] == "Armor").unwrap();
+    app.event(Ev::List(0, k as i32, false));          // open the Armor tab
+    let ui = app.page_pass(None);
+    let area = ui.lists[0].iter().position(|r| r.level == 1).unwrap();
+    app.event(Ev::List(0, area as i32, false));          // and its first area
+    let ui = app.page_pass(None);
+    let item = ui.lists[0].iter().position(|r| r.level == 2).unwrap();
+    let name = ui.lists[0][item].cols[0].clone();
+    app.event(Ev::ListDbl(0, item as i32));
+    assert_eq!(app.ch["gear"].last()["name"].s(), name);
+}
+
+#[test]
+fn save_and_reopen() {
+    setup();
+    let mut app = App::new(None);
+    app.ch = rules::example_character();
+    app.after_change();
+    let dir = std::env::temp_dir().join(format!("sr6rust{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let p = dir.join("razor.sr6").to_string_lossy().to_string();
+    app.path = Some(p.clone());
+    assert!(app.save());
+    let snap = snapshot(&app.ch);
+    let b = App::new(Some(p));
+    assert_eq!(snapshot(&b.ch), snap);
+    assert_eq!(b.r["checks"], app.r["checks"]);
+}
+
+#[test]
+fn sheet_pdf_is_a_pdf() {
+    setup();
+    let ch = rules::example_character();
+    let r = rules::compute(&ch);
+    let html = crate::sheet::html_sheet(&ch, &r, "test");
+    let pdf = crate::pdf::sheet_pdf(&html, "Razor", "test");
+    assert!(pdf.starts_with(b"%PDF-1.4") && pdf.ends_with(b"%%EOF\n") && pdf.len() > 20000);
+    let text = String::from_utf8_lossy(&pdf);
+    assert!(text.contains("(Razor)") && text.contains("/Count "), "title and pages");
+}
+
+#[test]
+fn view_is_json_for_the_front_end() {
+    // every page (and an open dialog) turns into the JSON the TypeScript side draws; dropdown options go in one table
+    setup();
+    let mut app = App::new(None);
+    app.ch = rules::example_character();
+    app.after_change();
+    for p in 0..PAGES.len() {
+        app.page = p;
+        let v = app.view();
+        assert_eq!(v["page"], p);
+        assert!(v["blocks"].as_array().is_some_and(|b| !b.is_empty()), "page {p}");
+    }
+    app.page = 0;
+    let v = app.view();
+    let metatype = v["opts"].as_array().unwrap().iter().any(|o| o.as_array().unwrap().iter().any(|x| x == "Ork"));
+    assert!(metatype, "metatype options in the table");
+    app.menu("about");
+    assert!(app.view()["dialog"]["title"].is_string());
+}
+
+#[test]
+fn front_end_events_parse() {
+    // the shapes web/src/main.ts sends (type Ev there)
+    let p = |s: &str| serde_json::from_str::<Ev>(s).unwrap();
+    assert_eq!(p(r#"{"t":"Edit","a":[5,"x"]}"#), Ev::Edit(5, "x".into()));
+    assert_eq!(p(r#"{"t":"Click","a":7}"#), Ev::Click(7));
+    assert_eq!(p(r#"{"t":"Dbl","a":7}"#), Ev::Dbl(7));
+    assert_eq!(p(r#"{"t":"List","a":[0,3,true]}"#), Ev::List(0, 3, true));
+    assert_eq!(p(r#"{"t":"ListDbl","a":[1,2]}"#), Ev::ListDbl(1, 2));
+}
+
+#[test]
+fn capacity_hosts() {
+    // Core p.245: ware with a [Capacity] cost sits in a cyberlimb / cybereyes ... (no Essence) and the host can't overfill
+    setup();
+    let blank = |name: &str, rating: V, contents: &str| d! {"name" => name, "rating" => rating, "qty" => "", "grade" => "", "capacity" => false,
+                                                              "contents" => contents, "label" => "", "in_play" => false};
+    let mut ch = rules::example_character();
+    let (e, a) = ("Cybereyes 2", "Cyberlimb: Arm (synthetic)");
+    ch["gear"] = crate::l![blank(e, V::from(""), ""), blank("Flare compensation", V::from(""), e), blank("Low-light vision (eye)", V::from(""), e),
+                    blank(a, V::from(""), ""), blank("Cyberlimb armor", V::Int(3), a), blank("Cyberlimb gyromount", V::from(""), a),
+                    blank("Microscopic lenses", V::from(""), "")];
+    let r = rules::compute(&ch);
+    let g = |i: usize| r["gear"][i].clone();
+    assert_eq!((g(0)["cap_used"].int(), g(0)["cap_max"].int()), (3, 4));
+    assert_eq!(g(1)["status"].s(), "OK");
+    assert_eq!(g(1)["ess"].num(), 0.0, "in the eyes: no Essence");
+    assert!(g(6)["ess"].num() > 0.0 && g(6)["status"].s() == "OK", "on its own: Essence, fine");
+    assert_eq!((g(3)["cap_used"].int(), g(3)["cap_max"].int()), (11, 8));
+    assert_eq!(g(4)["status"].s(), "Not enough Capacity in Cyberlimb: Arm (synthetic) (11 of 8 used)");
+    // Bulk modification 4 adds Capacity: 11 of 12 fits
+    ch["gear"].push(blank("Bulk modification", V::Int(4), a));
+    let r = rules::compute(&ch);
+    assert_eq!(r["gear"][3]["cap_max"].int(), 12);
+    assert_eq!(r["gear"][4]["status"].s(), "OK");
+    // a name that isn't ware with Capacity
+    ch["gear"][6]["contents"] = V::from("Katana");
+    assert_eq!(rules::compute(&ch)["gear"][6]["status"].s(), "No ware with Capacity named Katana");
+}
+
+#[test]
+fn picker_sorts_numerically() {
+    // clicking the Karma header sorts the quality picker by value (2 < 10), again reverses it
+    setup();
+    let mut app = App::new(None);
+    app.page = 3;
+    click(&mut app, "Add positive quality…");
+    let karma = |app: &mut App| -> Vec<f64> {
+        let ui = app.dialog_pass(None).unwrap();
+        ui.lists[1].iter().map(|r| r.cols[1].replace(',', "").parse::<f64>().unwrap_or(f64::NAN)).collect()
+    };
+    app.event(Ev::List(1, -2, false));          // header 1 = Karma
+    let k = karma(&mut app);
+    let nums: Vec<f64> = k.iter().copied().filter(|x| !x.is_nan()).collect();
+    assert!(nums.len() > 100 && nums.windows(2).all(|w| w[0] <= w[1]), "ascending by value");
+    assert!(nums.iter().any(|&x| x >= 10.0) && nums[0] < 10.0, "10 isn't sorted before 2");
+    app.event(Ev::List(1, -2, false));
+    let nums: Vec<f64> = karma(&mut app).into_iter().filter(|x| !x.is_nan()).collect();
+    assert!(nums.windows(2).all(|w| w[0] >= w[1]), "second click: descending");
+}
+
+#[test]
+fn contacts_must_be_complete() {
+    // a contact row needs a name, a role, Connection and Loyalty before creation can be finished
+    setup();
+    let mut app = App::new(None);
+    app.ch = rules::example_character();
+    app.after_change();
+    assert!(app.r["legal"].truthy());
+    let contacts_check = |r: &V| r["checks"].l().iter().find(|c| c[0].s() == "Contacts").unwrap()[1].py();
+    for (name, role, con, loy, st) in [("", "Fixer", 2, 2, "Needs a name"), ("Joe", "", 2, 2, "Needs a role"), ("Joe", "Fixer", 0, 2, "Connection and Loyalty at least 1")] {
+        let mut ch = app.ch.clone();
+        ch["contacts"] = V::list();
+        ch["contacts"].push(d! {"name" => name, "role" => role, "connection" => con, "loyalty" => loy});
+        let r = rules::compute(&ch);
+        assert_eq!(r["contacts"].last()["status"].s(), st);
+        assert_eq!(contacts_check(&r), "See Contacts");
+        assert!(!r["legal"].truthy(), "can't finish creation");
+        assert!(rules::finish_check(&r, 0).0.iter().any(|(t, _)| t == "Contacts"), "blocks finishing");
+    }
+    let mut ch = app.ch.clone();
+    ch["contacts"].push(d! {"name" => "", "role" => "", "connection" => "", "loyalty" => ""});          // an empty row doesn't count
+    assert_eq!(contacts_check(&rules::compute(&ch)), "OK");
+    // all Charisma x 6 points must be spent (Core p.67): an empty list isn't legal
+    let mut ch = app.ch.clone();
+    ch["contacts"] = V::list();
+    let r = rules::compute(&ch);
+    assert_eq!(contacts_check(&r), format!("Unspent 0/{}", r["contact_avail"].py()));
+    assert!(!r["legal"].truthy());
+}
+
+#[test]
+fn knowledge_names_follow_type() {
+    // a Knowledge row suggests knowledge skills only, a language row (Language / Specialist / Expert / Native) languages only
+    setup();
+    let mut app = App::new(None);
+    app.page = 2;
+    app.ch["knowledge"] = crate::l![d! {"name" => "", "type" => "Knowledge", "notes" => ""}, d! {"name" => "", "type" => "Native Language", "notes" => ""}];
+    app.after_change();
+    let ui = app.page_pass(None);
+    let mut combos: Vec<&ui::Cell> = ui.cells().into_iter().filter(|c| c.kind == ui::K_COMBO && c.on).collect();
+    combos.retain(|c| c.opts.iter().any(|o| o == "English" || o == "Arcana"));
+    assert_eq!(combos.len(), 2);
+    assert!(combos[0].opts.contains(&"Arcana".to_string()) && !combos[0].opts.contains(&"English".to_string()), "knowledge row: no languages");
+    assert!(combos[1].opts.contains(&"English".to_string()) && !combos[1].opts.contains(&"Arcana".to_string()), "language row: only languages");
+}
+
+#[test]
+fn custom_fit_rating() {
+    // Rating 2 to the higher of Strength and Agility; 7,000¥ per point of each above 2, counted up to the Rating (Body Shop p.44-45)
+    setup();
+    let mut ch = rules::example_character();
+    let (st, ag) = rules::custom_fit_attrs(&ch, false);
+    let (st, ag) = (st.int(), ag.int());
+    let mx = st.max(ag);
+    assert!(mx > 2);
+    let blank = |name: &str, rating: V, contents: &str| d! {"name" => name, "rating" => rating, "qty" => "", "grade" => "", "capacity" => false,
+                                                             "contents" => contents, "label" => "", "in_play" => false};
+    ch["gear"] = crate::l![blank("Cyberlimb: Arm (obvious)", V::from(""), "Left"), blank(rules::CUSTOM_FIT, V::Int(mx), "Cyberlimb: Arm (obvious)")];
+    let r = rules::compute(&ch);
+    let cost = |r: i64| 7000 * ((r.min(st) - 2).max(0) + (r.min(ag) - 2).max(0));
+    assert_eq!((r["gear"][1]["status"].py(), r["gear"][1]["unit"].num()), ("OK".to_string(), cost(mx) as f64));
+    ch["gear"][1]["rating"] = V::Int(2);
+    let r = rules::compute(&ch);
+    assert_eq!((r["gear"][1]["status"].py(), r["gear"][1]["unit"].num()), ("OK".to_string(), 0.0), "Rating 2: nothing above 2");
+    for bad in [1, mx + 1] {
+        ch["gear"][1]["rating"] = V::Int(bad);
+        assert_eq!(rules::compute(&ch)["gear"][1]["status"].py(), format!("Rating 2-{mx} (the higher of Strength and Agility)"));
+    }
+    // a new row starts at a full fit
+    let mut app = App::new(None);
+    app.ch = ch.clone();
+    app.after_change();
+    assert_eq!(super::pages::start_rating_pub(&app, &rules::data().gear[rules::CUSTOM_FIT]).int(), mx);
+}
+
+#[test]
+fn limbs_have_a_side() {
+    // arms and legs: Left or Right instead of a quantity
+    setup();
+    let mut ch = rules::example_character();
+    let limb = |side: &str, qty: V| d! {"name" => "Cyberlimb: Arm (synthetic)", "rating" => "", "qty" => qty, "grade" => "", "capacity" => false,
+                                         "contents" => side, "label" => "", "in_play" => false};
+    let st = |ch: &V| rules::compute(ch)["gear"].last()["status"].py();
+    ch["gear"].push(limb("", V::from("")));
+    assert_eq!(st(&ch), "Choose Left or Right");
+    *ch["gear"].lm().last_mut().unwrap() = limb("Up", V::from(""));
+    assert_eq!(st(&ch), "Left or Right");
+    *ch["gear"].lm().last_mut().unwrap() = limb("Left", V::Int(2));
+    assert_eq!(st(&ch), "One limb per row (no quantity)");
+    *ch["gear"].lm().last_mut().unwrap() = limb("Right", V::from(""));
+    assert_eq!(st(&ch), "OK");
+    assert!(rules::compute(&ch)["gear"].last()["notes"].s().starts_with("Right side. "));
+}
+
+#[test]
+fn capacity_items_fit_their_body_part() {
+    // Body Shop p.46: eye gear in cybereyes, hand gear in a hand / forearm / arm ...; the host dropdown lists only those
+    setup();
+    assert!(rules::cap_fits("Flare compensation", "Cybereyes 2") && !rules::cap_fits("Flare compensation", "Cyberlimb: Arm (obvious)"));
+    assert!(rules::cap_fits("Hand razors", "Cyberlimb: Forearm (obvious)") && !rules::cap_fits("Hand razors", "Cyberlimb: Leg (obvious)"));
+    assert!(rules::cap_fits("Commlink implant", "Cyberlimb: Skull (synthetic)") && !rules::cap_fits("Spider eyes", "Cybereyes 3"));
+    let mut app = App::new(None);
+    let g = |name: &str, contents: &str| d! {"name" => name, "rating" => "", "qty" => "", "grade" => "", "capacity" => false,
+                                             "contents" => contents, "label" => "", "in_play" => false};
+    app.ch["gear"] = crate::l![g("Cybereyes 2", ""), g("Cyberlimb: Arm (obvious)", "Left"), g("Flare compensation", "Cyberlimb: Arm (obvious)")];
+    app.after_change();
+    assert_eq!(app.r["gear"][2]["status"].s(), "Goes in cybereyes, not Cyberlimb: Arm (obvious)");
+    app.page = 6;
+    let ui = app.page_pass(None);
+    let flare_hosts = ui.cells().into_iter().filter(|c| c.kind == ui::K_COMBO && c.opts.iter().any(|o| o == "Cybereyes 2")).map(|c| c.opts.as_ref().clone()).next().unwrap();
+    assert!(flare_hosts.contains(&"Cybereyes 2".to_string()));
+    assert!(flare_hosts.contains(&"Cyberlimb: Arm (obvious)".to_string()), "the host it's on now stays listed");
+    app.ch["gear"][2]["contents"] = V::from("");
+    app.after_change();
+    let ui = app.page_pass(None);
+    let flare_hosts = ui.cells().into_iter().filter(|c| c.kind == ui::K_COMBO && c.opts.iter().any(|o| o == "Cybereyes 2")).map(|c| c.opts.as_ref().clone()).next().unwrap();
+    assert!(!flare_hosts.contains(&"Cyberlimb: Arm (obvious)".to_string()), "an arm isn't offered for eye gear");
+}
+
+#[test]
+fn one_limb_per_side_one_pair_of_eyes() {
+    setup();
+    let mut ch = rules::new_character();
+    let it = |name: &str, side: &str, qty: V| d! {"name" => name, "rating" => "", "qty" => qty, "grade" => "", "capacity" => false,
+                                                  "contents" => side, "label" => "", "in_play" => false};
+    let st = |ch: &V| -> Vec<String> { rules::compute(ch)["gear"].l().iter().map(|r| r["status"].py()).collect() };
+    ch["gear"] = crate::l![it("Cyberlimb: Arm (obvious)", "Left", V::from("")), it("Cyberlimb: Hand (synthetic)", "Left", V::from(""))];
+    assert!(st(&ch).iter().all(|s| s == "Only one left arm (an arm includes its forearm and hand)"));
+    ch["gear"][1]["contents"] = V::from("Right");
+    assert!(st(&ch).iter().all(|s| s == "OK" || s.starts_with("Avail")), "left arm + right hand is fine: {:?}", st(&ch));
+    ch["gear"] = crate::l![it("Lower body replacement", "", V::from("")), it("Cyberlimb: Foot (obvious)", "Left", V::from(""))];
+    assert_eq!(st(&ch)[0], "Replaces both legs: no other leg parts");
+    ch["gear"] = crate::l![it("Cybereyes 2", "", V::Int(2))];
+    assert_eq!(st(&ch)[0], "One pair (no quantity)");
+    ch["gear"] = crate::l![it("Cybereyes 2", "", V::from("")), it("Cybereyes 4", "", V::from(""))];
+    assert!(st(&ch).iter().all(|s| s == "Only one pair of cybereyes"));
+    assert!(rules::is_pair("Cyberears 1") && !rules::is_pair("Cyberlimb: Arm (obvious)"));
+    // one cybertorso, one cyberskull
+    ch["gear"] = crate::l![it("Cyberlimb: Torso (obvious)", "", V::from("")), it("Cyberlimb: Torso (synthetic)", "", V::from(""))];
+    assert!(st(&ch).iter().all(|s| s == "Only one cybertorso"));
+    ch["gear"] = crate::l![it("Cyberlimb: Skull (synthetic)", "", V::Int(2))];
+    assert_eq!(st(&ch)[0], "Only one cyberskull");
+    assert!(rules::is_single("Cyberlimb: Skull (obvious)"));
+}
+
+#[test]
+fn cyberlimbs_have_strength_and_agility() {
+    // Core p.289: a full limb has Strength 2 and Agility 2, raised by attribute increases; custom fitted it starts at the
+    // user's unaugmented values (Body Shop p.44-45), and goes at most 4 above them
+    setup();
+    let mut ch = rules::example_character();
+    let (st, ag) = rules::custom_fit_attrs(&ch, false);
+    let (st, ag) = (st.int(), ag.int());
+    let it = |name: &str, contents: &str, rating: V| d! {"name" => name, "rating" => rating, "qty" => "", "grade" => "", "capacity" => false,
+                                                          "contents" => contents, "label" => "", "in_play" => false};
+    let arm = "Cyberlimb: Arm (obvious)";
+    ch["gear"] = crate::l![it(arm, "Left", V::from("")), it(rules::LIMB_INC[0].1, arm, V::Int(1))];
+    let r = rules::compute(&ch);
+    assert!(r["gear"][0]["notes"].s().contains("Strength 3, Agility 2."), "{}", r["gear"][0]["notes"].s());
+    ch["gear"].lm().push(it(rules::CUSTOM_FIT, arm, V::Int(st.max(ag))));
+    let r = rules::compute(&ch);
+    assert!(r["gear"][0]["notes"].s().contains(&format!("Strength {}, Agility {}.", st.max(2) + 1, ag.max(2))), "{}", r["gear"][0]["notes"].s());
+    ch["gear"][1]["rating"] = V::Int(5);
+    assert_eq!(rules::compute(&ch)["gear"][1]["status"].py(), format!("Limb Strength {}: at most {} (your Strength + 4)", st.max(2) + 5, st + 4));
+    ch["gear"] = crate::l![it("Cyberlimb: Hand (obvious)", "Left", V::from(""))];
+    assert!(!rules::compute(&ch)["gear"][0]["notes"].s().contains("Strength"), "a partial limb has no Strength or Agility");
+}
+
+#[test]
+fn gear_in_ware_has_its_grade() {
+    setup();
+    let mut ch = rules::example_character();
+    let it = |name: &str, contents: &str, grade: &str| d! {"name" => name, "rating" => "", "qty" => "", "grade" => grade, "capacity" => false,
+                                                            "contents" => contents, "label" => "", "in_play" => false};
+    ch["gear"] = crate::l![it("Cybereyes 2", "", "Alphaware"), it("Flare compensation", "Cybereyes 2", "")];
+    assert_eq!(rules::compute(&ch)["gear"][1]["status"].py(), "Must be the same grade as Cybereyes 2 (Alphaware)");
+    ch["gear"][1]["grade"] = V::from("Alphaware");
+    assert!(rules::compute(&ch)["gear"][1]["status"].py() != "Must be the same grade as Cybereyes 2 (Alphaware)");
+    // fitting it in the app copies the host's grade
+    ch["gear"] = crate::l![it("Cybereyes 2", "", "Betaware"), it("Flare compensation", "", "")];
+    let k = rules::attach_accessory(&mut ch, 1, 0);
+    assert_eq!(ch["gear"][k]["grade"].py(), "Betaware");
+    // custom fitting has no grade, and doesn't take the limb's
+    let arm = "Cyberlimb: Arm (obvious)";
+    ch["gear"] = crate::l![it(arm, "Left", "Alphaware"), it(rules::CUSTOM_FIT, "", "")];
+    let k = rules::attach_accessory(&mut ch, 1, 0);
+    assert_eq!(ch["gear"][k]["grade"].py(), "");
+    ch["gear"][k]["rating"] = V::Int(2);
+    assert_eq!(rules::compute(&ch)["gear"][k]["status"].py(), "OK");
+    ch["gear"][k]["grade"] = V::from("Alphaware");
+    assert_eq!(rules::compute(&ch)["gear"][k]["status"].py(), "Custom fitting has no grade");
+}
+
+#[test]
+fn lifestyle_at_least_one_month() {
+    setup();
+    let mut ch = rules::example_character();
+    let life = |ch: &V| rules::compute(ch)["checks"].l().iter().find(|c| c[0].s() == "Lifestyle (at least 1 month)").unwrap()[1].py();
+    assert_eq!(life(&ch), "OK");
+    ch["months"] = V::Int(0);
+    assert_eq!(life(&ch), "Prepay at least 1 month");
+    ch["lifestyle"] = V::from("");
+    assert_eq!(life(&ch), "No lifestyle");
+    assert_eq!(rules::compute(&ch)["checks"][22][0].py(), "Lifestyle (at least 1 month)", "the Gear page reads it by position");
+}
+
+#[test]
+fn gear_table_order() {
+    // the user's order first (unknown and repeated titles ignored), then the rest in the default order
+    let o = super::pages::gear_order(&["Vehicles".into(), "Nope".into(), "Armor".into(), "Vehicles".into()]);
+    assert_eq!(o.len(), 16);
+    assert_eq!(&o[..4], &[14, 5, 0, 1]);
+    assert_eq!(super::pages::gear_order(&[]), (0..16).collect::<Vec<_>>());
+}
+
+#[test]
+fn collapse_empty_gear_tables() {
+    setup();
+    let mut app = App::new(None);
+    app.ch = rules::example_character();
+    app.after_change();
+    app.page = 6;
+    app.view();
+    click(&mut app, "Collapse empty");
+    let closed = app.settings.gear_closed.clone();
+    assert!(closed.contains(&"Geneware".to_string()), "{closed:?}");
+    assert!(!closed.contains(&"Weapons".to_string()) && !closed.contains(&"Armor".to_string()), "{closed:?}");
+    // the empty tables go to the bottom, in their order
+    let o = super::pages::gear_order(&app.settings.gear_order);
+    let first_empty = o.iter().position(|&k| closed.iter().any(|c| *c == ["Cyberlimbs", "Cyberware", "Bioware", "Geneware", "Weapons", "Armor", "Commlinks", "Cyberdecks",
+                                         "Software", "Electronics", "ID", "Tools", "Drugs", "Magical", "Vehicles", "Other gear"][k])).unwrap();
+    assert_eq!(o.len() - first_empty, closed.len(), "{:?}", app.settings.gear_order);
+}
+
+#[test]
+fn bought_gear_is_revealed() {
+    setup();
+    let mut app = App::new(None);
+    app.ch = rules::example_character();
+    app.after_change();
+    app.page = 6;
+    app.settings.gear_closed = vec!["Drugs".into()];
+    app.view();
+    app.st.g_sel = Some("Jazz".into());
+    let id = find(&mut app, "Add selected item");
+    app.event(Ev::Click(id));
+    assert!(!app.settings.gear_closed.contains(&"Drugs".to_string()), "its table opens");
+    let v = app.view().to_string();          // the window's next view scrolls to the new row
+    assert_eq!(v.matches("\"reveal\":true").count(), 1);
+    assert!(v[..v.find("\"reveal\":true").unwrap()].rfind("\"text\":\"Jazz\"").is_some());
+    assert!(!app.view().to_string().contains("\"reveal\":true"), "only once");
+}
+
+#[test]
+fn undo_last_purchase_and_karma_spend() {
+    // career mode: the last purchase / Karma spend can be undone (later unrelated edits stay) until the next pay day
+    setup();
+    let mut app = App::new(None);
+    app.ch = rules::example_character();
+    app.after_change();
+    app.page = 9;
+    tick(&mut app, "Creation finished");
+    tick(&mut app, "I understand this can't be undone");
+    click(&mut app, "Finish creation");
+    commit(&mut app);
+    app.ch["career"]["karma_log"].push(d! {"date" => "", "reason" => "run", "earned" => 100, "type" => "", "what" => "", "from" => "", "to" => "", "override" => ""});
+    app.ch["career"]["nuyen_log"].push(d! {"date" => "", "desc" => "pay", "income" => 50000, "expense" => ""});
+    app.after_change();
+    commit(&mut app);
+    assert!(app.last_purchase("nuyen").is_none() && app.last_purchase("karma").is_none());
+    // buy gear (price dialog, then the spending question)
+    let (n0, ngear) = (app.r["career"]["nuyen"]["balance"].clone(), app.ch["gear"].len());
+    app.page = 6;
+    app.view();
+    app.st.g_sel = Some("Jazz".into());
+    click(&mut app, "Add selected item");
+    click(&mut app, "OK");
+    commit(&mut app);
+    click(&mut app, "Yes");
+    assert_eq!(app.ch["gear"].len(), ngear + 1);
+    assert_eq!(app.last_purchase("nuyen").unwrap()["what"].py(), "Bought Jazz");
+    // raise an attribute with Karma
+    let k0 = app.r["career"]["karma"]["available"].clone();
+    let body = app.r["career"]["attrs"]["Body"]["current"].int();
+    app.log_raise("Attribute", "Body", V::Int(body + 1), "test", "");
+    app.after_change();
+    commit(&mut app);
+    click(&mut app, "Yes");
+    assert!(app.last_purchase("karma").unwrap()["what"].py().contains("Body"));
+    // an unrelated edit afterwards stays
+    app.ch["notes"] = V::from("kept");
+    app.after_change();
+    commit(&mut app);
+    // undo the purchase from the Gear page: the Jazz goes, the Body raise and the note stay
+    click(&mut app, "Undo last purchase");
+    assert_eq!(app.ch["gear"].len(), ngear, "{:?}", app.dialogs.len());
+    assert_eq!(app.r["career"]["nuyen"]["balance"], n0);
+    assert_eq!(app.r["career"]["attrs"]["Body"]["current"].int(), body + 1);
+    assert_eq!(app.ch["notes"].py(), "kept");
+    assert!(app.last_purchase("nuyen").is_none());
+    // undo the Karma spend from the Attributes page
+    app.page = 1;
+    app.view();
+    click(&mut app, "Undo last Karma spend");
+    assert_eq!(app.r["career"]["karma"]["available"], k0);
+    assert_eq!(app.r["career"]["attrs"]["Body"]["current"].int(), body);
+    // a pay day locks earlier spending: raise again, earn Karma, nothing to undo
+    app.log_raise("Attribute", "Body", V::Int(body + 1), "test", "");
+    app.after_change();
+    commit(&mut app);
+    click(&mut app, "Yes");
+    assert!(app.last_purchase("karma").is_some());
+    app.ch["career"]["karma_log"].push(d! {"date" => "", "reason" => "run 2", "earned" => 10, "type" => "", "what" => "", "from" => "", "to" => "", "override" => ""});
+    app.after_change();
+    commit(&mut app);
+    assert!(app.last_purchase("karma").is_none(), "pay day");
+    // lock by hand: buy again, then Lock purchases… (asks first) adds 0¥ / 0 Karma rows and nothing can be undone
+    app.page = 6;
+    app.view();
+    app.st.g_sel = Some("Jazz".into());
+    click(&mut app, "Add selected item");
+    click(&mut app, "OK");
+    commit(&mut app);
+    click(&mut app, "Yes");
+    assert!(app.last_purchase("nuyen").is_some());
+    let (nl, kl) = (app.ch["career"]["nuyen_log"].len(), app.ch["career"]["karma_log"].len());
+    click(&mut app, "Lock purchases…");
+    click(&mut app, "Cancel");
+    assert!(app.last_purchase("nuyen").is_some(), "Cancel keeps it");
+    click(&mut app, "Lock purchases…");
+    click(&mut app, "Lock");
+    commit(&mut app);
+    assert!(app.last_purchase("nuyen").is_none() && app.last_purchase("karma").is_none());
+    assert_eq!((app.ch["career"]["nuyen_log"].len(), app.ch["career"]["karma_log"].len()), (nl + 1, kl + 1));
+    let st = app.r["career"]["karma_rows"].last()["status"].py();
+    assert!(st == "OK" || st.is_empty(), "the 0 Karma row reads fine: {st:?}");
+    assert!(app.dialogs.is_empty());
+}
+
+#[test]
+fn purchase_patches() {
+    use super::purchases::{diff, revert};
+    let b = d! {"gear" => crate::l![d! {"name" => "A", "qty" => 1}], "notes" => "x"};
+    let a = d! {"gear" => crate::l![d! {"name" => "A", "qty" => 2}, d! {"name" => "B", "qty" => ""}], "notes" => "x"};
+    // two rows changed at once: the list is replaced as a whole
+    let p = diff(&b, &a).unwrap();
+    assert_eq!(revert(&a, &p).unwrap(), b);
+    // a row added: removed again even after its label was edited; other edits stay
+    let a2 = d! {"gear" => crate::l![d! {"name" => "A", "qty" => 1}, d! {"name" => "B", "qty" => ""}], "notes" => "x"};
+    let p = diff(&b, &a2).unwrap();
+    let mut cur = a2.clone();
+    cur["gear"][1].set("label", "mine");
+    cur.set("notes", "y");
+    let r = revert(&cur, &p).unwrap();
+    assert_eq!(r["gear"].len(), 1);
+    assert_eq!(r["notes"].py(), "y");
+    // a changed value that was changed again: refused
+    let a3 = d! {"gear" => crate::l![d! {"name" => "A", "qty" => 3}], "notes" => "x"};
+    let p = diff(&b, &a3).unwrap();
+    let mut cur = a3.clone();
+    cur["gear"][0].set("qty", 4);
+    assert!(revert(&cur, &p).is_err());
+}
+
+#[test]
+fn gear_order_saved_with_character() {
+    setup();
+    let mut app = App::new(None);
+    app.ch = rules::example_character();
+    app.after_change();
+    app.page = 6;
+    app.settings.gear_order = vec!["Vehicles".into(), "Armor".into()];
+    app.settings.gear_closed = vec!["Drugs".into()];
+    app.view();
+    click(&mut app, "Save order for character");
+    assert!(app.dirty, "the file has changed");
+    assert_eq!(app.ch["gear_view"]["order"][0].py(), "Vehicles");
+    assert_eq!(app.ch["gear_view"]["order"].len(), 16);
+    let p = std::env::temp_dir().join("sr6_gear_view_test.sr6").to_string_lossy().to_string();
+    rules::save(&app.ch, &p, "test").unwrap();
+    // another order in the window; opening the file brings the character's back, Default order too
+    app.settings.gear_order.clear();
+    app.settings.gear_closed.clear();
+    app.open_path(&p);
+    assert_eq!(app.settings.gear_order[..2], ["Vehicles".to_string(), "Armor".to_string()]);
+    assert_eq!(app.settings.gear_closed, vec!["Drugs".to_string()]);
+    app.settings.gear_order.clear();
+    app.page = 6;
+    app.view();
+    click(&mut app, "Default order");
+    assert_eq!(app.settings.gear_order[0], "Vehicles");
+    let _ = std::fs::remove_file(&p);
+}
+
+#[test]
+fn spending_locks_until_answered() {
+    setup();
+    let mut app = App::new(None);
+    app.ch = rules::example_character();
+    app.after_change();
+    app.page = 9;
+    tick(&mut app, "Creation finished");
+    tick(&mut app, "I understand this can't be undone");
+    click(&mut app, "Finish creation");
+    commit(&mut app);
+    app.ch["career"]["karma_log"].push(d! {"date" => "", "reason" => "run", "earned" => 100, "type" => "", "what" => "", "from" => "", "to" => "", "override" => ""});
+    app.ch["career"]["nuyen_log"].push(d! {"date" => "", "desc" => "pay", "income" => 50000, "expense" => ""});
+    app.after_change();
+    commit(&mut app);
+    // buying: OK in the price dialog brings the spending question at once
+    app.page = 6;
+    app.view();
+    app.st.g_sel = Some("Jazz".into());
+    click(&mut app, "Add selected item");
+    click(&mut app, "OK");
+    assert!(matches!(app.dialogs.last(), Some(Dlg::Ask { title, .. }) if title == "Spend Karma / nuyen?"), "asked right away");
+    click(&mut app, "Yes");
+    // a raise typed / stepped in a box waits; more steps in the same box are fine, anything else asks first and is dropped
+    app.page = 1;
+    let body = app.r["career"]["attrs"]["Body"]["current"].int();
+    let ui = app.page_pass(None);
+    let id = ui.cells().iter().filter(|c| c.kind == ui::K_SPIN && c.enabled && c.num == body).next().unwrap().id;
+    app.event(Ev::Edit(id, "▴".into()));
+    app.view();
+    assert!(app.dialogs.is_empty(), "typing waits");
+    let gear_before = app.ch["gear"].len();
+    app.page = 6;
+    app.view();
+    app.st.g_sel = Some("Jazz".into());
+    let add = find(&mut app, "Add selected item");
+    app.event(Ev::Click(add));
+    assert!(matches!(app.dialogs.last(), Some(Dlg::Ask { title, .. }) if title == "Spend Karma / nuyen?"), "the waiting raise is asked about first");
+    click(&mut app, "Yes");
+    assert_eq!(app.ch["gear"].len(), gear_before, "the click that hit the lock was dropped");
+    assert_eq!(app.r["career"]["attrs"]["Body"]["current"].int(), body + 1);
+}
+
+#[test]
+fn custom_deck_builder() {
+    use super::deck;
+    setup();
+    // the design: core 3 (9 core slots), attack 4 and sleaze 3 (2 + 1 slots), 2 internal slots (2), reality filter (2): 7 of 9
+    let mut d = deck::blank();
+    for (k, v) in [("core", 3), ("attack", 4), ("sleaze", 3), ("internal", 2), ("reality", 1), ("jacks", 2), ("hardening", 1)] { d.set(k, v); }
+    d.set("name", "Ghostwire");
+    let s = deck::summary(&d, false);
+    assert_eq!((s.dr, s.slots_max, s.programs, s.cap, s.cap_max), (3, 9, 5, 3, 4));
+    assert_eq!(s.slots, 7.0);
+    // 15,000 core + 8,000 attack + 6,000 sleaze + 4,000 slots + 10,000 filter + 500 jacks + 1,000 hardening + 100 case
+    assert_eq!(s.cost, 44_600.0);
+    assert!(s.problems.is_empty(), "{:?}", s.problems);
+    // the running total down the builder ends at the summary's cost and core slots
+    let run = deck::running(&d);
+    assert_eq!((run.last().unwrap().3, run.last().unwrap().4), (s.cost, s.slots));
+    let core = run.iter().find(|x| x.0 == "core").unwrap();
+    assert_eq!((core.1, core.3), (15_000.0, 15_100.0), "core 3 = 15,000¥, after the 100¥ case (no cyberhack)");
+    d.set("turbo", 3);
+    assert!(deck::summary(&d, false).problems.iter().any(|p| p.starts_with("Too many parts")));
+    d.set("turbo", 0);
+    // the keytar case (Capacity 10), gonzo hardening (2), a shock shield at Rating 2 (6 Capacity, 750 + 500¥) and a built-in
+    // accessory (its Rating or 2): 2 + 6 + 2 = 10 of 10, and the parts cost what the data says
+    let mut k = d.clone();
+    k.set("case", "Keytar Case"); k.set("jacks", 0); k.set("hardening", 0); k.set("gonzo", 1); k.set("shock", 1); k.set("shock_r", 2);
+    k.set("builtins", crate::l![d! {"name" => "Trid projector", "rating" => 0}]);
+    let ks = deck::summary(&k, false);
+    assert_eq!((ks.cap, ks.cap_max), (10, 10), "{:?}", ks.problems);
+    assert!(ks.problems.is_empty(), "{:?}", ks.problems);
+    let trid = rules::data().gear["Trid projector"]["cost"].num();
+    assert_eq!(ks.cost, 15_000.0 + 8_000.0 + 6_000.0 + 4_000.0 + 10_000.0 + 2_000.0 + 2_000.0 + 1_250.0 + trid);
+    assert_eq!(deck::running(&k).last().unwrap().3, ks.cost);
+    k.set("hardening", 1);
+    assert!(deck::summary(&k, false).problems.iter().any(|p| p.starts_with("Gonzo hardening already")));
+    k.set("case", "Gonzo Case");
+    assert!(deck::summary(&k, false).problems.iter().any(|p| p.starts_with("Case mods need")));
+    // a cyberhack (Hack & Slash p.34): on its own, Rating 2 = 40,000¥ in a briefcase (Capacity 4 with a cyberhack)
+    let mut h = deck::blank();
+    for (f, v) in [("core", 0), ("hack", 2)] { h.set(f, v); }
+    h.set("case", "Briefcase");
+    let hs = deck::summary(&h, false);
+    assert!(hs.problems.is_empty(), "{:?}", hs.problems);
+    assert_eq!((hs.cost, hs.cap_max), (40_000.0 + 200.0, 4));
+    h.set("case", "Commlink Case");
+    assert!(deck::summary(&h, false).problems.iter().any(|p| p.contains("can't hold a cyberhack")));
+    h.set("case", "RCC Case"); h.set("core", 2); h.set("attack", 2); h.set("sleaze", 2);
+    assert!(deck::summary(&h, false).problems.iter().any(|p| p.starts_with("An RCC case with a cyberhack")));
+    h.set("case", "Gonzo Case");
+    assert!(deck::summary(&h, false).rows.iter().any(|r| r.0 == "Gonzo Case (cyberhack)"), "the cyberhack version of the gonzo case (5,000¥)");
+    let mut none = deck::blank(); none.set("core", 0);
+    assert!(deck::summary(&none, false).problems.iter().any(|p| p.starts_with("Nothing to build")));
+    // at creation: buy with nuyen; the parts become gear rows labelled with the deck's name, priced by the rules
+    let mut app = App::new(None);
+    app.ch = rules::example_character();
+    app.after_change();
+    app.page = 6;
+    app.view();
+    let n0 = app.r["nuyen"]["remaining"].num();
+    let rows0 = app.ch["gear"].len();
+    app.dialogs.push(super::Dlg::Deck { d: d.clone() });
+    app.view();
+    click(&mut app, "Save design");
+    assert_eq!(app.ch["deck_designs"][0]["name"].py(), "Ghostwire");
+    if n0 >= 44_600.0 {
+        click(&mut app, "Buy");
+        assert!(app.dialogs.is_empty());
+        let added: Vec<V> = app.ch["gear"].l()[rows0..].to_vec();
+        assert_eq!(added.len(), 8);
+        assert!(added.iter().all(|g| g["label"].py() == "Ghostwire"));
+        assert_eq!(n0 - app.r["nuyen"]["remaining"].num(), 44_600.0);
+        let st: Vec<String> = app.r["gear"].l()[rows0..].iter().map(|g| g["status"].py()).collect();
+        assert!(st.iter().all(|s| s == "OK" || s.starts_with("Avail")), "{st:?}");
+    } else {
+        assert!(app.view().to_string().contains("Not enough nuyen"), "can't afford it: Buy is refused");
+        click(&mut app, "Close");
+    }
+    // in career mode: part of it with Karma (4,000¥ each), the rest in nuyen on the core row
+    app.page = 9; app.view();
+    tick(&mut app, "Creation finished");
+    tick(&mut app, "I understand this can't be undone");
+    click(&mut app, "Finish creation");
+    commit(&mut app);
+    app.ch["career"]["karma_log"].push(d! {"date" => "", "reason" => "run", "earned" => 50, "type" => "", "what" => "", "from" => "", "to" => "", "override" => ""});
+    app.ch["career"]["nuyen_log"].push(d! {"date" => "", "desc" => "pay", "income" => 100000, "expense" => ""});
+    app.after_change();
+    commit(&mut app);
+    let (k0, b0) = (app.r["career"]["karma"]["available"].int(), app.r["career"]["nuyen"]["balance"].num());
+    let mut d2 = d.clone();
+    d2.set("name", "Ghostwire II");
+    d2.set("karma", 5);
+    let rows1 = app.ch["gear"].len();
+    app.dialogs.push(super::Dlg::Deck { d: d2 });
+    app.view();
+    click(&mut app, "Buy");
+    commit(&mut app);
+    assert!(app.dialogs.is_empty(), "the dialog was the confirmation");
+    assert_eq!(app.r["career"]["karma"]["available"].int(), k0 - 5);
+    assert_eq!(b0 - app.r["career"]["nuyen"]["balance"].num(), 44_600.0 - 20_000.0);
+    assert_eq!(app.ch["gear"][rows1]["paid"].int(), 24_600);
+}
+
+#[test]
+fn armor_capacity() {
+    // Core p.266: armor mods use the Capacity of the armor they're fitted to; they only go into armor
+    setup();
+    let mut ch = rules::new_character();
+    let it = |name: &str, contents: &str, rating: V| d! {"name" => name, "rating" => rating, "qty" => "", "grade" => "", "capacity" => false,
+                                                          "contents" => contents, "label" => "", "in_play" => false};
+    let j = "Armor jacket";          // Capacity 8
+    ch["gear"] = crate::l![it(j, "", V::from("")), it("Armor mod: Chemical seal", j, V::from("")), it("Mystic Weave", j, V::Int(1))];
+    let r = rules::compute(&ch);
+    assert_eq!(r["gear"][0]["cap_used"].int(), 8);
+    assert!(r["gear"][1]["status"].py() != "Not enough Capacity in Armor jacket (8 of 8 used)");
+    ch["gear"][2]["rating"] = V::Int(2);
+    let r = rules::compute(&ch);
+    assert_eq!(r["gear"][2]["status"].py(), "Not enough Capacity in Armor jacket (10 of 8 used)");
+    // not into ware, and ware's hosts don't list armor
+    ch["gear"] = crate::l![it("Cybereyes 3", "", V::from("")), it("Holster", "Cybereyes 3", V::from(""))];
+    assert_eq!(rules::compute(&ch)["gear"][1]["status"].py(), "No armor with Capacity named Cybereyes 3");
+    let only_armor = d! {"gear" => crate::l![it(j, "", V::from(""))]};
+    assert!(rules::host_choices(&only_armor, rules::CAPACITY).is_empty(), "ware can't go into armor");
+    assert_eq!(rules::host_choices(&only_armor, rules::ARMOR_CAP).len(), 1);
+}
+
+#[test]
+fn deck_design_name_and_loading() {
+    use super::deck;
+    struct TF(String);
+    impl super::Files for TF {
+        fn open(&self, _: &str) -> Option<String> { Some(self.0.clone()) }
+        fn save(&self, _: &str, _: &str, _: &str, _: &str) -> Option<String> { Some(self.0.clone()) }
+        fn copy(&self, _: &str) {}
+    }
+    setup();
+    let mut app = App::new(None);
+    app.page = 6;
+    app.dialogs.push(super::Dlg::Deck { d: deck::blank() });
+    assert!(app.view().to_string().contains("A name is needed to save the design or buy the deck"), "the name field says it's needed");
+    // saved in the character: listed under "Load saved design", and picking it loads it
+    let mut d = deck::blank();
+    d.set("name", "Ghostwire"); d.set("core", 3); d.set("attack", 4);
+    app.ch.set("deck_designs", crate::l![d.clone()]);
+    app.dialogs.clear();
+    app.dialogs.push(super::Dlg::Deck { d: deck::blank() });
+    let ui = app.dialog_pass(None).unwrap();
+    let dd = ui.cells().into_iter().find(|c| c.opts.iter().any(|o| o == "Ghostwire")).map(|c| c.id).expect("saved design listed");
+    app.event(Ev::Edit(dd, "Ghostwire".into()));
+    let v = app.view().to_string();
+    assert!(!v.contains("A name is needed"), "loaded: it has a name");
+    assert!(matches!(app.dialogs.last(), Some(super::Dlg::Deck { d }) if d["core"].int() == 3 && d["attack"].int() == 4));
+    // to a file and back into a fresh builder
+    let p = std::env::temp_dir().join("sr6_deck_design_test.json").to_string_lossy().to_string();
+    app.files = Some(Box::new(TF(p.clone())));
+    click(&mut app, "Save to file…");
+    assert!(std::fs::read_to_string(&p).unwrap().contains("Ghostwire"));
+    app.dialogs.clear();
+    app.dialogs.push(super::Dlg::Deck { d: deck::blank() });
+    app.view();
+    click(&mut app, "Load from file…");
+    assert!(matches!(app.dialogs.last(), Some(super::Dlg::Deck { d }) if d["name"].py() == "Ghostwire" && d["core"].int() == 3));
+    let _ = std::fs::remove_file(&p);
+}
+
+#[test]
+fn commlink_upgrades_and_hacks() {
+    // Hack & Slash p.43-44: upgrades add to a commlink within its limits; a hack repurposes it (one per commlink, no upgrades)
+    setup();
+    let mut ch = rules::new_character();
+    let it = |name: &str, contents: &str, rating: i64| d! {"name" => name, "rating" => rating, "qty" => "", "grade" => "", "capacity" => false,
+                                                          "contents" => contents, "label" => "", "in_play" => false};
+    let e = "Erika Elite";          // Device Rating 4, D/F 2/1
+    assert_eq!(rules::comm_stats(&rules::data().gear[e]), (4, 2, 1));
+    ch["gear"] = crate::l![d! {"name" => e, "rating" => "", "qty" => "", "grade" => "", "capacity" => false, "contents" => "", "label" => "", "in_play" => false},
+                           it("Securelink", e, 1), it("Stealthlink", e, 2)];
+    let r = rules::compute(&ch);
+    assert!(r["gear"][0]["notes"].s().contains("Securelink: +1 Firewall vs Hack actions. Stealthlink: Sleaze 2 (stealth only)."), "{}", r["gear"][0]["notes"].s());
+    ch["gear"][1]["rating"] = V::Int(2);
+    assert_eq!(rules::compute(&ch)["gear"][1]["status"].py(), "Rating at most 1 (the commlink's Firewall)");
+    ch["gear"].lm().push(it("Agent Box", e, 4));
+    let r = rules::compute(&ch);
+    assert_eq!(r["gear"][2]["status"].py(), "Erika Elite has been hacked: it takes no upgrades");
+    assert_eq!(r["gear"][3]["status"].py(), "OK");
+}
+
+#[test]
+fn custom_vehicle_builder() {
+    use super::vehicle;
+    setup();
+    let mut v = vehicle::blank();
+    v.set("name", "Getaway car");
+    v.set("base", "Ford Americar");
+    v.set("mods", crate::l![d! {"name" => "Improved Handling", "rating" => 1, "qty" => 1}, d! {"name" => "Standard weapon mount", "rating" => 0, "qty" => 1}]);
+    let mut app = App::new(None);
+    app.ch = rules::example_character();
+    app.after_change();
+    // the rules engine prices and checks the design: 16,000 + 18,000 + 2,500
+    let c = vehicle::computed(&app.ch, &v, false);
+    assert_eq!(c.len(), 3);
+    assert!(c.iter().all(|x| x["status"].s() == "OK" || x["status"].s().starts_with("Avail")), "{:?}", c.iter().map(|x| x["status"].py()).collect::<Vec<_>>());
+    assert_eq!(c.iter().map(|x| x["total"].num()).sum::<f64>(), 36_500.0);
+    assert!(c[0]["vstats"].s().contains("Hand"), "handling changed: {}", c[0]["vstats"].s());
+    // the running totals: each mod's slots / hardpoints, and the vehicle's room (Body 11 per category, Body / 3 hardpoints)
+    let mut tmp = app.ch.clone();
+    tmp["gear"] = V::List(vehicle::rows(&v, false));
+    let mounted = rules::mounted_on(&tmp);
+    let (cat, sl, hp) = rules::vmod_use(&tmp, 1, 0, &mounted);
+    assert_eq!((cat.as_str(), sl.num(), hp.num()), ("Chassis", 2.0, 0.0), "Improved Handling 1: 2 Chassis slots");
+    assert!(rules::vmod_use(&tmp, 2, 0, &mounted).2.num() > 0.0, "a weapon mount uses a hardpoint");
+    let (body, free) = rules::vehicle_room(&tmp, 0, &mounted);
+    assert_eq!((body, free.num()), (11, 3.0));
+    // the rows: the vehicle labelled with the design's name, the mods fitted to it
+    let rows = vehicle::rows(&v, false);
+    assert_eq!((rows[0]["label"].py(), rows[1]["contents"].py()), ("Getaway car".to_string(), "Ford Americar".to_string()));
+    // bought in play: all the price on the vehicle row
+    app.page = 9; app.view();
+    tick(&mut app, "Creation finished");
+    tick(&mut app, "I understand this can't be undone");
+    click(&mut app, "Finish creation");
+    commit(&mut app);
+    app.ch["career"]["nuyen_log"].push(d! {"date" => "", "desc" => "pay", "income" => 100000, "expense" => ""});
+    app.after_change();
+    commit(&mut app);
+    let (b0, n0) = (app.r["career"]["nuyen"]["balance"].num(), app.ch["gear"].len());
+    app.page = 6;
+    app.dialogs.push(super::Dlg::Vehicle { d: v.clone() });
+    app.view();
+    click(&mut app, "Buy");
+    commit(&mut app);
+    assert!(app.dialogs.is_empty());
+    assert_eq!(app.ch["gear"].len(), n0 + 3);
+    assert_eq!(b0 - app.r["career"]["nuyen"]["balance"].num(), 36_500.0);
+}
+
+#[test]
+fn designed_vehicle_priced_by_bav() {
+    // a vehicle designed from scratch is worked out by ShadowrunBAV (bav-core): price, Availability, stats, problems
+    setup();
+    let cat = bav_core::Catalog::builtin();
+    let mut des = bav_core::Design::default();
+    des.name = "Test buggy".into();
+    des.chassis = cat.chassis[0].id.clone();
+    des.powertrain = cat.powertrain.iter().find(|p| p.medium == cat.chassis[0].kind).map(|p| p.id.clone()).unwrap_or(cat.powertrain[0].id.clone());
+    des.console = cat.console[0].id.clone();
+    let rep = bav_core::evaluate(&des, cat).unwrap();
+    let dv = V::from_json(&serde_json::to_value(&des).unwrap());
+    let mut ch = rules::new_character();
+    ch["gear"] = crate::l![d! {"name" => rules::DESIGNED, "rating" => "", "qty" => "", "grade" => "", "capacity" => false, "contents" => "",
+                                "label" => "Test buggy", "in_play" => false, "design" => dv}];
+    let r = rules::compute(&ch);
+    assert_eq!(r["gear"][0]["unit"].num(), rep.total_cost as f64);
+    assert!(r["gear"][0]["notes"].s().starts_with("Name: Test buggy. Designed: "), "{}", r["gear"][0]["notes"].s());
+    assert!(rep.problems.is_empty() == (r["gear"][0]["status"].s() == "OK" || r["gear"][0]["status"].s().starts_with("Avail")), "{:?} {}", rep.problems, r["gear"][0]["status"].s());
+    // without a design it's the spreadsheet's 0¥ placeholder
+    ch["gear"][0].remove_key("design");
+    assert_eq!(rules::compute(&ch)["gear"][0]["unit"].num(), 0.0);
+}
+
+#[test]
+fn vehicle_builder_design_from_scratch() {
+    setup();
+    let cat = bav_core::Catalog::builtin();
+    let mut des = bav_core::Design::default();
+    des.chassis = cat.chassis[0].id.clone();
+    des.powertrain = cat.powertrain.iter().find(|p| p.medium == cat.chassis[0].kind).map(|p| p.id.clone()).unwrap_or(cat.powertrain[0].id.clone());
+    des.console = cat.console[0].id.clone();
+    let price = bav_core::evaluate(&des, cat).unwrap().total_cost;
+    let mut app = App::new(None);
+    app.ch = rules::example_character();
+    app.after_change();
+    app.page = 9; app.view();
+    tick(&mut app, "Creation finished");
+    tick(&mut app, "I understand this can't be undone");
+    click(&mut app, "Finish creation");
+    commit(&mut app);
+    app.ch["career"]["nuyen_log"].push(d! {"date" => "", "desc" => "pay", "income" => price + 10000, "expense" => ""});
+    app.after_change();
+    commit(&mut app);
+    let b0 = app.r["career"]["nuyen"]["balance"].num();
+    let mut v = super::vehicle::blank();
+    v.set("name", "Scratch buggy"); v.set("mode", "scratch"); v.set("scratch", super::vehicle_design::to_v(&des));
+    app.page = 6;
+    app.dialogs.push(super::Dlg::Vehicle { d: v });
+    let view = app.view().to_string();
+    assert!(view.contains("Design from scratch"), "the mode switch is shown");
+    click(&mut app, "Save design");
+    assert_eq!(app.ch["vehicle_designs"][0]["mode"].py(), "scratch", "a saved design keeps its mode");
+    click(&mut app, "Buy");
+    commit(&mut app);
+    assert!(app.dialogs.is_empty());
+    let row = app.ch["gear"].last().clone();
+    assert_eq!((row["name"].py(), row["label"].py()), (rules::DESIGNED.to_string(), "Scratch buggy".to_string()));
+    assert!(row["design"].is_dict());
+    assert_eq!(b0 - app.r["career"]["nuyen"]["balance"].num(), price as f64);
+}
+
+#[test]
+fn design_running_totals_add_up() {
+    // the design form's running totals end at ShadowrunBAV's totals: Build Points line by line = base points, the vehicle's
+    // price + the mods installed afterward = the total (built-in mods are in the price, as Build Points)
+    let cat = bav_core::Catalog::builtin();
+    let mut des = bav_core::Design::default();
+    des.chassis = cat.chassis[0].id.clone();
+    des.powertrain = cat.powertrain.iter().find(|p| p.medium == cat.chassis[0].kind).map(|p| p.id.clone()).unwrap_or(cat.powertrain[0].id.clone());
+    des.console = cat.console[0].id.clone();
+    let accessory = cat.mods.iter().find(|m| m.book.is_none() && m.rating_min.is_none() && m.is_accessory()).unwrap();
+    let other = cat.mods.iter().find(|m| m.book.is_none() && m.rating_min.is_none() && !m.is_accessory() && m.id != accessory.id).unwrap();
+    des.mods.push(bav_core::design::InstalledMod { id: accessory.id.clone(), count: 1, ..Default::default() });
+    des.mods.push(bav_core::design::InstalledMod { id: other.id.clone(), count: 1, built_in: true, ..Default::default() });
+    let r = bav_core::evaluate(&des, cat).unwrap();
+    assert_eq!(r.build_points.iter().map(|l| l.points).sum::<i32>(), r.base_points);
+    let after: i64 = r.mods.lines.iter().filter(|m| !m.built_in).map(|m| m.price).sum();
+    assert_eq!(r.cost + after, r.total_cost);
+}
+
+#[test]
+fn rulebook_pdfs_menu() {
+    // without the user's PDFs a quality shows its book and page; the File menu lists what was found and searches again
+    setup();
+    let mut app = App::new(None);
+    app.menu("books");
+    assert!(matches!(app.dialogs.last(), Some(super::Dlg::Message { title, text }) if title == "Rulebook PDFs" && text.contains("Folder searched")));
+    app.dialogs.clear();
+    app.menu("rebooks");
+    assert!(matches!(app.dialogs.last(), Some(super::Dlg::Message { title, .. }) if title == "Rulebook PDFs"));
+    let q = rules::data().data["qualities"].l().iter().find(|q| q["name"].s() == "Catlike").unwrap().clone();
+    let html = super::pages::quality_detail_pub(&q);
+    assert!(html.contains("See Core (HK) p.") && html.contains("next to the program"), "{html}");
+}

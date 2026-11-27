@@ -1,0 +1,2051 @@
+//! Shadowrun 6E rules engine: port of apps/python-qt/sr6/rules.py (by way of apps/cpp-qt/src/rules.cpp). Same data
+//! (shared/sr6data.json), same .sr6 files, same results: tests/compare_python.py checks it against the Python app.
+use crate::value::*;
+use crate::{d, l};
+use regex::Regex;
+use std::collections::BTreeMap;
+use std::sync::OnceLock;
+
+// ---------------------------------------------------------------- data
+pub struct Data {
+    pub data: V,
+    pub attrs: Vec<String>,
+    pub all_attrs: Vec<String>,
+    pub metatype: V, pub priority: V, pub skills: V, pub skill: V, pub quality: V, pub spell: V, pub power: V, pub form: V,
+    pub martial: V, pub lifestyle: V, pub grade: V, pub gear: V, pub area_tab: V, pub mounts: V,
+    vmod_slots: V, vmod_hardpoints: V, vehicles_only: V, extra_hardpoints: V, no_extra_hardpoints: V, small_hardpoint_only: V,
+    body_rated: V, rating_max_half_body: V, rating_max_2x_body: V, vmod_exclusive: V, stat_max_9: V, drone_areas_allowed: V,
+    host_priced: V, low_price_areas: V, cost_per_rating_body: V, allowed_areas: V, needs_on_drone: V, cost_per_body: V,
+    cost_per_armor: V, host_slots: V, no_slots_areas: V, pilot_min_2x: V, cf: V, incompatible: V,
+    pub inj_doses: V, pub inj_extra: V,
+}
+
+static DATA: OnceLock<Data> = OnceLock::new();
+pub fn data() -> &'static Data { DATA.get().expect("rules data not loaded") }
+pub fn loaded() -> bool { DATA.get().is_some() }
+
+fn by_name(list: &V, first_wins: bool) -> V {
+    let mut out = V::dict();
+    for x in list.l() {
+        let n = x["name"].s().to_string();
+        if !first_wins || !out.has(&n) { out.set(&n, x.clone()); }
+    }
+    out
+}
+
+/// Load shared/sr6data.json (from the given JSON text).
+pub fn load_data_text(text: &str) -> Result<(), String> {
+    let dat = V::parse(text)?;
+    let g = |k: &str, dflt: V| { let v = dat.get(k); if v.is_none() { dflt } else { v.clone() } };
+    let attrs: Vec<String> = dat["attrs"].l().iter().map(|a| a.s().to_string()).collect();
+    let mut all_attrs = attrs.clone();
+    all_attrs.push("Edge".into());
+    all_attrs.push("Magic/Resonance".into());
+    let mut priority = V::dict();
+    for p in dat["priority"].l() { priority.set(p["letter"].s(), p.clone()); }
+    let mut lifestyle = V::dict();
+    for x in dat["lifestyles"].l() { lifestyle.set(x["name"].s(), x["cost"].clone()); }
+    let mut area_tab = V::dict();
+    for a in dat["areas"].l() { area_tab.set(a["name"].s(), a["tab"].clone()); }
+    let mut incompatible = V::dict();
+    for t in dat["incompatible"].l() {
+        let a = t[0].s().to_string();
+        if !incompatible.has(&a) { incompatible.set(&a, V::list()); }
+        incompatible[a.as_str()].push(l![t[1].clone(), t[2].clone()]);
+    }
+    let d_ = Data {
+        attrs, all_attrs,
+        metatype: by_name(&dat["metatypes"], false), priority, skills: dat["skills"].clone(), skill: by_name(&dat["skills"], false),
+        quality: by_name(&dat["qualities"], true), spell: by_name(&dat["spells"], true), power: by_name(&dat["powers"], true),
+        form: by_name(&dat["forms"], true), martial: by_name(&dat["martial_arts"], false), lifestyle, grade: by_name(&dat["grades"], false),
+        gear: by_name(&dat["gear"], true), area_tab,
+        mounts: g("mounts", V::dict()), vmod_slots: g("vmod_slots", V::dict()), vmod_hardpoints: g("vmod_hardpoints", V::dict()),
+        vehicles_only: g("vehicles_only", V::list()), extra_hardpoints: g("extra_hardpoints", V::dict()),
+        no_extra_hardpoints: g("no_extra_hardpoints", V::list()), small_hardpoint_only: g("small_hardpoint_only", V::list()),
+        body_rated: g("body_rated", V::list()), rating_max_half_body: g("rating_max_half_body", V::list()),
+        rating_max_2x_body: g("rating_max_2x_body", V::list()), vmod_exclusive: g("vmod_exclusive", V::dict()),
+        stat_max_9: g("stat_max_9", V::dict()), drone_areas_allowed: g("drone_areas_allowed", V::dict()),
+        host_priced: g("host_priced", V::dict()), low_price_areas: g("low_price_areas", V::list()),
+        cost_per_rating_body: g("cost_per_rating_body", V::dict()), allowed_areas: g("allowed_areas", V::dict()),
+        needs_on_drone: g("needs_on_drone", V::dict()), cost_per_body: g("cost_per_body", V::dict()),
+        cost_per_armor: g("cost_per_armor", V::dict()), host_slots: g("host_slots", V::dict()), no_slots_areas: g("no_slots_areas", V::dict()),
+        pilot_min_2x: g("pilot_min_2x", V::list()),
+        cf: g("cf", d! {"seat_factor" => 1.5, "seat_factor_areas" => V::dict(), "extra_areas" => V::dict(), "add" => V::dict(), "use" => V::dict()}),
+        incompatible, inj_doses: dat["inj_doses"].clone(), inj_extra: dat["inj_extra"].clone(),
+        data: dat,
+    };
+    let _ = DATA.set(d_);
+    Ok(())
+}
+
+pub const METHODS: [&str; 3] = ["Priority", "Sum-to-Ten", "Point Buy"];
+pub const PRIO_CATS: [(&str, &str); 5] = [("attributes", "Attributes (points)"), ("metatype", "Metatype (adjustment pts)"),
+    ("skills", "Skills (points)"), ("magic", "Magic / Resonance (rating)"), ("resources", "Resources (nuyen)")];
+const STT_COST: [(&str, i64); 5] = [("A", 4), ("B", 3), ("C", 2), ("D", 1), ("E", 0)];          // Companion p.27
+pub const PB_MAX: [(&str, i64); 4] = [("metatype", 12), ("attributes", 20), ("skills", 20), ("resources", 22)];   // Companion p.28-29
+const PB_CP: [(&str, i64); 4] = [("metatype", 4), ("attributes", 2), ("skills", 2), ("resources", 1)];
+const PHYSICAL: [&str; 4] = ["Body", "Agility", "Reaction", "Strength"];
+const MAGICIANS: [&str; 3] = ["Full Magician", "Aspected Magician", "Mystic Adept"];
+const ASTRAL: [&str; 4] = ["Full Magician", "Aspected Magician", "Mystic Adept", "Adept"];
+pub const WARE_CATS: [&str; 4] = ["Cyberware", "Bioware", "Cyberlimb", "Implant Weapon"];          // p.282
+const CYBER_CATS: [&str; 3] = ["Cyberware", "Cyberlimb", "Implant Weapon"];                       // Body Shop p.92
+pub const AUG_CATS: [&str; 6] = ["Cyberware", "Bioware", "Cyberlimb", "Implant Weapon", "Geneware", "Nanotech"];
+const DR_BY_RATING: [&str; 2] = ["Dermal plating", "Orthoskin"];                                 // Core p.287, 293
+pub const CUMULATIVE_ARMOR: [&str; 2] = ["Securetech AAS", "SecureTech Invisi-Shield Armor"];    // Firing Squad p.49-50
+pub const KNOWLEDGE_TYPES: [&str; 5] = ["Knowledge", "Language", "Language (Specialist)", "Language (Expert)", "Native Language"];
+const KNOWLEDGE_PICKS: [(&str, i64); 4] = [("Knowledge", 1), ("Language", 1), ("Language (Specialist)", 2), ("Language (Expert)", 3)];
+pub const TRADITIONS: [&str; 4] = ["Hermetic (Logic)", "Shamanic (Charisma)", "Unified Magic Theory (Charisma)", "Unified Magic Theory (Logic)"];
+const ASTRAL_TALENTS: [&str; 3] = ["Astral Sensitive", "Astral Explorer", "Astral Spark"];      // Deus ex Arcana p.116
+pub const PERSONAL_FIELDS: [(&str, &str); 5] = [("real_name", "Real name"), ("gender", "Gender"), ("age", "Age"), ("size", "Size (height)"), ("weight", "Weight")];
+pub const TH_MAX: i64 = 99;          // transhumanism has no maximum in the book (Companion p.146); only a box limit
+const VMOD_CATS: [&str; 3] = ["Chassis", "Powertrain", "Electronic"];
+pub const GO_ATTR: &str = "Genetic Optimization (attribute)";
+pub const GO_SKILL: &str = "Genetic Optimization (skill)";
+pub const DASH: &str = "—";
+
+fn has(l: &[&str], x: &str) -> bool { l.contains(&x) }
+fn strs(v: &V) -> Vec<String> { v.l().iter().map(|x| x.py()).collect() }
+
+/// Body Shop p.44-45: custom fitting goes on a full arm, full leg or torso cyberlimb (Core p.289), never used grade, and
+/// costs 7,000¥ per point of the user's unaugmented Strength and Agility above 2
+pub const CUSTOM_FIT: &str = "Custom fitted cyberlimb";
+pub const CUSTOM_FIT_HOSTS: [&str; 6] = ["Cyberlimb: Arm (obvious)", "Cyberlimb: Arm (synthetic)", "Cyberlimb: Leg (obvious)",
+                                         "Cyberlimb: Leg (synthetic)", "Cyberlimb: Torso (obvious)", "Cyberlimb: Torso (synthetic)"];
+/// Core p.245: ware with a Capacity cost in brackets ([2], [Rating], [Rating x 2]; Bulk modification: +Rating, Body Shop
+/// p.44) can sit in a cyberlimb, cybereyes, cyberears or other ware with a Capacity: then it uses Capacity, not Essence
+pub const CAPACITY: &str = "Capacity";
+/// armor modifications fitted into armor's Capacity (Core p.266): their own kind, so they only go into armor
+pub const ARMOR_CAP: &str = "Armor capacity";
+const ARMOR_CATS: [&str; 2] = ["Armor", "Armor Accessory"];
+/// vision / audio enhancements fitted into worn optics and audio gear (Core p.274-276)
+pub const SENSOR_CAP: &str = "Sensor capacity";
+/// commlink upgrades and hacks on a commlink (Hack & Slash p.43-44)
+pub const COMM_MOD: &str = "Commlink mod";
+/// a vehicle or drone designed from scratch (Double Clutch "Build Your Dream", p.147-157): its gear row carries the design
+/// (`design`, a ShadowrunBAV `Design`), and ShadowrunBAV's rules (`bav_core`) work out its price, Availability and stats.
+/// The spreadsheet can't, so there the item is a 0¥ placeholder: the app and the sheet differ on purpose for designed vehicles.
+pub const DESIGNED: &str = "Designed vehicle";
+
+/// a design (as the gear row stores it) worked out by ShadowrunBAV
+pub fn evaluate_design(design: &V) -> Result<bav_core::Report, String> {
+    let js: serde_json::Value = serde_json::from_str(&design.to_json(None)).map_err(|e| e.to_string())?;
+    let d: bav_core::Design = serde_json::from_value(js).map_err(|e| e.to_string())?;
+    bav_core::evaluate(&d, bav_core::Catalog::builtin())
+}
+/// ShadowrunBAV's stat line as our stats text: "Hand 4/5, Accel 12, ..."
+pub fn design_stat_text(rep: &bav_core::Report) -> String {
+    rep.stat_line.headers.iter().zip(rep.stat_line.values.iter()).map(|(h, v)| format!("{h} {v}")).collect::<Vec<_>>().join(", ")
+}
+/// "4(L)" -> (4, "L")
+fn split_avail(a: &str) -> (i64, String) {
+    let num: String = a.chars().take_while(|c| c.is_ascii_digit()).collect();
+    let code: String = a.chars().filter(|c| c.is_ascii_alphabetic()).collect();
+    (num.parse().unwrap_or(0), code)
+}
+pub const COMM_UPG: [&str; 3] = ["Armorlink", "Securelink", "Stealthlink"];
+pub const COMM_HACK: [&str; 3] = ["Agent Box", "Decoy Pod", "Persona Booster"];
+/// a commlink's (Device Rating, Data Processing, Firewall) from its stats text
+pub fn comm_stats(g: &V) -> (i64, i64, i64) {
+    let st = g["stats"].py();
+    let after = |k: &str, off: usize| st.find(k).and_then(|i| st[i + off..].chars().next()).and_then(|c| c.to_digit(10)).map(|d| d as i64).unwrap_or(0);
+    (after("Device Rating ", 14), after("D/F ", 4), after("D/F ", 6))
+}
+/// arms, legs and their parts: one limb per row with a side (contents: Left / Right) instead of a quantity (same list in
+/// builder/build.py); skulls, torsos, tails and the lower body replacement aren't sided
+pub const LIMB_SIDED: [&str; 20] = ["Cyberlimb: Arm (obvious)", "Cyberlimb: Arm (synthetic)", "Cyberlimb: Forearm (obvious)", "Cyberlimb: Forearm (synthetic)",
+    "Cyberlimb: Hand (obvious)", "Cyberlimb: Hand (synthetic)", "Cyberlimb: Leg (obvious)", "Cyberlimb: Leg (synthetic)",
+    "Cyberlimb: Lower leg (obvious)", "Cyberlimb: Lower leg (synthetic)", "Cyberlimb: Foot (obvious)", "Cyberlimb: Foot (synthetic)",
+    "Additional cyberarm, obvious", "Additional cyberarm, synthetic", "Digitigrade leg, obvious", "Digitigrade leg, synthetic",
+    "Primitive cyberlimb, forearm", "Primitive cyberlimb, full arm", "Primitive cyberlimb, full leg", "Primitive cyberlimb, lower leg"];
+pub fn is_sided(name: &str) -> bool { LIMB_SIDED.contains(&name) }
+/// arm / leg / lowerbody / eyes / ears (builder/build.py LIMB_GROUP), "" for anything else
+pub fn limb_group(name: &str) -> String { let g = &data().data["limb_group"][name]; if g.is_str() { g.py() } else { String::new() } }
+/// a cybereyes / cyberears row: one pair, no quantity
+pub fn is_pair(name: &str) -> bool { let g = limb_group(name); g == "eyes" || g == "ears" }
+/// a row the character can have only one of, with no quantity: a pair of eyes / ears, the torso, the skull
+pub fn is_single(name: &str) -> bool { matches!(limb_group(name).as_str(), "eyes" | "ears" | "torso" | "skull") }
+pub const ACC_KINDS: [&str; 7] = ["Weapon Accessory", "Vehicle Mod", CUSTOM_FIT, CAPACITY, ARMOR_CAP, SENSOR_CAP, COMM_MOD];
+
+/// an item's Capacity as the spreadsheet shows it ("15", "[2]", "[Rating]", "+Rating", "" ...)
+fn cap_text(g: &V) -> String { if g["cap"].is_none() { String::new() } else { g["cap"].py() } }
+/// ware that uses Capacity in a host ([..] or +Rating)
+pub fn is_cap_item(g: &V) -> bool {
+    let t = cap_text(g);
+    g.is_dict() && ((has(&WARE_CATS, g["cat"].s()) && (t.starts_with('[') || t == "+Rating")) || is_armor_mod(g) || is_sensor_mod(g))
+}
+/// an armor modification with a Capacity cost in brackets (Core p.266, Firing Squad, Deadly Arts)
+/// a vision / audio enhancement for glasses, goggles, earbuds ... (Misc gear with a bracketed Capacity cost)
+pub fn is_sensor_mod(g: &V) -> bool { g.is_dict() && g["cat"].s() == "Misc" && cap_text(g).starts_with('[') }
+pub fn is_armor_mod(g: &V) -> bool { g.is_dict() && g["cat"].s() == "Armor Accessory" && cap_text(g).starts_with('[') }
+/// ware with a Capacity of its own (a plain number): cyberlimbs, cybereyes, cyberears ...
+pub fn is_cap_host(g: &V) -> bool {
+    let t = cap_text(g);
+    g.is_dict() && (has(&WARE_CATS, g["cat"].s()) || has(&ARMOR_CATS, g["cat"].s()) || g["cat"].s() == "Misc") && !t.is_empty() && t.chars().all(|c| c.is_ascii_digit())
+}
+/// Body Shop p.46: whether a Capacity item can go into this host (its body-part kind is one the host accepts, cap_parts.py);
+/// an item without a kind (custom fitting: its own host list) fits any host
+pub fn cap_fits(item_name: &str, host_name: &str) -> bool {
+    let d = &data().data;
+    let kind = &d["cap_kind"][item_name];
+    if !kind.is_str() { return true; }
+    d["host_accepts"][host_name].l().iter().any(|k| k.s() == kind.s())
+}
+/// where a Capacity item goes ("a cyberhand, forearm or arm"), for the status
+fn cap_goes_in(item_name: &str) -> String { let d = &data().data; d["cap_kind_label"][d["cap_kind"][item_name].s()].py() }
+
+/// the Capacity an item uses: [n] -> n, [Rating] -> Rating, [Rating x 2] -> 2 x Rating (0 for anything else)
+fn cap_cost(g: &V, rating: &V) -> V {
+    let t = cap_text(g);
+    if !t.starts_with('[') { return V::Int(0); }
+    match t.as_str() {
+        "[Rating]" => rating.clone(),
+        "[Rating x 2]" => rating * 2,
+        "[Rating x 3]" => rating * 3,
+        // "[2-3]" (a MEMS medkit pouch: 2, or 3 for a bigger medkit): the first number
+        _ => t[1..t.len().saturating_sub(1)].split('-').next().unwrap_or("").trim().parse::<i64>().map(V::Int).unwrap_or(V::Int(0)),
+    }
+}
+
+/// accessory kind (its category, or its name) -> (host categories / names, "a weapon", "weapon")
+pub fn acc_host(kind: &str) -> Option<(&'static [&'static str], &'static str, &'static str)> {
+    match kind {
+        "Weapon Accessory" => Some((&["Melee", "Ranged"], "a weapon", "weapon")),
+        "Vehicle Mod" => Some((&["Vehicle", "Drone"], "a vehicle or drone", "vehicle or drone")),
+        CUSTOM_FIT => Some((&CUSTOM_FIT_HOSTS, "a full cyberarm, cyberleg or cybertorso", "full cyberarm, cyberleg or cybertorso")),
+        CAPACITY => Some((&[], "ware with Capacity", "ware with Capacity")),          // hosts: is_cap_host
+        ARMOR_CAP => Some((&[], "armor with Capacity", "armor with Capacity")),
+        SENSOR_CAP => Some((&[], "optics or audio gear with Capacity", "optics or audio gear with Capacity")),
+        COMM_MOD => Some((&["Commlink"], "a commlink", "commlink")),
+        _ => None,
+    }
+}
+/// the accessory kind of an item name: Custom fitted cyberlimb by name, weapon accessories / vehicle mods by category
+pub fn acc_kind(name: &str) -> Option<String> {
+    if name == CUSTOM_FIT { return Some(CUSTOM_FIT.into()); }
+    if COMM_UPG.contains(&name) || COMM_HACK.contains(&name) { return Some(COMM_MOD.into()); }
+    let g = &data().gear[name];
+    let c = g["cat"].py();
+    if c == "Weapon Accessory" || c == "Vehicle Mod" { Some(c) } else if is_armor_mod(g) { Some(ARMOR_CAP.into()) }
+    else if is_sensor_mod(g) { Some(SENSOR_CAP.into()) }
+    else if is_cap_item(g) { Some(CAPACITY.into()) } else { None }
+}
+/// item can carry an accessory of this kind (its category or its name is listed)
+fn hosts_ok(kind: &str, item: &V) -> bool {
+    if kind == CAPACITY || kind == ARMOR_CAP || kind == SENSOR_CAP {          // ware into ware, armor mods into armor, optics mods into optics
+        let g = &data().gear[item["name"].s()];
+        let fam = if has(&ARMOR_CATS, g["cat"].s()) { ARMOR_CAP } else if g["cat"].s() == "Misc" { SENSOR_CAP } else { CAPACITY };
+        return is_cap_host(g) && fam == kind;
+    }
+    // a designed vehicle's mods are part of its design (ShadowrunBAV), not ours
+    if kind == "Vehicle Mod" && item["name"].s() == DESIGNED { return false; }
+    acc_host(kind).map(|h| { let c = cat_of(item); (!c.is_empty() && h.0.contains(&c.as_str())) || h.0.contains(&item["name"].s()) }).unwrap_or(false)
+}
+
+// ---------------------------------------------------------------- helpers
+/// Excel N(): numbers stay, anything else is 0
+pub fn n(v: &V) -> V {
+    match v {
+        V::Bool(b) => V::Int(*b as i64),
+        V::Int(_) | V::Float(_) => v.clone(),
+        V::Str(s) => {
+            let t = s.trim();
+            if s.contains('.') { t.parse::<f64>().map(V::Float).unwrap_or(V::Int(0)) }
+            else { t.trim_start_matches('+').replace('_', "").parse::<i64>().map(V::Int).unwrap_or(V::Int(0)) }
+        }
+        _ => V::Int(0),
+    }
+}
+pub fn roundup(x: &V) -> V { if *x >= 0 { vceil(x) } else { -vceil(&-x) } }
+fn tri(n_: &V) -> V { n_ * &(n_ + 1) / 2i64 }
+fn karma_ranks(new: &V, old: &V) -> V { V::Int(5) * (tri(new) - tri(old)) }
+fn grade_cost(g: &V) -> V { V::Int(10) * g + tri(g) }
+pub fn fmt_num(v: &V) -> String {
+    if let V::Float(f) = v { if f.is_finite() && *f == f.floor() { return (*f as i64).to_string(); } }
+    v.py()
+}
+fn isdigit(s: &str) -> bool { !s.is_empty() && s.chars().all(|c| c.is_numeric()) }
+fn opt_str(v: &V) -> String { if v.truthy() { v.py() } else { String::new() } }          // Python: x or ""
+
+pub fn sin_name(item: &V) -> String {
+    let l_ = item["label"].s().trim().to_string();
+    if !l_.is_empty() { l_ } else { item["contents"].s().trim().to_string() }
+}
+pub fn sin_names(ch: &V) -> Vec<String> {
+    let mut out = vec![];
+    for it in ch["gear"].l() {
+        let s = sin_name(it);
+        if it["name"].s() == "Fake SIN" && !s.is_empty() && !out.contains(&s) { out.push(s); }
+    }
+    out
+}
+pub fn cat_of(item: &V) -> String { data().gear[item["name"].s()]["cat"].s().to_string() }
+fn go_count(ch: &V, name: &str) -> V {
+    let mut out = V::dict();
+    for it in ch["gear"].l() {
+        if it["name"].s() == name && it["contents"].truthy() {
+            let c = it["contents"].py();
+            let cur = out.get_or(&c, V::Int(0));
+            out.set(&c, cur + 1);
+        }
+    }
+    out
+}
+pub fn is_accessory(item: &V) -> bool { acc_kind(item["name"].s()).is_some() }
+pub fn is_host_for(acc: &V, item: &V) -> bool { acc_kind(acc["name"].s()).map(|k| hosts_ok(&k, item)).unwrap_or(false) }
+
+/// accessory row -> the host row it's on: the nearest host above with that name, else the first one
+pub fn mounted_on(ch: &V) -> BTreeMap<usize, usize> {
+    let gear = ch["gear"].l();
+    let mut out = BTreeMap::new();
+    for (i, it) in gear.iter().enumerate() {
+        let want = it["contents"].s().trim().to_lowercase();
+        if want.is_empty() || !is_accessory(it) { continue; }
+        let cands: Vec<usize> = (0..gear.len()).filter(|&j| is_host_for(it, &gear[j]) && gear[j]["name"].s().to_lowercase() == want).collect();
+        if !cands.is_empty() {
+            let above: Vec<usize> = cands.iter().cloned().filter(|&j| j < i).collect();
+            out.insert(i, *above.last().unwrap_or(&cands[0]));
+        }
+    }
+    out
+}
+
+const SMARTLINKS: [&str; 2] = ["Smartlink (eye)", "Vision mod: Smartlink"];                  // Core p.285, p.275
+const SMARTGUNS: [&str; 2] = ["Smartgun system, external", "Smartgun system, internal"];
+const SHORT_BARREL: [i64; 5] = [2, 1, -2, 0, 0];                                               // Firing Squad p.63
+const AR_CONDITIONAL: [(&str, &str); 6] = [
+    ("Bipod", "Bipod: +2 AR when deployed (+3 wireless, prone or sitting)"),
+    ("Tripod", "Tripod: no SA/BF AR penalty, +3 AR full-auto when deployed"),
+    ("Gyro mount", "Gyro mount: no SA/BF AR penalty, +3 AR full-auto"),
+    ("Smart firing platform", "Smart firing platform: no SA/BF AR penalty, +3 AR full-auto"),
+    ("Gas-vent system", "Gas-vent: no SA AR penalty, BF penalty 2"),
+    ("Shock pad", "Shock pad: SA/BF AR penalties -1")];
+
+fn adjust_ar(ar: &str, flat: i64, short_barrel: bool, profile: [i64; 5]) -> String {
+    let parts: Vec<&str> = if ar.is_empty() { vec![] } else { ar.split('/').collect() };
+    if parts.len() != 5 || !(flat != 0 || short_barrel || profile.iter().any(|x| *x != 0)) { return ar.to_string(); }
+    let num: Vec<bool> = parts.iter().map(|p| isdigit(p.trim())).collect();
+    let mut out = vec![];
+    for k in 0..5 {
+        if !num[k] { out.push(parts[k].to_string()); }
+        else if short_barrel && !num[k + 1..].iter().any(|x| *x) { out.push(DASH.to_string()); }
+        else {
+            let v = parts[k].trim().parse::<i64>().unwrap_or(0) + flat + if short_barrel { SHORT_BARREL[k] } else { 0 } + profile[k];
+            out.push(v.max(0).to_string());
+        }
+    }
+    out.join("/")
+}
+
+fn re(p: &str) -> Regex { Regex::new(p).unwrap() }
+fn vehicle_body(g: &V) -> i64 {
+    static R: OnceLock<Regex> = OnceLock::new();
+    R.get_or_init(|| re(r"\bBody (\d+)")).captures(g["stats"].s()).map(|c| c[1].parse().unwrap_or(0)).unwrap_or(0)
+}
+fn free_hardpoints(g: &V) -> V {
+    let body = vehicle_body(g);
+    match g["area"].s() { "Microdrones" => V::Int(0), "Small Drones" => if body > 3 { V::Float(0.5) } else { V::Int(0) }, _ => V::Int(body / 3) }
+}
+/// 'Hand 4/4, Accel 30, ...' -> '4/4' for key 'Hand' ('' if missing)
+pub fn stat_token(stats: &str, key: &str) -> String {
+    re(&format!(r"\b{} ([^,]+)", regex::escape(key))).captures(stats).map(|c| c[1].trim().to_string()).unwrap_or_default()
+}
+fn tok_int(t: &str) -> Option<i64> { if isdigit(t) { t.parse().ok() } else { None } }
+
+fn vehicle_stats(g: &V, mods: &V) -> String {
+    let st = g["stats"].s();
+    let r = |n_: &str| mods.get_or(n_, V::Int(0));
+    let mut out = vec![];
+    let hand = stat_token(st, "Hand");
+    let parts: Vec<&str> = hand.split('/').collect();
+    if !parts.is_empty() && parts.iter().all(|p| isdigit(p)) && (parts.len() == 1 || parts.len() == 2) {
+        let mut nums: Vec<V> = parts.iter().map(|p| V::Int(p.parse().unwrap())).collect();
+        if nums.len() == 2 {
+            let k = vmin(&r("Multi-Terrain Suspension (Static)"), &vmax(&V::Int(0), &(&nums[1] - &nums[0])));      // p.126
+            nums = vec![&nums[0] + &k, &nums[1] - &k];
+        }
+        let new: Vec<String> = nums.iter().map(|x| vmax(&V::Int(1), &(x - &r("Improved Handling") - r("Pilot-by-Wire"))).py()).collect();
+        let new = new.join("/");
+        if new != hand { out.push(format!("Hand {new}")); }
+    }
+    if let Some(a) = tok_int(&stat_token(st, "Accel")) {
+        let new = vmax(&V::Int(0), &(V::Int(a) + r("Improved Acceleration") * vceil(&vround(&V::Float(a as f64 * 0.3), 6)) - floordiv(&r("Standard Armor"), &V::Int(2))));
+        if new != V::Int(a) { out.push(format!("Accel {}", new.py())); }
+    }
+    if let Some(a) = tok_int(&stat_token(st, "Spd Int")) {
+        let new = vmax(&V::Int(0), &(V::Int(a) - V::Int(5) * r("Milspec Plate")));
+        if new != V::Int(a) { out.push(format!("Spd Int {}", new.py())); }
+    }
+    if let Some(a) = tok_int(&stat_token(st, "Top Spd")) {
+        let new = vmax(&V::Int(0), &(V::Int(a) + vceil(&vround(&(V::Int(a) * 0.2 * r("Top Speed Increase")), 6)) - V::Int(10) * r("Standard Armor")));
+        if new != V::Int(a) { out.push(format!("Top Spd {}", new.py())); }
+    }
+    for (key, m) in [("Body", "Increased Structural Integrity"), ("Armor", "Standard Armor"), ("Pilot", "Improved Pilot"), ("Sensor", "Enhanced Sensors")] {
+        let add = r(m);
+        if let Some(v) = tok_int(&stat_token(st, key)) { if add.truthy() { out.push(format!("{key} {}", (V::Int(v) + add).py())); } }
+    }
+    out.join(", ")
+}
+pub fn vehicle_seats(g: &V) -> i64 {
+    let t = stat_token(g["stats"].s(), "Seats");
+    let t = re(r"[ ;*]").split(&t).next().unwrap_or("").to_string();
+    let parts: Vec<&str> = t.split('/').collect();
+    if t.is_empty() || !(parts.len() == 1 || parts.len() == 2) || !parts.iter().all(|p| isdigit(p)) { return 0; }
+    parts.iter().map(|p| p.parse::<i64>().unwrap()).max().unwrap_or(0)
+}
+fn vehicle_cf(g: &V) -> V {
+    let cf = &data().cf;
+    if g["cat"].s() != "Vehicle" { return V::Int(0); }
+    let area = g["area"].s();
+    V::Int(vehicle_seats(g)) * cf["seat_factor_areas"].get_or(area, cf["seat_factor"].clone()) + cf["extra_areas"].get_or(area, V::Int(0))
+}
+fn host_cf(ch: &V, j: usize, mounted: &BTreeMap<usize, usize>) -> (V, V, bool) {
+    let gear = ch["gear"].l();
+    let cf = &data().cf;
+    let (mut used, mut added, mut anym) = (V::Int(0), V::Int(0), false);
+    for (&i, &jj) in mounted {
+        if jj != j { continue; }
+        let nm = gear[i]["name"].s();
+        let rt = n(&gear[i]["rating"]);
+        if cf["use"].has(nm) { used = used + &cf["use"][nm][0] + &cf["use"][nm][1] * &rt; anym = true; }
+        if cf["add"].has(nm) { added = added + &cf["add"][nm] * &rt; anym = true; }
+    }
+    (used, vehicle_cf(&data().gear[gear[j]["name"].s()]) + added, anym)
+}
+fn host_mods(ch: &V, j: usize, mounted: &BTreeMap<usize, usize>) -> V {
+    let gear = ch["gear"].l();
+    let mut out = V::dict();
+    for (&i, &jj) in mounted {
+        if jj == j && cat_of(&gear[i]) == "Vehicle Mod" {
+            let nm = gear[i]["name"].s();
+            let cur = out.get_or(nm, V::Int(0));
+            out.set(nm, cur + n(&gear[i]["rating"]));
+        }
+    }
+    out
+}
+fn host_armor(ch: &V, j: usize, mounted: &BTreeMap<usize, usize>) -> V {
+    let base = tok_int(&stat_token(data().gear[ch["gear"][j]["name"].s()]["stats"].s(), "Armor")).unwrap_or(0);
+    V::Int(base) + host_mods(ch, j, mounted).get_or("Standard Armor", V::Int(0))
+}
+fn host_slot_cost(name: &str, host: &V, armor: &V) -> V {
+    let hs = data().host_slots.get(name);
+    if !hs.truthy() || vin(&host["area"], &data().no_slots_areas.get_or(name, V::list())) { return V::Int(0); }
+    let v = (if hs[0].s() == "Body" { V::Int(vehicle_body(host)) } else { armor.clone() }) * &hs[1];
+    if hs[2].truthy() { vceil(&vround(&v, 6)) } else { v }
+}
+
+/// one vehicle mod row's (slot category, slots, hardpoints) on host row j (Double Clutch p.121-144: the same sums as vmod_clashes)
+pub fn vmod_use(ch: &V, i: usize, j: usize, mounted: &BTreeMap<usize, usize>) -> (String, V, V) {
+    let dt = data();
+    let gear = ch["gear"].l();
+    let host = &dt.gear[gear[j]["name"].s()];
+    let name = gear[i]["name"].s();
+    let c = &dt.vmod_slots[name];
+    let (cat, slots) = if c.truthy() {
+        let key = VMOD_CATS.iter().find(|x| **x == c[0].s()).copied().unwrap_or("Chassis");
+        (key.to_string(), &c[1] + &(&c[2] * &n(&gear[i]["rating"])) + host_slot_cost(name, host, &host_armor(ch, j, mounted)))
+    } else { (String::new(), V::Int(0)) };
+    let hp = dt.vmod_hardpoints.get(name);
+    (cat, slots, if hp.is_none() { V::Int(0) } else { hp.clone() })
+}
+/// a vehicle row's slot limit per category (its Body) and free hardpoints (with the extra hardpoints its mods add)
+pub fn vehicle_room(ch: &V, j: usize, mounted: &BTreeMap<usize, usize>) -> (i64, V) {
+    let dt = data();
+    let gear = ch["gear"].l();
+    let host = &dt.gear[gear[j]["name"].s()];
+    let extra: Vec<&V> = mounted.iter().filter(|(_, &h)| h == j).map(|(&i, _)| &dt.extra_hardpoints[gear[i]["name"].s()]).filter(|v| v.truthy()).collect();
+    (vehicle_body(host), free_hardpoints(host) + pysum(extra.into_iter()))
+}
+
+fn vmod_clashes(ch: &V, mounted: &BTreeMap<usize, usize>) -> BTreeMap<usize, String> {
+    let dt = data();
+    let gear = ch["gear"].l();
+    let mut by_host: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
+    for (&i, &j) in mounted { if cat_of(&gear[i]) == "Vehicle Mod" { by_host.entry(j).or_default().push(i); } }
+    let mut out = BTreeMap::new();
+    for (&j, mods) in &by_host {
+        let host = &dt.gear[gear[j]["name"].s()];
+        let body = vehicle_body(host);
+        let hp = pysum(mods.iter().map(|&i| dt.vmod_hardpoints.get(gear[i]["name"].s())).collect::<Vec<_>>().into_iter().map(|v| if v.is_none() { &ZERO } else { v }));
+        let extra: Vec<usize> = mods.iter().cloned().filter(|&i| dt.extra_hardpoints[gear[i]["name"].s()].truthy()).collect();
+        let hp_free = free_hardpoints(host) + pysum(extra.iter().map(|&i| &dt.extra_hardpoints[gear[i]["name"].s()]));
+        let mut used: BTreeMap<&str, V> = VMOD_CATS.iter().map(|c| (*c, V::Float(0.0))).collect();
+        let armor = host_armor(ch, j, mounted);
+        for &i in mods {
+            let c = &dt.vmod_slots[gear[i]["name"].s()];
+            if c.truthy() {
+                let key = VMOD_CATS.iter().find(|x| **x == c[0].s()).copied().unwrap_or("Chassis");
+                let add = &c[1] + &(&c[2] * &n(&gear[i]["rating"])) + host_slot_cost(gear[i]["name"].s(), host, &armor);
+                let cur = used[key].clone();
+                used.insert(key, cur + add);
+            }
+        }
+        let (cf_used, cf_avail, _) = host_cf(ch, j, mounted);
+        let pilot = tok_int(&stat_token(host["stats"].s(), "Pilot"))
+            .map(|p0| V::Int(p0) + pysum(mods.iter().filter(|&&i| gear[i]["name"].s() == "Improved Pilot").map(|&i| n(&gear[i]["rating"])).collect::<Vec<_>>().iter()));
+        let over = pysum(VMOD_CATS.iter().map(|c| vmax(&V::Int(0), &(&used[c] - body))).collect::<Vec<_>>().iter());
+        let spare = pysum(VMOD_CATS.iter().map(|c| vmax(&V::Int(0), &(V::Int(body) - &used[c]))).collect::<Vec<_>>().iter());
+        let mut names: Vec<String> = vec![];
+        for &i in mods { let s = gear[i]["name"].s().to_string(); if !names.contains(&s) { names.push(s); } }
+        let mut rated: BTreeMap<String, V> = BTreeMap::new();
+        for &i in mods { let s = gear[i]["name"].s().to_string(); let cur = rated.get(&s).cloned().unwrap_or(V::Int(0)); rated.insert(s, cur + n(&gear[i]["rating"])); }
+        for &i in mods {
+            let name = gear[i]["name"].s();
+            let on = gear[i]["contents"].py();
+            let on = if gear[i]["contents"].is_none() { String::new() } else { on };
+            let c = &dt.vmod_slots[name];
+            let rating = n(&gear[i]["rating"]);
+            let mut excl = None;
+            if let Some(vx) = dt.vmod_exclusive.d() {
+                for (k, v) in vx {
+                    let a = v[0].l().iter().any(|x| names.contains(&x.py()));
+                    if (name == k && a) || (vin(&V::from(name), &v[0]) && names.contains(k)) { excl = Some(v[1].py()); break; }
+                }
+            }
+            let stat = &dt.stat_max_9[name];
+            let base = if stat.truthy() { tok_int(&stat_token(host["stats"].s(), stat.s())) } else { None };
+            let (hcat, harea) = (host["cat"].s(), host["area"].s());
+            let is_extra = extra.contains(&i);
+            let msg = if vin(&V::from(name), &dt.vehicles_only) && hcat == "Drone" { Some(format!("{name}: vehicles only, not drones")) }
+                else if dt.drone_areas_allowed.has(name) && hcat == "Drone" && !vin(&V::from(harea), &dt.drone_areas_allowed[name]) { Some("Valkyrie module: passenger vehicles or large drones only".into()) }
+                else if dt.allowed_areas.has(name) && !vin(&V::from(harea), &dt.allowed_areas[name][0]) { Some(format!("{name}: only on {}", dt.allowed_areas[name][1].py())) }
+                else if dt.needs_on_drone.has(name) && hcat == "Drone" && !names.contains(&dt.needs_on_drone[name].py()) { Some(format!("{name}: needs {} on a drone", dt.needs_on_drone[name].py())) }
+                else if is_extra && vin(&V::from(harea), &dt.no_extra_hardpoints) { Some("Microdrones can't add hardpoints".into()) }
+                else if is_extra && vin(&V::from(harea), &dt.small_hardpoint_only) && (name != "Small hardpoint" || extra.len() > 1) { Some("Small and mini drones can only add one small hardpoint".into()) }
+                else if let Some(e) = excl.clone() { Some(e) }
+                else if vin(&V::from(name), &dt.body_rated) && rating != V::Int(body) { Some(format!("Rating must equal the vehicle's Body ({body})")) }
+                else if vin(&V::from(name), &dt.rating_max_half_body) && rating > V::Int(body / 2) { Some(format!("Rating up to half the vehicle's Body ({})", body / 2)) }
+                else if vin(&V::from(name), &dt.rating_max_2x_body) && rating > V::Int(2 * body) { Some(format!("Rating up to twice the vehicle's Body ({})", 2 * body)) }
+                else if stat.truthy() && base.is_some() && V::Int(base.unwrap()) + rated[name].clone() > 9 { Some(format!("{} can't go above 9", stat.py())) }
+                else if vin(&V::from(name), &dt.pilot_min_2x) && pilot.is_some() && *pilot.as_ref().unwrap() < V::Int(2) * &rating { Some("Needs Pilot of at least 2 x Rating".into()) }
+                else if dt.vmod_hardpoints[name].truthy() && hp > hp_free { Some(format!("Not enough hardpoints on {on}")) }
+                else if c.truthy() && used.get(c[0].s()).map(|u| *u > V::Int(body)).unwrap_or(false) && V::Int(2) * &over > spare { Some(format!("Not enough {} mod slots on {on}", c[0].py())) }
+                else if dt.cf["use"].has(name) && cf_used > cf_avail { Some(format!("Not enough cargo space on {on}")) }
+                else { None };
+            if let Some(m) = msg { out.insert(i, m); }
+        }
+    }
+    out
+}
+static ZERO: V = V::Int(0);
+
+fn mount_clashes(ch: &V, mounted: &BTreeMap<usize, usize>) -> BTreeMap<usize, String> {
+    let gear = ch["gear"].l();
+    let mut by_weapon: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
+    for (&i, &j) in mounted { by_weapon.entry(j).or_default().push(i); }
+    let mut out = BTreeMap::new();
+    for accs in by_weapon.values() {
+        let slot: BTreeMap<usize, String> = accs.iter().map(|&i| (i, data().mounts.get_or(gear[i]["name"].s(), V::from("")).py())).collect();
+        let cnt = |m: &str| accs.iter().filter(|i| slot[i] == m).count();
+        let free = (cnt("Top") == 0) as usize + (cnt("Under") == 0) as usize;
+        for &i in accs {
+            let on = gear[i]["contents"].s();
+            let s = slot[&i].as_str();
+            if ["Top", "Barrel", "Under"].contains(&s) && cnt(s) > 1 { out.insert(i, format!("Two {} accessories on {on}", s.to_lowercase())); }
+            else if s == "Top or Under" && cnt("Top or Under") > free { out.insert(i, format!("No free top or under mount on {on}")); }
+        }
+    }
+    for (k, v) in vmod_clashes(ch, mounted) { out.insert(k, v); }
+    out
+}
+
+/// a gear row's ware grade (blank = Standard)
+pub fn grade_of(item: &V) -> String { if item["grade"].truthy() { item["grade"].py() } else { "Standard".to_string() } }
+
+/// commlink upgrade / hack row i on its commlink: what's wrong with it, if anything
+fn comm_check(ch: &V, on: &BTreeMap<usize, usize>, i: usize, name: &str, rating: &V) -> Option<String> {
+    let gear = ch["gear"].l();
+    let j = *on.get(&i)?;
+    let host = gear[j]["name"].py();
+    let (dr, dp, fw) = comm_stats(&data().gear[host.as_str()]);
+    let hacks = on.iter().filter(|(&k, &h)| h == j && COMM_HACK.contains(&gear[k]["name"].s())).count();
+    let r = rating.int();
+    if COMM_HACK.contains(&name) && hacks > 1 { return Some(format!("{} is hacked more than once", gear[i]["contents"].py())); }
+    if COMM_UPG.contains(&name) && hacks > 0 { return Some(format!("{} has been hacked: it takes no upgrades", gear[i]["contents"].py())); }
+    match name {
+        "Armorlink" if r > dr => Some(format!("Rating at most {dr} (the commlink's Device Rating)")),
+        "Securelink" if r > fw => Some(format!("Rating at most {fw} (the commlink's Firewall)")),
+        "Stealthlink" if r > dp => Some(format!("Rating at most {dp} (the commlink's Data Processing)")),
+        "Agent Box" if r != dr => Some(format!("Rating {dr} (the commlink's Device Rating)")),
+        "Persona Booster" if r != (dr + 1) / 2 => Some(format!("Rating {} (half the commlink's Device Rating, rounded up)", (dr + 1) / 2)),
+        _ => None,
+    }
+}
+
+/// a commlink's notes: the upgrades / hack on it (Hack & Slash p.44)
+fn comm_notes(ch: &V, on: &BTreeMap<usize, usize>, j: usize) -> String {
+    let gear = ch["gear"].l();
+    let sum = |n: &str| on.iter().filter(|(&k, &h)| h == j && gear[k]["name"].s() == n).map(|(&k, _)| super_n(&gear[k]["rating"])).sum::<i64>();
+    let has = |n: &str| on.iter().any(|(&k, &h)| h == j && gear[k]["name"].s() == n);
+    let mut s = String::new();
+    let (a, se, st) = (sum("Armorlink"), sum("Securelink"), sum("Stealthlink"));
+    if a > 0 { s += &format!("Armorlink: +{a} dice vs Matrix damage. "); }
+    if se > 0 { s += &format!("Securelink: +{se} Firewall vs Hack actions. "); }
+    if st > 0 { s += &format!("Stealthlink: Sleaze {st} (stealth only). "); }
+    for h in COMM_HACK { if has(h) { s += &format!("Hacked into: {h}. "); } }
+    s
+}
+fn super_n(v: &V) -> i64 { n(v).int() }
+
+/// Core p.289: the attribute increases, one per attribute
+pub const LIMB_INC: [(&str, &str); 2] = [("Strength", "Cyberlimb attribute increase (Strength)"), ("Agility", "Cyberlimb attribute increase (Agility)")];
+/// a full cyberlimb (it has Strength and Agility of its own: arm, leg, torso, not partial limbs or skulls, Core p.289, Body Shop p.43)
+pub fn is_full_limb(name: &str) -> bool { data().data["host_accepts"][name].l().iter().any(|k| k.s() == "full") }
+/// full limb row -> its (Strength, Agility): 2, or custom fitted the user's unaugmented value up to the fitting's Rating
+/// (Body Shop p.44-45), plus the attribute increases fitted to it; and increase rows that take it above the user's + 4
+fn limb_attrs(ch: &V, mounted: &BTreeMap<usize, usize>, user: &(V, V)) -> (BTreeMap<usize, (V, V)>, BTreeMap<usize, String>) {
+    let gear = ch["gear"].l();
+    let qty_of = |it: &V| { let q = &it["qty"]; if q.blank() || (q.is_num() && q.num() == 0.0) { V::Int(1) } else { n(q) } };
+    let mut out = BTreeMap::new();
+    for (j, h) in gear.iter().enumerate() {
+        if !is_full_limb(h["name"].s()) { continue; }
+        let on_it: Vec<&V> = mounted.iter().filter(|(_, &k)| k == j).map(|(&i, _)| &gear[i]).collect();
+        let fits: Vec<&&V> = on_it.iter().filter(|it| it["name"].s() == CUSTOM_FIT).collect();
+        let fit_r = fits.iter().fold(V::Int(0), |a, it| a + n(&it["rating"]));
+        let base = |u: &V| if fits.is_empty() { V::Int(2) } else { vmax(&V::Int(2), &vmin(&fit_r, u)) };
+        let inc = |nm: &str| on_it.iter().filter(|it| it["name"].s() == nm).fold(V::Int(0), |a, it| a + n(&it["rating"]) * qty_of(it));
+        out.insert(j, (base(&user.0) + inc(LIMB_INC[0].1), base(&user.1) + inc(LIMB_INC[1].1)));
+    }
+    let mut clash = BTreeMap::new();
+    for (&i, &j) in mounted {
+        let Some(v) = out.get(&j) else { continue; };
+        for (k, (a, nm)) in LIMB_INC.iter().enumerate() {
+            let (have, u) = if k == 0 { (&v.0, &user.0) } else { (&v.1, &user.1) };
+            if gear[i]["name"].s() == *nm && *have > u + &V::Int(4) {
+                clash.insert(i, format!("Limb {a} {}: at most {} (your {a} + 4)", fmt_num(have), fmt_num(&(u + &V::Int(4)))));
+            }
+        }
+    }
+    (out, clash)
+}
+
+/// Capacity hosts: row -> (Capacity used, Capacity incl. Bulk modification), and items in an over-full host -> their status
+fn capacity_use(ch: &V, mounted: &BTreeMap<usize, usize>) -> (BTreeMap<usize, (V, V)>, BTreeMap<usize, String>) {
+    let gear = ch["gear"].l();
+    let dt = data();
+    let qty_of = |it: &V| { let q = &it["qty"]; if q.blank() || (q.is_num() && q.num() == 0.0) { V::Int(1) } else { n(q) } };
+    let mut cap: BTreeMap<usize, (V, V)> = BTreeMap::new();
+    for (j, w) in gear.iter().enumerate() {
+        let g = &dt.gear[w["name"].s()];
+        if is_cap_host(g) { cap.insert(j, (V::Int(0), V::Int(cap_text(g).parse::<i64>().unwrap_or(0)))); }
+    }
+    for (&i, &j) in mounted {
+        let it = &gear[i];
+        let g = &dt.gear[it["name"].s()];
+        if !is_cap_item(g) { continue; }
+        let Some(e) = cap.get_mut(&j) else { continue; };
+        let (r, q) = (n(&it["rating"]), qty_of(it));
+        if cap_text(g) == "+Rating" { e.1 = &e.1 + &(&r * &q); } else { e.0 = &e.0 + &(cap_cost(g, &r) * q); }
+    }
+    let mut clash = BTreeMap::new();
+    for (&i, &j) in mounted {
+        if !is_cap_item(&dt.gear[gear[i]["name"].s()]) { continue; }
+        if let Some((used, max)) = cap.get(&j) {
+            if used > max { clash.insert(i, format!("Not enough Capacity in {} ({} of {} used)", gear[j]["name"].py(), fmt_num(used), fmt_num(max))); }
+        }
+    }
+    (cap, clash)
+}
+
+/// the user's unaugmented Strength and Agility (custom fitting, Body Shop p.44-45)
+pub fn custom_fit_attrs(ch: &V, manual: bool) -> (V, V) {
+    let nat = |a: &str| {
+        let x = &ch["attributes"][a];
+        if manual { if x["set"].blank() { V::Int(1) } else { n(&x["set"]) } } else { V::Int(1) + n(&x["adj"]) + n(&x["pts"]) + n(&x["karma"]) }
+    };
+    (nat("Strength"), nat("Agility"))
+}
+/// the highest custom-fitting Rating: the higher of Strength and Agility (the Rating runs from 2)
+pub fn custom_fit_max(ch: &V, manual: bool) -> V { let (s, a) = custom_fit_attrs(ch, manual); vmax(&s, &a) }
+/// Body Shop p.45: 7,000¥ per point of Strength and Agility above 2, each counted up to the Rating
+fn custom_fit_cost(attrs: &(V, V), rating: &V) -> V {
+    let pt = |x: &V| vmax(&V::Int(0), &(vmin(rating, x) - 2));
+    (pt(&attrs.0) + pt(&attrs.1)) * 7000
+}
+
+/// Custom fitted cyberlimb row -> problem with the limb it's on: used grade, or fitted twice (Body Shop p.45); the limb is
+/// the first row with that name, as in the spreadsheet
+fn fit_clashes(ch: &V) -> BTreeMap<usize, String> {
+    let gear = ch["gear"].l();
+    let mut out = BTreeMap::new();
+    let mut first: BTreeMap<String, usize> = BTreeMap::new();
+    for (j, w) in gear.iter().enumerate() { if hosts_ok(CUSTOM_FIT, w) { first.entry(w["name"].s().to_lowercase()).or_insert(j); } }
+    let mut count: BTreeMap<String, usize> = BTreeMap::new();
+    for it in gear { if it["name"].s() == CUSTOM_FIT && it["contents"].truthy() { *count.entry(it["contents"].py().trim().to_lowercase()).or_default() += 1; } }
+    for (i, it) in gear.iter().enumerate() {
+        if it["name"].s() != CUSTOM_FIT || !it["contents"].truthy() { continue; }
+        let k = it["contents"].py().trim().to_lowercase();
+        let Some(&j) = first.get(&k) else { continue; };
+        if gear[j]["grade"].s() == "Used" { out.insert(i, "Used-grade limbs can't be custom fitted".to_string()); }
+        else if count[&k] > 1 { out.insert(i, format!("{} is custom fitted twice", gear[j]["name"].py())); }
+    }
+    out
+}
+
+/// Fit accessory row i to host row j: set its contents and move it below the host and its other accessories.
+pub fn attach_accessory(ch: &mut V, i: usize, j: usize) -> usize {
+    let mut acc = ch["gear"].lm().remove(i);
+    let j = if i < j { j - 1 } else { j };
+    acc.set("contents", ch["gear"][j]["name"].clone());
+    // gear in a piece of ware takes its grade (the same-grade rule)
+    if is_cap_item(&data().gear[acc["name"].s()]) && acc["name"].s() != CUSTOM_FIT { acc.set("grade", ch["gear"][j]["grade"].clone()); }
+    let mut k = j + 1;
+    while k < ch["gear"].len() && is_accessory(&ch["gear"][k]) && mounted_on(ch).get(&k) == Some(&j) { k += 1; }
+    ch["gear"].lm().insert(k, acc);
+    k
+}
+
+/// (label, row) for every row an accessory of this category fits on; repeated names get #1, #2 ...
+pub fn host_choices(ch: &V, acc_cat: &str) -> Vec<(String, usize)> {
+    let gear = ch["gear"].l();
+    let idx: Vec<usize> = (0..gear.len()).filter(|&j| hosts_ok(acc_cat, &gear[j])).collect();
+    let mut total: BTreeMap<String, usize> = BTreeMap::new();
+    for &j in &idx { *total.entry(gear[j]["name"].s().to_string()).or_default() += 1; }
+    let mut seen: BTreeMap<String, usize> = BTreeMap::new();
+    idx.iter().map(|&j| {
+        let nm = gear[j]["name"].s().to_string();
+        let c = { let e = seen.entry(nm.clone()).or_default(); *e += 1; *e };
+        (if total[&nm] > 1 { format!("{nm} #{c}") } else { nm }, j)
+    }).collect()
+}
+
+// ---------------------------------------------------------------- character
+pub fn new_character() -> V {
+    let dt = data();
+    let mut pr = V::dict();
+    for (k, _) in PRIO_CATS { pr.set(k, ""); }
+    let mut attrs = V::dict();
+    for a in &dt.all_attrs { attrs.set(a, d! {"adj" => 0, "pts" => 0, "karma" => 0, "other" => 0, "maxmod" => 0, "set" => ""}); }
+    let mut sk = V::dict();
+    for s in dt.skills.l() { sk.set(s["name"].s(), d! {"pts" => 0, "karma" => 0, "spec" => "", "spec_paid" => "", "set" => ""}); }
+    d! {
+        "version" => 1, "name" => "", "player" => "", "concept" => "", "metatype" => "", "magic_type" => "", "method" => "Priority",
+        "real_name" => "", "gender" => "", "age" => "", "size" => "", "weight" => "",
+        "manual" => false, "manual_karma" => 0, "manual_tke" => 0, "manual_nuyen" => 0, "prime" => false, "prime_karma" => "",
+        "priorities" => pr, "pointbuy" => d! {"metatype" => 0, "attributes" => 0, "skills" => 0, "resources" => 0},
+        "attributes" => attrs, "skills" => sk, "knowledge" => V::list(), "positive" => V::list(), "negative" => V::list(),
+        "contacts" => V::list(), "martial_arts" => V::list(), "transhuman" => 0, "initiation" => 0, "missions" => true,
+        "karma_to_nuyen" => 0, "other_karma" => 0,
+        "magic" => d! {"tradition" => "", "mentor" => "", "mystic_pp" => 0, "pb_pp" => 0, "pb_picks" => 0, "spells" => V::list(), "powers" => V::list(), "forms" => V::list()},
+        "gear" => V::list(), "lifestyle" => "", "months" => 0, "notes" => "",
+        "career" => d! {"finished" => false, "start_date" => "", "karma_log" => V::list(), "nuyen_log" => V::list()}
+    }
+}
+
+/// Fill in keys a saved file may be missing (older version, hand edits).
+pub fn normalize(mut ch: V) -> V {
+    let base = new_character();
+    for (k, v) in base.d().unwrap() {
+        if !ch.has(k) { ch.set(k, v.clone()); }
+        else if v.is_dict() && ch[k.as_str()].is_dict() {
+            for (kk, vv) in v.d().unwrap() { if !ch[k.as_str()].has(kk) { ch[k.as_str()].set(kk, vv.clone()); } }
+        }
+    }
+    for a in &data().all_attrs {
+        for (kk, vv) in base["attributes"][a.as_str()].d().unwrap() {
+            if !ch["attributes"][a.as_str()].has(kk) { ch["attributes"][a.as_str()].set(kk, vv.clone()); }
+        }
+    }
+    for s in data().skills.l() {
+        let nm = s["name"].s();
+        if !ch["skills"].has(nm) { ch["skills"].set(nm, base["skills"][nm].clone()); }
+        for (kk, vv) in base["skills"][nm].d().unwrap() { if !ch["skills"][nm].has(kk) { ch["skills"][nm].set(kk, vv.clone()); } }
+    }
+    let keep = |v: &V, f: &dyn Fn(&V) -> bool| V::List(v.l().iter().filter(|x| f(x)).cloned().collect());
+    ch["positive"] = keep(&ch["positive"], &|q| q["name"].truthy());
+    ch["negative"] = keep(&ch["negative"], &|q| q["name"].truthy());
+    ch["martial_arts"] = keep(&ch["martial_arts"], &|m| m["style"].truthy());
+    ch["magic"]["spells"] = keep(&ch["magic"]["spells"], &|x| x.truthy());
+    ch["magic"]["forms"] = keep(&ch["magic"]["forms"], &|x| x.truthy());
+    ch["magic"]["powers"] = keep(&ch["magic"]["powers"], &|p| p["name"].truthy());
+    ch
+}
+
+// ---------------------------------------------------------------- one gear row (build.py ~line 1353)
+struct Ctx { manual: bool, adapsin: bool, incompat: V, names: V, recorders: V, sins: V, hosts: V, go: V, gos: V, mount_clash: BTreeMap<usize, String>,
+             fit_clash: BTreeMap<usize, String>, fit_attrs: (V, V),
+             cap: BTreeMap<usize, (V, V)>, cap_clash: BTreeMap<usize, String>, on: BTreeMap<usize, usize>,
+             groups: BTreeMap<String, usize>, sides: BTreeMap<(String, String), usize>,
+             limb: BTreeMap<usize, (V, V)>, limb_clash: BTreeMap<usize, String> }
+
+fn rated(txt: &str, rating: &V) -> String {          // "(Rating/2)P" -> the chosen rating filled in, rounded up (Core p.250 bows)
+    if txt.is_empty() || *rating <= 0 { return txt.to_string(); }
+    let subs: [(&str, Box<dyn Fn(&V) -> V>); 7] = [
+        ("(Rating +1)/2", Box::new(|r| roundup(&((r + 1) / 2)))), ("(Rating/2)+1", Box::new(|r| roundup(&(r / 2)) + 1)),
+        ("(Rating+2)", Box::new(|r| r + 2)), ("(Rating/2)", Box::new(|r| roundup(&(r / 2)))), ("(Rating/3)", Box::new(|r| roundup(&(r / 3)))),
+        ("(Rating/4)", Box::new(|r| roundup(&(r / 4)))), ("(Rating)", Box::new(|r| r.clone()))];
+    let mut t = txt.to_string();
+    for (a, f) in subs.iter() { t = t.replace(a, &fmt_num(&f(rating))); }
+    t
+}
+
+fn gear_row(item: &V, ch: &V, ctx: &Ctx, i: usize) -> V {
+    let dt = data();
+    let g = dt.gear.get(item["name"].s());
+    let mut out = d! {"found" => !g.is_none(), "name" => item.get_or("name", V::from(""))};
+    if g.is_none() {
+        out.update(&d! {"cat" => "", "area" => "", "avail" => 0, "legal" => "", "unit" => 0, "total" => 0, "ess" => 0, "bonus_attr" => "",
+            "bonus" => 0, "init" => 0, "defense" => 0, "notes" => "", "dv" => "", "ar" => "", "page" => "", "play" => 0,
+            "status" => if item["name"].truthy() { "Not in the gear list" } else { "" }});
+        return out;
+    }
+    let rating = n(&item["rating"]);
+    let qv = &item["qty"];
+    let qty = if qv.blank() || (qv.is_num() && qv.num() == 0.0) { V::Int(1) } else { n(qv) };
+    let gcat = g["cat"].s().to_string();
+    let ware = has(&WARE_CATS, &gcat);
+    let grade_name = if item["grade"].truthy() { item["grade"].py() } else { "Standard".to_string() };
+    let gr = dt.grade.get_or(&grade_name, dt.grade["Standard"].clone());
+    let avail = roundup(&vround(&(n(&g["avail"]) + n(&g["avail_r"]) * &rating), 6)) + if ware { gr["avail"].clone() } else { V::Int(0) };
+    let name = g["name"].s().to_string();
+    let contents = if item["contents"].truthy() { item["contents"].py() } else { String::new() };
+    let inj = dt.inj_doses.has(&name);
+    let cg = dt.gear.get(&contents);
+    let is_drug = vin(&V::from(contents.as_str()), &dt.inj_extra) || (!cg.is_none() && cg["area"].s() == "Drugs");
+    let contents_cost = if inj && is_drug && !cg.is_none() { &dt.inj_doses[name.as_str()] * &n(&cg["cost"]) } else { V::Int(0) };
+    let fit = if name == CUSTOM_FIT { custom_fit_cost(&ctx.fit_attrs, &rating) } else { V::Int(0) };          // Body Shop p.45
+    let unit = (n(&g["cost"]) + n(&g["cost_r"]) * &rating + fit) * if ware { gr["cost"].clone() } else { V::Int(1) } + contents_cost;
+    // a designed vehicle: price (with its mods), Availability and stats from its design (ShadowrunBAV)
+    let designed = if name == DESIGNED && item["design"].is_dict() { Some(evaluate_design(&item["design"])) } else { None };
+    let (avail, unit, design_legal) = match &designed {
+        Some(Ok(rep)) => { let (a, l) = split_avail(&rep.availability); (V::Int(a), V::Int(rep.total_cost), Some(l)) }
+        _ => (avail, unit, None),
+    };
+    let adapsin = ctx.adapsin && has(&CYBER_CATS, &gcat);
+    let ess_mult = if ware { &gr["ess"] - if adapsin { V::Float(0.1) } else { V::Int(0) } } else { V::Int(1) };
+    let unit_ess = (n(&g["ess"]) + n(&g["ess_r"]) * &rating) * &ess_mult;
+    let in_host = is_cap_item(g) && !contents.is_empty();          // in a cyberlimb / cybereyes ...: Capacity, not Essence
+    let ess = if item["capacity"].truthy() || in_host { V::Int(0) } else { vround(&unit_ess, 5) * &qty };
+    let play = if item["in_play"].truthy() && ch["career"]["finished"].truthy() { V::Int(1) } else { V::Int(0) };
+    let bonus_attr = opt_str(&g["battr"]);
+    let bonus = if !bonus_attr.is_empty() { n(&g["bb"]) + n(&g["br"]) * &rating } else { V::Int(0) };
+    let init = n(&g["ib"]) + n(&g["ir"]) * &rating;
+    let mut notes = String::new();
+    let label = item["label"].s().trim().to_string();
+    if !label.is_empty() { notes += &format!("Name: {label}. "); }
+    if inj && !contents.is_empty() { notes += &format!("Loaded: {contents} x{}. ", dt.inj_doses[name.as_str()].py()); }
+    if name == "Fake license" && !contents.is_empty() { notes += &format!("On SIN: {contents}. "); }
+    let sided = is_sided(&name);
+    let group = limb_group(&name);
+    if sided && !contents.is_empty() { notes += &format!("{contents} side. "); }
+    let kind = acc_kind(&name).unwrap_or_default();
+    let acc = acc_host(&kind);
+    if acc.is_some() && !contents.is_empty() { notes += &format!("On: {contents}. "); }
+    if let Some((used, max)) = ctx.cap.get(&i) { if *used > 0 { notes += &format!("Capacity {} of {} used. ", fmt_num(used), fmt_num(max)); } }
+    if let Some((s, a)) = ctx.limb.get(&i) { notes += &format!("Strength {}, Agility {}. ", fmt_num(s), fmt_num(a)); }
+    if g["cat"].s() == "Commlink" { notes += &comm_notes(ch, &ctx.on, i); }
+    if name == DESIGNED && item["design"].is_dict() {
+        if let Ok(rep) = evaluate_design(&item["design"]) { notes += &format!("Designed: {}. ", design_stat_text(&rep)); }
+    }
+    if ware {
+        notes += &format!("{grade_name}: Essence {}%{}, Cost {}%, Avail {}. ", vround0(&(&ess_mult * 100)).py(), if adapsin { " (Adapsin -10)" } else { "" },
+                          vround0(&(&gr["cost"] * 100)).py(), fmt_signed(gr["avail"].int()));
+    }
+    notes += &opt_str(&g["stats"]);
+    let (rmin, rmax) = (n(&g["rmin"]), n(&g["rmax"]));
+    let hw = name == "Skill hardwires" || name == "Reflex recorder (Skill)";
+    let sin_id = name == "Fake SIN" || name == "Fake license";
+    let (go, gos) = (name == GO_ATTR, name == GO_SKILL);
+    let lic_sin = if name == "Fake license" && !contents.is_empty() { ctx.sins.get(&contents.to_lowercase()).clone() } else { V::None };
+    let st: String = if item["in_play"].truthy() && !ch["career"]["finished"].truthy() { "Bought in play: finish creation on the Career page first".into() }
+        else if ctx.incompat[name.as_str()].truthy() { format!("Incompatible with {}", ctx.incompat[name.as_str()].py()) }
+        else if hw && contents.is_empty() { "Choose the skill".into() }
+        // an arm / leg / part: one per row, Left or Right
+        else if sided && contents.is_empty() { "Choose Left or Right".into() }
+        else if sided && !contents.eq_ignore_ascii_case("Left") && !contents.eq_ignore_ascii_case("Right") { "Left or Right".into() }
+        else if sided && qty > 1 { "One limb per row (no quantity)".into() }
+        // one arm part and one leg part per side (a full limb includes its lower parts), the lower body replacement replaces
+        // both legs, one pair of cybereyes and of cyberears (they come as a pair: no quantity)
+        else if (group == "eyes" || group == "ears") && qty > 1 { "One pair (no quantity)".into() }
+        else if (group == "eyes" || group == "ears") && ctx.groups.get(&group).copied().unwrap_or(0) > 1 {
+            format!("Only one pair of {}", if group == "eyes" { "cybereyes" } else { "cyberears" }) }
+        else if (group == "arm" || group == "leg") && (contents.eq_ignore_ascii_case("Left") || contents.eq_ignore_ascii_case("Right"))
+            && ctx.sides.get(&(contents.to_lowercase(), group.clone())).copied().unwrap_or(0)
+               + if group == "leg" { ctx.groups.get("lowerbody").copied().unwrap_or(0) } else { 0 } > 1 {
+            format!("Only one {} {group}{}", contents.to_lowercase(), if group == "arm" { " (an arm includes its forearm and hand)" } else { " (a leg includes its lower leg and foot)" }) }
+        else if group == "lowerbody" && ctx.groups.get("leg").copied().unwrap_or(0) + ctx.groups.get("lowerbody").copied().unwrap_or(0) > 1 {
+            "Replaces both legs: no other leg parts".into() }
+        // one cybertorso, one cyberskull
+        else if (group == "torso" || group == "skull") && (qty > 1 || ctx.groups.get(&group).copied().unwrap_or(0) > 1) { format!("Only one cyber{group}") }
+        else if !hw && !inj && !sin_id && acc.is_none() && !go && !gos && !sided && !contents.is_empty() {
+            "Skill / contents only for hardwires, recorders, auto-injectors, fake SINs / licenses, weapon accessories, vehicle mods".into() }
+        else if hw && !dt.skill.has(&contents) { "Pick a skill".into() }
+        else if go && contents.is_empty() { "Choose the attribute".into() }
+        else if go && !dt.attrs.contains(&contents) { "Pick a Physical or Mental attribute".into() }
+        else if go && ctx.go.get_or(&contents, V::Int(0)) > 1 { "One per attribute".into() }
+        else if gos && contents.is_empty() { "Choose the skill".into() }
+        else if gos && !dt.skill.has(&contents) { "Pick an active skill".into() }
+        else if gos && ctx.gos.get_or(&contents, V::Int(0)) > 1 { "One per skill".into() }
+        else if inj && !contents.is_empty() && !is_drug { "Contents must be a drug, toxin or patch".into() }
+        else if name == "Expanded reservoir (auto-injector)" && !vin(&V::from("Auto-injector"), &ctx.names) { "Needs an Auto-injector".into() }
+        else if name == "Reflex recorder (Skill)" && !has(&PHYSICAL, dt.skill[contents.as_str()]["linked"].s()) { "Recorder needs a Physical-linked skill".into() }
+        else if name == "Reflex recorder (Skill)" && ctx.recorders.get_or(&contents, V::Int(0)) > 1 { "One recorder per skill".into() }
+        // Core p.273: each fake license is assigned to one of the character's fake SINs; its rating can't exceed that SIN's
+        else if name == "Fake license" && contents.is_empty() { "Assign to a Fake SIN".into() }
+        else if name == "Fake license" && lic_sin.is_none() { format!("No Fake SIN named {contents}") }
+        else if name == "Fake license" && rating > lic_sin { format!("Rating above its SIN's ({})", fmt_num(&lic_sin)) }
+        else if acc.is_some() && kind != CAPACITY && kind != ARMOR_CAP && kind != SENSOR_CAP && contents.is_empty() { format!("Attach to {}", acc.unwrap().1) }
+        else if acc.is_some() && !contents.is_empty() && !vin(&V::from(contents.to_lowercase()), &ctx.hosts[kind.as_str()]) { format!("No {} named {contents}", acc.unwrap().2) }
+        // Hack & Slash p.43-44: one hack per commlink, none with upgrades; ratings limited by the commlink
+        else if let Some(msg) = (kind == COMM_MOD && !contents.is_empty()).then(|| comm_check(ch, &ctx.on, i, &name, &rating)).flatten() { msg }
+        else if acc.is_some() && ctx.fit_clash.contains_key(&i) { ctx.fit_clash[&i].clone() }
+        // its Rating: 1 to the points the limb matches (unaugmented Strength and Agility above 2, Body Shop p.44-45)
+        else if name == CUSTOM_FIT && vmax(&ctx.fit_attrs.0, &ctx.fit_attrs.1) < 2 { "Strength and Agility are below 2".into() }
+        else if name == CUSTOM_FIT && (rating < 2 || rating > vmax(&ctx.fit_attrs.0, &ctx.fit_attrs.1)) {
+            format!("Rating 2-{} (the higher of Strength and Agility)", fmt_num(&vmax(&ctx.fit_attrs.0, &ctx.fit_attrs.1))) }
+        // user's choice (Nov 2026): custom fitting has no grade (the limb needs Standard or better: no used grade, above)
+        else if name == CUSTOM_FIT && item["grade"].truthy() { "Custom fitting has no grade".into() }
+        // Body Shop p.46: it goes into the right cyber body part (eye gear in cybereyes, hand gear in a hand, forearm or arm ...)
+        else if (kind == CAPACITY || kind == SENSOR_CAP) && !contents.is_empty() && ctx.on.get(&i).map(|&j| !cap_fits(&name, ch["gear"][j]["name"].s())).unwrap_or(false) {
+            let j = ctx.on[&i];
+            format!("Goes in {}, not {}", cap_goes_in(&name), ch["gear"][j]["name"].py())
+        }
+        // user's choice (Nov 2026): gear in a piece of ware has the same grade as it (blank = Standard)
+        else if is_cap_item(g) && name != CUSTOM_FIT && !contents.is_empty() && ctx.on.get(&i).map(|&j| grade_of(&ch["gear"][j]) != grade_name).unwrap_or(false) {
+            let j = ctx.on[&i];
+            format!("Must be the same grade as {} ({})", contents, grade_of(&ch["gear"][j]))
+        }
+        else if acc.is_some() && ctx.cap_clash.contains_key(&i) { ctx.cap_clash[&i].clone() }
+        else if !contents.is_empty() && ctx.limb_clash.contains_key(&i) { ctx.limb_clash[&i].clone() }
+        else if acc.is_some() && ctx.mount_clash.contains_key(&i) { ctx.mount_clash[&i].clone() }
+        else if let Some(Err(e)) = &designed { format!("Design: {e}") }
+        else if let Some(p) = designed.as_ref().and_then(|d| d.as_ref().ok()).and_then(|r| r.problems.first()) { format!("Design: {p}") }
+        else if rmax > 0 && (rating < rmin || rating > rmax) { format!("Rating {}-{}", fmt_num(&rmin), fmt_num(&rmax)) }
+        else if rmax == 0 && rating > 0 { "No rating".into() }
+        else if item["grade"].truthy() && !ware { "Grade only for ware".into() }
+        else if avail > 6 && play == 0 && !ctx.manual { format!("Avail {} > 6", avail.py()) }
+        else { "OK".into() };
+    let page = if g["src"].truthy() { format!("{}{}", g["src"].py(), if g["page"].py() != "" { format!(" p.{}", g["page"].py()) } else { String::new() }) } else { String::new() };
+    out.update(&d! {"cat" => gcat.as_str(), "area" => g["area"].clone(), "tab" => dt.area_tab.get_or(g["area"].s(), V::from("Misc")),
+        "avail" => avail, "legal" => match &design_legal { Some(l) => V::from(l.as_str()), None => if g["legal"].truthy() { g["legal"].clone() } else { V::from("") } },
+        "unit" => unit.clone(), "total" => &unit * &qty,
+        "ess" => ess, "bonus_attr" => bonus_attr, "bonus" => bonus, "init" => init, "defense" => n(&g["def"]), "notes" => notes,
+        "dv" => rated(&opt_str(&g["dv"]), &rating), "ar" => rated(&opt_str(&g["ar"]), &rating), "page" => page, "play" => play, "status" => st,
+        "cap" => opt_str(&g["cap"]),
+        "cap_used" => ctx.cap.get(&i).map(|x| x.0.clone()).unwrap_or(V::None), "cap_max" => ctx.cap.get(&i).map(|x| x.1.clone()).unwrap_or(V::None),
+        "limb_str" => ctx.limb.get(&i).map(|x| x.0.clone()).unwrap_or(V::None), "limb_agi" => ctx.limb.get(&i).map(|x| x.1.clone()).unwrap_or(V::None),
+        "rating" => rating, "qty" => qty, "grade" => if ware { grade_name } else { String::new() }, "ware" => ware});
+    out
+}
+
+// ---------------------------------------------------------------- derived stats: how each was worked out (Core p.67, p.38, p.121)
+fn derived_how(r: &V, a: &V, neg: &[V], meta: &V, bt: &V, dermal: bool, defective: &V) -> V {
+    let at = |x: &str| {
+        let row = &a[x];
+        let extra = &row["augmented"] - &row["rating"];
+        format!("{x} {}{}", fmt_num(&row["augmented"]),
+                if extra.truthy() { format!(" (rating {} + {} augmented)", fmt_num(&row["rating"]), fmt_num(&extra)) } else { String::new() })
+    };
+    let dd = &r["derived"];
+    let mut out = V::dict();
+    let found: Vec<&V> = r["gear"].l().iter().filter(|x| x["found"].truthy()).collect();
+    let mut dice: Vec<String> = found.iter().filter(|x| x["init"].truthy()).map(|x| format!("{}D6 {}", fmt_num(&x["init"]), x["name"].py())).collect();
+    if r["power_init"].truthy() { dice.push(format!("{}D6 adept powers", fmt_num(&r["power_init"]))); }
+    out.set("Initiative", format!("Reaction + Intuition + 1D6 (Core p.67)\n{} + {} = {}\nDice: 1D6 base{}", at("Reaction"), at("Intuition"),
+        fmt_num(&(&a["Reaction"]["augmented"] + &a["Intuition"]["augmented"])), dice.iter().map(|d_| format!(" + {d_}")).collect::<String>()));
+    let body: Vec<&V> = found.iter().cloned().filter(|x| x["cat"].s() == "Armor" && !has(&CUMULATIVE_ARMOR, x["name"].s())).collect();
+    let mut best: Option<usize> = None;
+    for (k, x) in body.iter().enumerate() { if best.map(|b| x["defense"] > body[b]["defense"]).unwrap_or(true) { best = Some(k); } }
+    let mut lines = vec![at("Body")];
+    if let Some(b) = best {
+        lines.push(format!("{} +{} (best body armor; armor doesn't stack, Core p.266)", body[b]["name"].py(), fmt_num(&body[b]["defense"])));
+        for (k, x) in body.iter().enumerate() {
+            if k != b && x["defense"].truthy() { lines.push(format!("{} +{}: not counted (only the best body armor)", x["name"].py(), fmt_num(&x["defense"]))); }
+        }
+    }
+    for x in &found {
+        let (nm, c) = (x["name"].s(), x["cat"].s());
+        if has(&CUMULATIVE_ARMOR, nm) && x["defense"].truthy() { lines.push(format!("{nm} +{} (adds to body armor)", fmt_num(&x["defense"]))); }
+        else if (c == "Armor Accessory" || c == "Melee") && x["defense"].truthy() { lines.push(format!("{nm} +{}", fmt_num(&x["defense"]))); }
+        else if has(&DR_BY_RATING, nm) && x["rating"].truthy() { lines.push(format!("{nm} +{} (its Rating)", fmt_num(&x["rating"]))); }
+    }
+    if dermal { lines.push("Dermal Deposits +1".into()); }
+    out.set("Defense Rating (Body + armor)", format!("Body + armor (Core p.67)\n{}\n= {}", lines.join("\n"), fmt_num(&dd["Defense Rating (Body + armor)"])));
+    for (k, a1, a2) in [("Attack Rating, unarmed", "Reaction", "Strength"), ("Composure (WIL+CHA)", "Willpower", "Charisma"),
+                        ("Judge Intentions (WIL+INT)", "Willpower", "Intuition"), ("Memory (LOG+INT)", "Logic", "Intuition"), ("Lift/Carry (BOD+WIL)", "Body", "Willpower")] {
+        out.set(k, format!("{a1} + {a2} (Core p.67)\n{} + {} = {}", at(a1), at(a2), fmt_num(&dd[k])));
+    }
+    let bt_meta = if meta.is_none() { V::Int(0) } else { meta["built_tough"].clone() };
+    let mut pb = format!("8 + Body ÷ 2, rounded up (Core p.38)\n8 + {} ({} ÷ 2)", fmt_num(&roundup(&(&a["Body"]["augmented"] / 2))), at("Body"));
+    if bt_meta.truthy() { pb += &format!(" + {} metatype Built Tough", fmt_num(&bt_meta)); }
+    if (bt - &bt_meta).truthy() { pb += &format!(" + {} Built Tough quality", fmt_num(&(bt - &bt_meta))); }
+    out.set("Physical boxes", format!("{pb} = {}", fmt_num(&dd["Physical boxes"])));
+    let gj = neg.iter().filter(|q| q["name"].s() == "Glass Jaw").count();
+    out.set("Stun boxes", format!("8 + Willpower ÷ 2, rounded up (Core p.38)\n8 + {} ({} ÷ 2){} = {}", fmt_num(&roundup(&(&a["Willpower"]["augmented"] / 2))),
+        at("Willpower"), if gj > 0 { format!(" − {gj} Glass Jaw") } else { String::new() }, fmt_num(&dd["Stun boxes"])));
+    let wtl = &dd["Overflow boxes"] - V::Int(2) * &a["Body"]["augmented"];
+    out.set("Overflow boxes", format!("Body × 2 (Core p.121)\n{} × 2{} = {}", at("Body"),
+        if wtl.truthy() { format!(" + {} Will to Live (2 per level)", fmt_num(&wtl)) } else { String::new() }, fmt_num(&dd["Overflow boxes"])));
+    out.set("Matrix attribute restriction", if !defective.is_none() { "Defective Attribute: that Matrix attribute can't be boosted" } else { "No Defective Attribute quality" });
+    out
+}
+
+// ---------------------------------------------------------------- compute
+pub fn compute(ch0: &V) -> V {
+    let dt = data();
+    let ch = normalize(ch0.clone());
+    let mut r = V::dict();
+    let meta = dt.metatype.get(ch["metatype"].s()).clone();
+    let mtype = ch["magic_type"].s().to_string();
+    let method = if ch["method"].truthy() { ch["method"].py() } else { "Priority".into() };
+    let (pb, stt) = (method == "Point Buy", method == "Sum-to-Ten");
+    let awakened = !(mtype.is_empty() || mtype == "Mundane");
+    let mundane = !awakened;
+    let pr = ch["priorities"].clone();
+    let pos: Vec<V> = ch["positive"].l().iter().filter(|q| q["name"].truthy()).cloned().collect();
+    let neg: Vec<V> = ch["negative"].l().iter().filter(|q| q["name"].truthy()).cloned().collect();
+    let astral_talent = pos.iter().any(|q| has(&ASTRAL_TALENTS, q["name"].s()));
+    let manual = ch["manual"].truthy();
+    r.set("manual", manual);
+    let astral_skill_ok = mundane && pos.iter().any(|q| q["name"].s() == "Astral Sensitive" || q["name"].s() == "Astral Explorer");
+    r.set("astral_skill_ok", astral_skill_ok);
+    let gear_l = ch["gear"].l();
+
+    // ---------- gear ----------
+    let names = V::List(gear_l.iter().map(|it| it.get_or("name", V::from(""))).collect());
+    let ware_areas = ["Cyberware", "Cyber Eyeware", "Cyber Earware", "Cyberlimbs", "Bioware", "Geneware", "Nanotech"];
+    let mut ware_names: Vec<String> = vec![];
+    for it in gear_l {
+        let nm = it["name"].s().to_string();
+        if ware_areas.contains(&dt.gear[nm.as_str()]["area"].s()) && !ware_names.contains(&nm) { ware_names.push(nm); }
+    }
+    let mut incompat = V::dict();
+    for nm in &ware_names {
+        for o in dt.incompatible[nm.as_str()].l() {
+            if ware_names.contains(&o[0].py()) && !incompat.has(nm) { incompat.set(nm, o[0].clone()); }
+        }
+    }
+    let mut recorders = V::dict();
+    for it in gear_l {
+        if it["name"].s() == "Reflex recorder (Skill)" && it["contents"].truthy() {
+            let c = it["contents"].py();
+            let cur = recorders.get_or(&c, V::Int(0));
+            recorders.set(&c, cur + 1);
+        }
+    }
+    let mut sins = V::dict();
+    for it in gear_l {
+        if it["name"].s() == "Fake SIN" {
+            let nm = sin_name(it).to_lowercase();
+            if !nm.is_empty() { let cur = sins.get_or(&nm, V::Int(0)); sins.set(&nm, vmax(&cur, &n(&it["rating"]))); }
+        }
+    }
+    let mut hosts = V::dict();
+    for k in ACC_KINDS {
+        hosts.set(k, V::List(gear_l.iter().filter(|it| hosts_ok(k, it)).map(|it| V::from(it["name"].s().to_lowercase())).collect()));
+    }
+    let mounted = mounted_on(&ch);
+    let cap_use = capacity_use(&ch, &mounted);
+    let limb_use = limb_attrs(&ch, &mounted, &custom_fit_attrs(&ch, manual));
+    // limbs / eyes / ears: rows per group, and arm / leg rows per (side, group)
+    let mut limb_counts: (BTreeMap<String, usize>, BTreeMap<(String, String), usize>) = (BTreeMap::new(), BTreeMap::new());
+    for it in gear_l {
+        let gname = limb_group(it["name"].s());
+        if gname.is_empty() { continue; }
+        *limb_counts.0.entry(gname.clone()).or_default() += 1;
+        let side = it["contents"].py().to_lowercase();
+        if !it["contents"].is_none() && !side.is_empty() { *limb_counts.1.entry((side, gname)).or_default() += 1; }
+    }
+    let ctx = Ctx { manual, adapsin: ware_names.contains(&"Adapsin Therapy".to_string()), incompat, names, recorders: recorders.clone(), sins, hosts,
+                    go: go_count(&ch, GO_ATTR), gos: go_count(&ch, GO_SKILL), mount_clash: mount_clashes(&ch, &mounted),
+                    fit_clash: fit_clashes(&ch), fit_attrs: custom_fit_attrs(&ch, manual), cap: cap_use.0, cap_clash: cap_use.1, on: mounted.clone(),
+                    groups: limb_counts.0, sides: limb_counts.1, limb: limb_use.0, limb_clash: limb_use.1 };
+    let mut rows: Vec<V> = gear_l.iter().enumerate().map(|(i, it)| gear_row(it, &ch, &ctx, i)).collect();
+    for x in rows.iter_mut() { x.set("on", V::None); }
+    for (&i, &j) in &mounted { rows[i].set("on", j); }
+    for j in 0..rows.len() {          // vehicles / drones: stats with their mods (Double Clutch p.125-142)
+        rows[j].set("vstats", "");
+        if rows[j]["found"].truthy() && (rows[j]["cat"].s() == "Vehicle" || rows[j]["cat"].s() == "Drone") {
+            let mut txt = vehicle_stats(&dt.gear[gear_l[j]["name"].s()], &host_mods(&ch, j, &mounted));
+            let (cu, ca, any) = host_cf(&ch, j, &mounted);
+            if any { txt = format!("{}CF {}/{}", if txt.is_empty() { String::new() } else { format!("{txt}, ") }, fmt_num(&vround(&cu, 6)), fmt_num(&vround(&ca, 6))); }
+            if !txt.is_empty() {
+                let notes = format!("With mods: {txt}. {}", rows[j]["notes"].s());
+                rows[j].set("vstats", txt.clone());
+                rows[j].set("notes", notes);
+            }
+        }
+    }
+    for i in 0..rows.len() {          // mods priced by their vehicle (Double Clutch p.121-122, p.132)
+        if !rows[i]["found"].truthy() || rows[i]["cat"].s() != "Vehicle Mod" { continue; }
+        let name = gear_l[i]["name"].s();
+        let j = mounted.get(&i).copied();
+        let host = j.map(|j| dt.gear[gear_l[j]["name"].s()].clone()).unwrap_or(V::None);
+        let body = if host.is_none() { 0 } else { vehicle_body(&host) };
+        let extra = if dt.host_priced.has(name) {
+            let (lo, hi) = (dt.host_priced[name][0].clone(), dt.host_priced[name][1].clone());
+            Some(if !host.is_none() && (host["cat"].s() == "Drone" || vin(&host["area"], &dt.low_price_areas)) { lo } else { hi })
+        } else if dt.cost_per_rating_body.has(name) { Some(&rows[i]["rating"] * &V::Int(body) * &dt.cost_per_rating_body[name]) }
+        else if dt.cost_per_body.has(name) { Some(V::Int(body) * &dt.cost_per_body[name]) }
+        else if dt.cost_per_armor.has(name) { Some((if host.is_none() { V::Int(0) } else { host_armor(&ch, j.unwrap(), &mounted) }) * &dt.cost_per_armor[name]) }
+        else { None };
+        if let Some(e) = extra {
+            let u = &rows[i]["unit"] + &e;
+            let t = &u * &rows[i]["qty"];
+            rows[i].set("unit", u);
+            rows[i].set("total", t);
+        }
+    }
+    let smartlink = gear_l.iter().any(|it| has(&SMARTLINKS, it["name"].s()));
+    for j in 0..rows.len() {          // accessories change their weapon's AR (Core p.261-262, Firing Squad p.62-63, Deadly Arts p.32)
+        let cat = rows[j]["cat"].s().to_string();
+        if !(rows[j]["found"].truthy() && (cat == "Melee" || cat == "Ranged")) { continue; }
+        let on: Vec<&str> = mounted.iter().filter(|(_, &jj)| jj == j).map(|(&i, _)| gear_l[i]["name"].s()).collect();
+        let anysg = on.iter().any(|x| has(&SMARTGUNS, x));
+        let smart = smartlink && anysg;
+        let laser = on.contains(&"Laser sight");
+        let flat = if smart { 2 } else if laser { 1 } else { 0 };
+        let sb = on.contains(&"Short Barrel");
+        let prof = if on.contains(&"Ergonomic Optimization") { if cat == "Ranged" { [1, 1, 0, 0, 0] } else { [2, 0, 0, 0, 0] } } else { [0; 5] };
+        let ar = rows[j]["ar"].s().to_string();
+        let new = adjust_ar(&ar, flat, sb, prof);
+        let mut got = vec![];
+        if smart { got.push("smartgun +2"); }
+        if laser && !smart { got.push("laser sight +1"); }
+        if sb { got.push("short barrel"); }
+        if prof.iter().any(|x| *x != 0) { got.push("ergonomic optimization"); }
+        let mut note = String::new();
+        if new != ar { note += &format!("AR includes {} (base {ar}). ", got.join(", ")); }
+        if anysg && !smartlink { note += "Smartgun: +2 AR needs a smartlink. "; }
+        let mut seen: Vec<&str> = vec![];
+        for x in &on {
+            if seen.contains(x) { continue; }
+            seen.push(x);
+            if let Some((_, t)) = AR_CONDITIONAL.iter().find(|(k, _)| k == x) { note += &format!("{t}. "); }
+        }
+        let notes = format!("{note}{}", rows[j]["notes"].s());
+        rows[j].set("ar", new);
+        rows[j].set("notes", notes);
+    }
+    let found_play = |x: &V, p: i64| x["found"].truthy() && x["play"] == p;
+    let gear_cost = pysum(rows.iter().filter(|x| found_play(x, 0)).map(|x| &x["total"]));
+    let mut by_tab = V::dict();
+    for x in rows.iter().filter(|x| found_play(x, 0)) { let t = x["tab"].s(); let cur = by_tab.get_or(t, V::Int(0)); by_tab.set(t, cur + &x["total"]); }
+    let paid: Vec<V> = (0..rows.len()).filter(|&i| found_play(&rows[i], 1))
+        .map(|i| if gear_l[i]["paid"].blank() { rows[i]["total"].clone() } else { n(&gear_l[i]["paid"]) }).collect();
+    let ware_ess = pysum(rows.iter().filter(|x| x["found"].truthy() && x["tab"].s() == "Ware").map(|x| &x["ess"]));
+    let gear_init = pysum(rows.iter().filter(|x| x["found"].truthy()).map(|x| &x["init"]));
+    let mut best: Option<V> = None;
+    for x in rows.iter().filter(|x| x["found"].truthy() && x["cat"].s() == "Armor" && !has(&CUMULATIVE_ARMOR, x["name"].s())) {
+        best = Some(match best { None => x["defense"].clone(), Some(b) => vmax(&b, &x["defense"]) });
+    }
+    let armor = best.unwrap_or(V::Int(0))
+        + pysum(rows.iter().filter(|x| x["found"].truthy() && has(&CUMULATIVE_ARMOR, x["name"].s())).map(|x| &x["defense"]))
+        + pysum(rows.iter().filter(|x| x["found"].truthy() && (x["cat"].s() == "Armor Accessory" || x["cat"].s() == "Melee")).map(|x| &x["defense"]))
+        + pysum(rows.iter().filter(|x| x["found"].truthy() && has(&DR_BY_RATING, x["name"].s())).map(|x| &x["rating"]));
+    r.set("gear", V::List(rows.clone()));
+    r.set("adapsin", ctx.adapsin);
+    r.set("gear_cost", gear_cost);
+    r.set("gear_play_cost", pysum(paid.iter()));
+    r.set("gear_cost_by_tab", by_tab);
+    r.set("ware_essence", ware_ess);
+    r.set("gear_init", gear_init);
+    r.set("armor_defense", armor);
+
+    // ---------- priorities ----------
+    let mut gives = V::dict();
+    let mut status = V::dict();
+    for (key, _) in PRIO_CATS {
+        let lt = pr.get_or(key, V::from("")).py();
+        let p = dt.priority.get(&lt).clone();
+        let v = match key {
+            "metatype" => if pb { V::Int(1) + n(&ch["pointbuy"]["metatype"]) } else if !meta.is_none() && !lt.is_empty() && "ABCDE".contains(lt.as_str()) { meta[lt.as_str()].clone() } else { V::None },
+            "attributes" => if pb { V::Int(4) + n(&ch["pointbuy"]["attributes"]) } else if p.truthy() { p["attr"].clone() } else { V::Int(0) },
+            "skills" => if pb { V::Int(12) + n(&ch["pointbuy"]["skills"]) } else if p.truthy() { p["skills"].clone() } else { V::Int(0) },
+            "magic" => if pb { if awakened { V::Int(if mtype == "Aspected Magician" { 2 } else { 1 }) } else { V::Int(0) } }
+                       else if p.truthy() && p.has(&mtype) { p[mtype.as_str()].clone() } else { V::None },
+            _ => if pb { V::Int(10000) + V::Int(20000) * n(&ch["pointbuy"]["resources"]) } else if p.truthy() { p["resources"].clone() } else { V::Int(0) },
+        };
+        let s: String = if pb {
+            let pbmax = PB_MAX.iter().find(|(k, _)| *k == key).map(|x| x.1);
+            if key == "magic" && mtype.is_empty() { "Pick a Magic type".into() }
+            else if key == "metatype" && meta.is_none() { "Pick a metatype".into() }
+            else if pbmax.is_some() && n(&ch["pointbuy"][key]) > pbmax.unwrap() { format!("Point Buy max {}", pbmax.unwrap()) }
+            else { "OK".into() }
+        } else {
+            let cnt = PRIO_CATS.iter().filter(|(k, _)| pr.get_or(k, V::from("")).py() == lt).count();
+            if lt.is_empty() { "Pick a priority".into() }
+            else if !stt && cnt > 1 { "Letter used twice".into() }
+            else if key == "metatype" { if meta.is_none() { "Pick a metatype".into() } else if v.is_none() { format!("Metatype not available at {lt}") } else { "OK".into() } }
+            else if key == "magic" { if mtype.is_empty() { "Pick a Magic type".into() } else if v.is_none() { if lt == "E" { "Priority E = Mundane only".into() } else { "Mundane must be Priority E".into() } } else { "OK".into() } }
+            else { "OK".into() }
+        };
+        let s = if key == "magic" && mtype == "Technomancer" && !meta.is_none() && meta["racial"].s().contains("Cannot have Resonance") {
+            format!("{} can't have Resonance", meta["name"].py())          // Vazimbia (Deus ex Arcana p.152)
+        } else { s };
+        gives.set(key, v);
+        status.set(key, s);
+    }
+    let numeric = |v: &V| matches!(v, V::Int(_) | V::Float(_));
+    let adj_avail = if numeric(&gives["metatype"]) { gives["metatype"].clone() } else { V::Int(0) };
+    let magbase = if numeric(&gives["magic"]) { gives["magic"].clone() } else { V::Int(0) };
+    r.set("gives", gives.clone());
+    r.set("prio_status", status.clone());
+    r.set("magic_priority_rating", magbase.clone());
+    let mut pb_cp = V::dict();
+    for (k, c) in PB_CP { pb_cp.set(k, if pb { n(&ch["pointbuy"][k]) * c } else { V::Int(0) }); }
+    pb_cp.set("magic", if pb && awakened { 10 } else { 0 });
+    r.set("pb_cp", pb_cp.clone());
+
+    // ---------- attributes ----------
+    let mut aa = V::dict();
+    let n_go = go_count(&ch, GO_ATTR);
+    let mut powers: Vec<V> = vec![];
+    for pw in ch["magic"]["powers"].l() {
+        if !pw["name"].truthy() { continue; }
+        let d_ = dt.power.get(pw["name"].s());
+        let lvl = vmax(&V::Int(1), &n(&pw["level"]));
+        let battr = if !d_.is_none() && d_["battr"].s() == "DETAIL" { opt_str(&pw.get_or("detail", V::from(""))) } else if !d_.is_none() { opt_str(&d_["battr"]) } else { String::new() };
+        powers.push(d! {"name" => pw["name"].clone(), "detail" => pw.get_or("detail", V::from("")), "level" => n(&pw["level"]),
+            "pp_level" => if d_.is_none() { V::Int(0) } else { d_["pp"].clone() }, "pp" => (if d_.is_none() { V::Int(0) } else { d_["pp"].clone() }) * &lvl,
+            "battr" => battr.as_str(), "bonus" => if !d_.is_none() && !battr.is_empty() { n(&d_["bonus"]) * &lvl } else { V::Int(0) },
+            "init" => if !d_.is_none() { n(&d_["init"]) * &lvl } else { V::Int(0) }, "max" => if d_.is_none() { V::Int(1) } else { d_["max"].clone() },
+            "src" => if d_.is_none() { V::from("") } else { d_["src"].clone() }, "found" => !d_.is_none()});
+    }
+    r.set("powers", V::None);          // filled in below (keeps the key order of the Python dict)
+    for a in &dt.all_attrs {
+        let x = &ch["attributes"][a.as_str()];
+        let mut row = V::dict();
+        let is_pm = dt.attrs.contains(a);
+        if a == "Magic/Resonance" {
+            row.set("base", if mundane { V::Int(0) } else { magbase.clone() });
+            let mag_max = if meta.is_none() { V::Int(6) } else { meta.get_or("magic_max", V::Int(6)) };          // Vazimbia 8
+            row.set("meta_max", if mundane && !astral_talent { V::Int(0) } else { mag_max });
+        } else {
+            row.set("base", 1);
+            row.set("meta_max", if meta.is_none() { V::Int(6) } else { meta[a.as_str()].clone() });
+        }
+        if is_pm {
+            let n_exc = pos.iter().filter(|q| q["name"].s() == "Exceptional (Attribute)" && q["detail"].s() == a && q["detail"].is_str()).count() as i64;
+            let n_imp = pysum_like_imp(&neg, a);
+            let mm = vmin(&V::Int(1), &V::Int(n_exc)) + vmin(&V::Int(1), &n_go.get_or(a, V::Int(0))) - n_imp;          // + Genetic Optimization (Body Shop p.95)
+            let mmax = row["meta_max"].clone();
+            row.set("eff_max", if mm < 0 { vmax(&vmin(&mmax, &V::Int(2)), &(&mmax + &mm)) } else { &mmax + &mm });
+            row.set("maxmod", mm);
+        } else {
+            row.set("maxmod", n(&x["maxmod"]));
+            let e = &row["meta_max"] + &row["maxmod"];
+            row.set("eff_max", e);
+        }
+        row.set("adj", n(&x["adj"]));
+        row.set("pts", if is_pm { n(&x["pts"]) } else { V::Int(0) });
+        row.set("karma", n(&x["karma"]));
+        let rating = &row["base"] + &row["adj"] + &row["pts"] + &row["karma"];
+        row.set("rating", rating);
+        if manual {
+            row.set("adj", 0); row.set("pts", 0); row.set("karma", 0);
+            let rt = if x["set"].blank() { row["base"].clone() } else { n(&x["set"]) };
+            row.set("rating", rt);
+        }
+        if is_pm {
+            let aug = pysum(rows.iter().filter(|g| g["found"].truthy() && g["bonus_attr"].truthy() && g["bonus_attr"].s().contains(a.as_str())).map(|g| &g["bonus"]))
+                + pysum(powers.iter().filter(|p| p["battr"].s() == a).map(|p| &p["bonus"]));
+            row.set("aug", aug);
+            row.set("other", n(&x["other"]));
+            let augm = vmin(&(&row["rating"] + &row["aug"] + &row["other"]), &(&row["rating"] + 4));
+            row.set("augmented", augm);
+        } else { row.set("aug", 0); row.set("other", 0); let rt = row["rating"].clone(); row.set("augmented", rt); }
+        let kc = karma_ranks(&row["rating"], &(&row["rating"] - &row["karma"]));
+        row.set("karma_cost", kc);
+        aa.set(a, row);
+    }
+    let at_max = dt.attrs.iter().filter(|a| aa[a.as_str()]["rating"] >= aa[a.as_str()]["eff_max"]).count();
+    for a in &dt.all_attrs {
+        let row = &aa[a.as_str()];
+        let s = if manual { if row["rating"] > row["eff_max"] { "Above max" } else { "OK" } }
+            else if dt.attrs.contains(a) {
+                if row["rating"] > row["eff_max"] { "Above max" }
+                else if row["rating"] >= row["eff_max"] && at_max > 1 { "Only one attribute at max (p.63)" }
+                else if row["adj"] > 0 && row["meta_max"] <= 6 { "Adj. pts only on special attributes" } else { "OK" }
+            } else if a == "Edge" { if row["rating"] > row["eff_max"] { "Above max" } else { "OK" } }
+            else if mundane && !astral_talent && (&row["adj"] + &row["karma"]) > 0 { "Mundane: no Magic" }
+            else if row["rating"] > row["eff_max"] { "Above max" } else { "OK" };
+        aa[a.as_str()].set("status", s);
+    }
+    r.set("attrs", aa.clone());
+    r.set("adj_used", pysum(dt.all_attrs.iter().map(|a| &aa[a.as_str()]["adj"])));
+    r.set("adj_avail", adj_avail.clone());
+    r.set("attr_pts_used", pysum(dt.attrs.iter().map(|a| &aa[a.as_str()]["pts"])));
+    r.set("attr_pts_avail", gives["attributes"].clone());
+    r.set("attr_karma", pysum(dt.all_attrs.iter().map(|a| &aa[a.as_str()]["karma_cost"])));
+    r.set("attrs_at_max", at_max);
+    let av = |a: &str| aa[a]["augmented"].clone();
+    let nv = |a: &str| aa[a]["rating"].clone();
+
+    // ---------- essence ----------
+    let th = n(&ch["transhuman"]);
+    r.set("th_cost", grade_cost(&th));
+    r.set("th_hole", &th * 1);
+    let lost = vmax(&V::Int(0), &vround(&(&r["ware_essence"] - &r["th_hole"]), 5));
+    r.set("th_ess_lost", lost);
+    let th_status = if th == 0 { "OK".to_string() } else if awakened { "Mundanes only".into() }
+        else if r["th_hole"] > r["ware_essence"] { format!("Hole {} unused", fmt_fixed((&r["th_hole"] - &r["ware_essence"]).num(), 1, false)) } else { "OK".into() };
+    r.set("th_status", th_status.as_str());
+    let essence = vround(&(V::Int(6) - &r["th_ess_lost"]), 5);
+    r.set("essence", essence.clone());
+    let mag_nat = aa["Magic/Resonance"]["rating"].clone();
+    let ess_loss = roundup(&vmax(&V::Int(0), &vround(&(V::Int(6) - &essence), 5)));
+    r.set("magic_after_essence", if mag_nat == 0 { V::Int(0) } else { vmax(&V::Int(0), &(&mag_nat - &ess_loss)) });
+    r.set("essence_status", if essence <= 0 { "Essence at 0 = dead" } else { "OK" });
+
+    // ---------- active skills ----------
+    let apt: Vec<String> = pos.iter().filter(|q| q["name"].s().starts_with("Aptitude")).map(|q| q["detail"].py()).collect();
+    let incompetent: Vec<String> = neg.iter().filter(|q| q["name"].s().starts_with("Incompetent")).map(|q| q["detail"].py()).collect();
+    let go_skills = go_count(&ch, GO_SKILL);
+    let mut hardwire = V::dict();
+    for (i, it) in gear_l.iter().enumerate() {
+        if it["name"].s() == "Skill hardwires" && rows[i]["tab"].s() == "Ware" && it["contents"].truthy() {
+            let c = it["contents"].py();
+            let cur = hardwire.get_or(&c, V::Int(0));
+            hardwire.set(&c, vmax(&cur, &n(&it["rating"])));
+        }
+    }
+    let mut sk = V::dict();
+    for s in dt.skills.l() {
+        let nm = s["name"].s();
+        let x = &ch["skills"][nm];
+        let linked = s["linked"].s();
+        let mut row = d! {"linked" => s["linked"].clone(), "untrained" => s["untrained"].clone(), "pts" => n(&x["pts"]), "karma" => n(&x["karma"]),
+            "spec" => if x["spec"].truthy() { x["spec"].clone() } else { V::from("") }, "spec_paid" => if x["spec_paid"].truthy() { x["spec_paid"].clone() } else { V::from("") }};
+        let rank = &row["pts"] + &row["karma"];
+        row.set("rank", rank);
+        if manual { row.set("pts", 0); row.set("karma", 0); row.set("rank", n(&x["set"])); }
+        row.set("attr", if linked == "Magic" || linked == "Resonance" { r["magic_after_essence"].clone() } else if aa.has(linked) { av(linked) } else { V::Int(0) });
+        row.set("hardwire", hardwire.get_or(nm, V::Int(0)));
+        row.set("recorder", if recorders[nm].truthy() && has(&PHYSICAL, linked) { 1 } else { 0 });
+        let eff = vmax(&(&row["rank"] + &row["recorder"]), &row["hardwire"]);
+        row.set("eff_rank", eff.clone());
+        let pool = if eff > 0 { &eff + &row["attr"] } else if s["untrained"].truthy() { vmax(&V::Int(0), &(&row["attr"] - 1)) } else { V::Int(0) };
+        row.set("pool", pool.clone());
+        row.set("pool_spec", if row["spec"].truthy() && row["rank"] > 0 { &pool + 2 } else { V::None });
+        let kc = if manual { V::Int(0) } else { karma_ranks(&row["rank"], &row["pts"]) + if row["spec"].truthy() && row["spec_paid"].s() == "Karma" { V::Int(5) } else { V::Int(0) } };
+        row.set("karma_cost", kc);
+        let mx = 6 + apt.contains(&nm.to_string()) as i64 + go_skills.has(nm) as i64;          // Aptitude (Core p.71), Genetic Optimization (Body Shop p.95)
+        row.set("max", mx);
+        row.set("incompetent", incompetent.contains(&nm.to_string()));
+        let mut aug = vec![];
+        if apt.contains(&nm.to_string()) { aug.push("Aptitude (+1 max)".to_string()); }
+        if go_skills.has(nm) { aug.push("Gen. optimization (+1 max)".into()); }
+        if row["incompetent"].truthy() { aug.push("Incompetent".into()); }
+        if row["hardwire"] > 0 { aug.push(format!("Hardwire {}", row["hardwire"].py())); }
+        if row["recorder"] > 0 { aug.push("Reflex rec. +1".into()); }
+        row.set("augmented_by", aug.join(", "));
+        sk.set(nm, row);
+    }
+    let sk_at_max = sk.d().unwrap().values().filter(|x| x["rank"] >= x["max"]).count();
+    for s in dt.skills.l() {
+        let nm = s["name"].s();
+        let row = &sk[nm];
+        let f_ = row["rank"].clone();
+        let req = s["req"].s();
+        let st = if f_ > 0 && row["incompetent"].truthy() { "Incompetent: can't have ranks" }
+            else if f_ > (&row["max"] + if manual { 3 } else { 0 }) { "Above max rank" }
+            else if f_ >= row["max"] && sk_at_max > 1 && !manual { "Only one skill at max (p.65)" }
+            else if row["spec"].truthy() && !row["spec_paid"].truthy() && !manual { "Choose how spec is paid" }
+            else if row["spec"].truthy() && f_ == 0 { "Spec needs a rank" }
+            else if f_ > 0 && req == "MAG" && !has(&MAGICIANS, &mtype) { "Needs a magician" }
+            else if f_ > 0 && req == "AST" && !has(&ASTRAL, &mtype) && !astral_skill_ok { "Needs astral access" }
+            else if f_ > 0 && req == "RES" && mtype != "Technomancer" { "Needs a technomancer" } else { "OK" };
+        sk[nm].set("status", st);
+    }
+    r.set("skills", sk.clone());
+    let nspec = sk.d().unwrap().values().filter(|x| x["spec_paid"].s() == "Points").count() as i64;
+    r.set("skill_pts_used", pysum(sk.d().unwrap().values().map(|x| &x["pts"])) + nspec);
+    r.set("skill_pts_avail", gives["skills"].clone());
+    r.set("skill_karma", pysum(sk.d().unwrap().values().map(|x| &x["karma_cost"])));
+    r.set("skills_at_max", sk_at_max);
+
+    // ---------- knowledge ----------
+    let kn: Vec<&V> = ch["knowledge"].l().iter().filter(|k| k["name"].truthy()).collect();
+    let know_free = nv("Logic");
+    r.set("know_free", know_free.clone());
+    let picks: Vec<V> = kn.iter().map(|k| V::Int(KNOWLEDGE_PICKS.iter().find(|(t, _)| k["type"].is_str() && *t == k["type"].s()).map(|x| x.1).unwrap_or(0))).collect();
+    let used = pysum(picks.iter());
+    r.set("know_used", used.clone());
+    r.set("know_karma", if manual { V::Int(0) } else { vmax(&V::Int(0), &(&used - &know_free)) * 3 });
+    let native = kn.iter().any(|k| k["type"].s() == "Native Language");
+    let nnat = ch["knowledge"].l().iter().filter(|k| k["type"].s() == "Native Language").count();
+    let rowbad = ch["knowledge"].l().iter().any(|k| k["name"].truthy() != k["type"].truthy());
+    r.set("know_status", if !manual && !native { "No native language".to_string() } else if nnat > 1 { "Only 1 native".into() }
+        else if rowbad { "Each row needs a name and a type".into() }
+        else if used < know_free && !manual { format!("Unspent {} free", fmt_num(&(&know_free - &used))) } else { "OK".into() });
+
+    // ---------- qualities ----------
+    let mut racial: Vec<V> = vec![];
+    let mut rl = V::dict();
+    if !meta.is_none() {
+        for t in meta["racial_list"].l() {
+            let q = dt.quality.get(t["name"].s());
+            racial.push(d! {"name" => t["name"].clone(), "detail" => t["detail"].clone(), "level" => t["level"].clone(),
+                "type" => if q.is_none() { V::from("Racial trait") } else { q["type"].clone() },
+                "page" => if !q.is_none() { format!("{} p.{}", q["src"].py(), q["page"].py()) } else { format!("{} p.{}", meta["src"].py(), meta.get_or("page", V::from("")).py()) },
+                "effect" => if !q.is_none() { q["effect"].clone() } else { V::from("Racial trait of this metatype (see its description).") }});
+            let nm = t["name"].s();
+            if n(&t["level"]) > 0 && dt.quality.has(nm) && dt.quality[nm]["max"] > n(&t["level"]) { rl.set(nm, n(&t["level"])); }
+        }
+    }
+    for t in racial.iter_mut() {          // racial levels below the quality's max can be raised with Karma (Built Tough, Core p.71)
+        let nm = t["name"].s().to_string();
+        if rl.has(&nm) {
+            let bought = pysum(pos.iter().filter(|q| q["name"].s() == nm).map(|q| vmax(&V::Int(1), &n(&q["level"]))).collect::<Vec<_>>().iter());
+            t.set("raise_max", dt.quality[nm.as_str()]["max"].clone());
+            t.set("bought", bought);
+            t.set("karma_per_level", dt.quality[nm.as_str()]["karma"].clone());
+        }
+    }
+    r.set("racial", V::List(racial));
+    r.set("racial_levels", rl.clone());
+    let posneg: Vec<V> = pos.iter().chain(neg.iter()).cloned().collect();
+    let qrow = |q: &V, want: &str| {
+        let d_ = dt.quality.get(q["name"].s());
+        let typ = if d_.is_none() { "Unknown".to_string() } else { d_["type"].py() };
+        let kpl = if d_.is_none() { V::Int(0) } else { d_["karma"].clone() };
+        let lvl = vmax(&V::Int(1), &n(&q["level"]));
+        let ov = q["override"].clone();
+        let total = if !ov.blank() { n(&ov) } else { &kpl * &lvl };
+        let mx = if d_.is_none() { V::Int(1) } else { d_["max"].clone() };
+        let nm = q["name"].s();
+        let det = opt_str(&q["detail"]);
+        let count = |l: &[V]| l.iter().filter(|x| x["name"].s() == nm).count();
+        let dup = posneg.iter().filter(|x| x["name"].s() == nm && opt_str(&x["detail"]) == det).count();
+        let st: String = if typ == "Unknown" { "Not in list".into() }
+            else if typ != want { format!("Belongs in {} block", if want == "Positive" { "negative" } else { "positive" }) }
+            else if has(&ASTRAL_TALENTS, nm) && !(mtype.is_empty() || mtype == "Mundane") { "Mundane only (Deus ex Arcana p.116)".into() }
+            else if (nm == "Incompetent (Skill)" || nm == "Aptitude (Skill)") && !dt.skill.has(&det) { "Put a skill name in Detail".into() }
+            else if nm == "Incompetent (Skill)" && ["Sorcery", "Conjuring", "Enchanting"].contains(&det.as_str()) && ["", "Mundane", "Technomancer"].contains(&mtype.as_str()) { "Needs a Magic rating for that skill".into() }
+            else if nm == "Incompetent (Skill)" && det == "Tasking" && mtype != "Technomancer" { "Needs Resonance for Tasking".into() }
+            else if nm == "Incompetent (Skill)" && count(&neg) > 1 { "Only once".into() }
+            else if nm == "Defective Attribute" && det != "Data Processing" && det != "Firewall" { "Put Data Processing or Firewall in Detail".into() }
+            else if nm == "Defective Attribute" && count(&neg) > 1 { "Only once".into() }
+            else if ["Exceptional (Attribute)", "Impaired (Attribute)", "Impaired"].contains(&nm) && !dt.attrs.contains(&det) { "Put a Physical/Mental attribute in Detail".into() }
+            else if lvl > mx { format!("Max level {}", mx.py()) }
+            else if want == "Positive" && nm == "Built Tough" && rl[nm].truthy() && (&lvl + &rl[nm]) > mx { format!("Max level {} incl. {} racial", fmt_num(&mx), fmt_num(&rl[nm])) }
+            else if dup > 1 { "Listed twice".into() } else { "OK".into() };
+        let play = q["in_play"].truthy();
+        d! {"name" => nm, "detail" => det, "level" => n(&q["level"]), "type" => typ.as_str(), "karma_per_level" => kpl, "override" => ov, "in_play" => play,
+            "cost" => if typ == "Positive" && !play { total.clone() } else { V::Int(0) }, "bonus" => if typ == "Negative" && !play { total } else { V::Int(0) },
+            "status" => st, "page" => if d_.is_none() { String::new() } else { format!("{} p.{}", d_["src"].py(), d_["page"].py()) },
+            "effect" => if d_.is_none() { V::from("") } else { d_["effect"].clone() }, "note" => if d_.is_none() { V::from("") } else { d_["note"].clone() }}
+    };
+    let rpos: Vec<V> = pos.iter().map(|q| qrow(q, "Positive")).collect();
+    let rneg: Vec<V> = neg.iter().map(|q| qrow(q, "Negative")).collect();
+    let qc = posneg.iter().filter(|q| !q["in_play"].truthy()).count();
+    let qcost = pysum(rpos.iter().map(|q| &q["cost"]));
+    let qbonus = pysum(rneg.iter().map(|q| &q["bonus"]));
+    r.set("positive", V::List(rpos.clone()));
+    r.set("negative", V::List(rneg.clone()));
+    r.set("qual_count", qc);
+    r.set("qual_cost", qcost.clone());
+    r.set("qual_bonus", qbonus.clone());
+
+    // ---------- contacts ----------
+    let fin = ch["career"]["finished"].truthy();
+    let mut cons: Vec<V> = vec![];
+    for c in ch["contacts"].l() {
+        let pts = n(&c["connection"]) + n(&c["loyalty"]);
+        // a contact must be complete (name, role, Connection and Loyalty at least 1) before creation is finished; an empty row
+        // doesn't count
+        let (con, loy) = (n(&c["connection"]), n(&c["loyalty"]));
+        let st = if !c["name"].truthy() && !c["role"].truthy() && con == 0 && loy == 0 { "" }
+            else if !c["name"].truthy() { "Needs a name" }
+            else if !c["role"].truthy() { "Needs a role" }
+            else if con < 1 || loy < 1 { "Connection and Loyalty at least 1" }
+            else if vmax(&con, &loy) > nv("Charisma") && !fin { "Rating above Charisma" } else { "OK" };
+        let mut row = c.clone();
+        row.set("points", pts);
+        row.set("status", st);
+        cons.push(row);
+    }
+    let cpts = pysum(cons.iter().map(|c| &c["points"]));
+    r.set("contacts", V::List(cons.clone()));
+    r.set("contact_pts", cpts.clone());
+    r.set("contact_avail", nv("Charisma") * 6);
+
+    // ---------- martial arts ----------
+    let mut mas: Vec<V> = vec![];
+    for m in ch["martial_arts"].l() {
+        if !m["style"].truthy() { continue; }
+        let d_ = dt.martial.get(m["style"].s());
+        let mut row = m.clone();
+        row.set("categories", if d_.is_none() { V::from("?") } else { d_["categories"].clone() });
+        row.set("signature", if d_.is_none() { V::from("?") } else { d_["signature"].clone() });
+        row.set("karma", &dt.data["ma_style_karma"] + &(&dt.data["ma_tech_karma"] * &n(&m["extra"])));
+        mas.push(row);
+    }
+    r.set("ma_karma", pysum(mas.iter().map(|m| &m["karma"])));
+    r.set("martial_arts", V::List(mas));
+
+    // ---------- initiation / submersion ----------
+    let ig = n(&ch["initiation"]);
+    r.set("init_cost", grade_cost(&ig));
+    let init_kind = if mtype == "Technomancer" { "Submersion" } else if mundane { DASH } else { "Initiation" };
+    r.set("init_kind", init_kind);
+    r.set("init_status", if ig == 0 { "OK".to_string() } else if init_kind == DASH { "Mundanes can't".into() }
+        else if ig > mag_nat { format!("Grade above {}", if init_kind == "Submersion" { "Resonance" } else { "Magic" }) } else { "OK".into() });
+
+    // ---------- Magic tab ----------
+    let mg = &ch["magic"];
+    let (pb_pp, pb_picks, mystic_pp) = (n(&mg["pb_pp"]), n(&mg["pb_picks"]), n(&mg["mystic_pp"]));
+    let spells: Vec<&V> = mg["spells"].l().iter().filter(|s| s.truthy()).collect();
+    let forms: Vec<&V> = mg["forms"].l().iter().filter(|f| f.truthy()).collect();
+    r.set("spells", V::List(spells.iter().map(|s| { let mut x = d! {"name" => (*s).clone()}; let d_ = dt.spell.get(&s.py()); if d_.is_none() { x.set("category", "?"); } else { x.update(d_); } x }).collect()));
+    r.set("forms", V::List(forms.iter().map(|f| { let mut x = d! {"name" => (*f).clone()}; let d_ = dt.form.get(&f.py()); if d_.is_none() { x.set("fade", "?"); x.set("duration", "?"); } else { x.update(d_); } x }).collect()));
+    let magic_cp = if pb { &pb_pp * if mtype == "Mystic Adept" { 8 } else { 4 } + &pb_picks * 2 } else { V::Int(0) };
+    r.set("magic_cp", magic_cp.clone());
+    r.set("magic_karma", if pb { V::Int(5) * vmax(&V::Int(0), &(V::Int((spells.len() + forms.len()) as i64) - &pb_picks)) } else { V::Int(0) });
+    let magician2 = mtype == "Full Magician" || mtype == "Aspected Magician";
+    let (sp_allowed, pp_allowed) = if pb {
+        (if magician2 { &mag_nat * 2 } else if mtype == "Mystic Adept" { vmax(&V::Int(0), &(&mag_nat - &pb_pp)) * 2 } else { V::Int(0) },
+         if mtype == "Adept" || mtype == "Mystic Adept" { pb_pp.clone() } else { V::Int(0) })
+    } else {
+        (if magician2 { &magbase * 2 } else if mtype == "Mystic Adept" { vmax(&V::Int(0), &(&magbase - &ess_loss - &mystic_pp)) * 2 } else { V::Int(0) },
+         if mtype == "Adept" { r["magic_after_essence"].clone() } else if mtype == "Mystic Adept" { vmin(&mystic_pp, &r["magic_after_essence"]) } else { V::Int(0) })
+    };
+    let cf_allowed = if mtype == "Technomancer" { (if pb { mag_nat.clone() } else { magbase.clone() }) * 2 } else { V::Int(0) };
+    let pp_used = pysum(powers.iter().map(|p| &p["pp"]));
+    r.set("spells_allowed", sp_allowed.clone());
+    r.set("spells_chosen", spells.len());
+    r.set("pp_allowed", pp_allowed.clone());
+    r.set("pp_used", pp_used.clone());
+    r.set("forms_allowed", cf_allowed.clone());
+    r.set("forms_chosen", forms.len());
+    r.set("power_init", pysum(powers.iter().map(|p| &p["init"])));
+    let (ns, nf) = (V::Int(spells.len() as i64), V::Int(forms.len() as i64));
+    r.set("magic_status", if ns > sp_allowed { "Too many spells" } else if pp_used > (&pp_allowed + 0.0001) { "Too many power points" }
+        else if nf > cf_allowed { "Too many complex forms" } else if !pb && mtype == "Mystic Adept" && mystic_pp > magbase { "Mystic PP > Magic" }
+        else if pb && pb_pp > mag_nat { "PP bought > Magic" } else if pb && pb_picks > (&ns + &nf) { "More CP picks than spells/forms chosen" } else { "OK" });
+    for p in powers.iter_mut() {
+        let st = if !p["found"].truthy() { "Not in list".to_string() }
+            else if vmax(&V::Int(1), &p["level"]) > n(&p["max"]) { format!("Max level {}", p["max"].py()) }
+            else if dt.power[p["name"].s()]["battr"].s() == "DETAIL" && !dt.attrs.contains(&p["detail"].py()) { "Pick the attribute in Detail".into() } else { "OK".into() };
+        p.set("status", st);
+    }
+    r.set("powers", V::List(powers.clone()));
+    let tradition = mg["tradition"].s();
+    r.set("drain_pool", if !tradition.is_empty() { av("Willpower") + if tradition.contains("(Logic)") { av("Logic") } else { av("Charisma") } } else { V::None });
+    r.set("fading_pool", if mtype == "Technomancer" { av("Willpower") + av("Logic") } else { V::None });
+
+    // ---------- method total ----------
+    let cpsum = pysum(pb_cp.d().unwrap().values());
+    if stt {
+        let tot: i64 = PRIO_CATS.iter().map(|(k, _)| { let lt = pr.get_or(k, V::from("")).py(); STT_COST.iter().find(|(l_, _)| *l_ == lt).map(|x| x.1).unwrap_or(0) }).sum();
+        r.set("method_total", format!("{tot} pts"));
+        r.set("method_status", if tot == 10 { "OK" } else { "Sum-to-Ten must total 10" });
+    } else if pb {
+        let tot = &cpsum + &magic_cp;
+        r.set("method_total", format!("{} CP", tot.py()));
+        r.set("method_status", if tot == 100 { "OK".to_string() } else if tot > 100 { "Over 100 CP".into() } else { format!("Unspent CP: {}", (V::Int(100) - &tot).py()) });
+    } else { r.set("method_total", DASH); r.set("method_status", "OK"); }
+    r.set("cp_total", &cpsum + &magic_cp);
+
+    // ---------- Karma ----------
+    let in_debt = neg.iter().any(|q| q["name"].s() == "In Debt");
+    let k2n = n(&ch["karma_to_nuyen"]);
+    let start = if ch["prime"].truthy() { if ch["prime_karma"].blank() { V::Int(100) } else { n(&ch["prime_karma"]) } } else { V::Int(50) };     // Core p.63, p.66
+    let other_costs = (if meta.is_none() { V::Int(0) } else { meta["karma"].clone() }) + &r["ma_karma"] + &r["magic_karma"] + &r["th_cost"] + &r["init_cost"];
+    let mut kk = d! {"start" => start, "neg_bonus" => qbonus.clone(), "pos_cost" => qcost.clone(), "attributes" => r["attr_karma"].clone(),
+        "skills" => r["skill_karma"].clone(), "knowledge" => r["know_karma"].clone(), "other_costs" => other_costs, "to_nuyen" => k2n.clone(), "other" => n(&ch["other_karma"])};
+    let rem = &kk["start"] + &kk["neg_bonus"] - &kk["pos_cost"] - &kk["attributes"] - &kk["skills"] - &kk["knowledge"] - &kk["other_costs"] - &kk["to_nuyen"] - &kk["other"];
+    kk.set("remaining", rem.clone());
+    r.set("karma_status", if rem < 0 { "Overspent" } else if rem > 5 { "Max 5 left over" } else { "OK" });
+    if manual { kk.set("remaining", n(&ch["manual_karma"])); r.set("karma_status", "OK"); }
+    r.set("karma", kk.clone());
+
+    // ---------- nuyen ----------
+    let life = dt.lifestyle.get_or(ch["lifestyle"].s(), V::Int(0)) * n(&ch["months"]);
+    let rate = if in_debt { 5000 } else { 2000 };          // Core p.66 (In Debt: 5,000¥)
+    r.set("karma_nuyen_rate", rate);
+    let mut nu = d! {"resources" => gives["resources"].clone(), "from_karma" => &k2n * rate, "gear" => r["gear_cost"].clone(), "lifestyle" => life};
+    let nrem = &nu["resources"] + &nu["from_karma"] - &nu["gear"] - &nu["lifestyle"];
+    nu.set("remaining", nrem.clone());
+    r.set("nuyen_status", if nrem < 0 { "Overspent" } else if nrem > 5000 { "Max 5,000¥ left over" } else { "OK" });
+    if manual { nu.set("remaining", n(&ch["manual_nuyen"])); r.set("nuyen_status", "OK"); }
+    r.set("nuyen", nu.clone());
+
+    // ---------- derived stats ----------
+    let lvl_sum = |qs: &[V], name: &str| {
+        pysum(qs.iter().filter(|q| q["name"].s() == name).map(|q| n(&q["level"])).collect::<Vec<_>>().iter())
+            + V::Int(qs.iter().filter(|q| q["name"].s() == name && (q["level"].blank() || q["level"] == 0)).count() as i64)
+    };
+    let bt = (if meta.is_none() { V::Int(0) } else { meta["built_tough"].clone() }) + lvl_sum(&pos, "Built Tough");
+    let dermal = (!meta.is_none() && meta["racial"].s().contains("Dermal Deposits")) || pos.iter().any(|q| q["name"].s() == "Dermal Deposits");
+    let defective = neg.iter().find(|q| q["name"].s() == "Defective Attribute").map(|q| q.get_or("detail", V::from(""))).unwrap_or(V::None);
+    let glass = neg.iter().filter(|q| q["name"].s() == "Glass Jaw").count() as i64;
+    let dd = d! {
+        "Initiative" => format!("{} + {}D6", (av("Reaction") + av("Intuition")).py(), (V::Int(1) + &r["gear_init"] + &r["power_init"]).py()),
+        "Defense Rating (Body + armor)" => av("Body") + &r["armor_defense"] + if dermal { 1 } else { 0 },
+        "Attack Rating, unarmed" => av("Reaction") + av("Strength"),
+        "Composure (WIL+CHA)" => av("Willpower") + av("Charisma"),
+        "Judge Intentions (WIL+INT)" => av("Willpower") + av("Intuition"),
+        "Memory (LOG+INT)" => av("Logic") + av("Intuition"),
+        "Lift/Carry (BOD+WIL)" => av("Body") + av("Willpower"),
+        "Physical boxes" => V::Int(8) + roundup(&(av("Body") / 2)) + &bt,
+        "Stun boxes" => V::Int(8) + roundup(&(av("Willpower") / 2)) - glass,
+        "Overflow boxes" => V::Int(2) * av("Body") + V::Int(2) * lvl_sum(&pos, "Will to Live"),
+        "Matrix attribute restriction" => if !defective.is_none() { V::from(format!("{} can't be boosted (Defective Attribute)", defective.py())) } else { V::from(DASH) }
+    };
+    r.set("derived", dd);
+    let how = derived_how(&r, &aa, &neg, &meta, &bt, dermal, &defective);
+    r.set("derived_how", how);
+
+    // ---------- Missions (Missions Guide v2.4 p.11) ----------
+    let msoff = !ch["missions"].truthy() || fin || ch["manual"].truthy();
+    let ms = [("Initiation grade", 1, if init_kind == "Initiation" { ig.clone() } else { V::Int(0) }),
+              ("Submersion grade", 2, if init_kind == "Submersion" { ig.clone() } else { V::Int(0) }),
+              ("Transhumanism grade", 1, th.clone()), ("Magic / Resonance rating", 6, mag_nat.clone()),
+              ("Karma carried into play", 5, vmax(&V::Int(0), &kk["remaining"]))];
+    let missions: Vec<V> = ms.iter().map(|(t, mx, v)| d! {"limit" => *t, "max" => *mx, "value" => v.clone(),
+        "status" => if msoff { DASH } else if *v > *mx as i64 { "Over Missions max" } else { "OK" }}).collect();
+    r.set("missions", V::List(missions.clone()));
+
+    // ---------- validation ----------
+    let over = |u: &V, a: &V| if u > a { format!("Overspent {}/{}", fmt_num(u), fmt_num(a)) } else if u < a { format!("Unspent {}", fmt_num(&(a - u))) } else { "OK".into() };
+    let prio_ok = r["method_status"].s() == "OK" && status.d().unwrap().values().all(|v| v.s() == "OK");
+    let gear_bad = rows.iter().any(|x| !(x["status"].s() == "OK" || x["status"].s().is_empty()));
+    let qual_bad = rpos.iter().chain(rneg.iter()).any(|q| q["status"].s() != "OK");
+    let attrs_ok = dt.all_attrs.iter().all(|a| aa[a.as_str()]["status"].s() == "OK");
+    let skills_ok = sk.d().unwrap().values().all(|x| x["status"].s() == "OK");
+    let nspec = sk.d().unwrap().values().filter(|x| x["spec"].truthy()).count();
+    let cons_ok = cons.iter().all(|c| c["status"].s() == "OK" || c["status"].s().is_empty());
+    let pw_bad = powers.iter().any(|p| p["status"].s() != "OK");
+    let ms_over = missions.iter().any(|m| m["status"].s().starts_with("Over"));
+    let mut checks: Vec<(String, String)> = vec![
+        ("Priorities / creation method".into(), if prio_ok { "OK".into() } else { "See Priorities".into() }),
+        ("Adjustment points".into(), over(&r["adj_used"], &adj_avail)),
+        ("Attribute points".into(), over(&r["attr_pts_used"], &gives["attributes"])),
+        ("Attribute rows".into(), if attrs_ok { "OK".into() } else { "See Attributes".into() }),
+        ("One attribute at max".into(), if at_max > 1 { format!("{at_max} at max") } else { "OK".into() }),
+        ("Skill points".into(), over(&r["skill_pts_used"], &gives["skills"])),
+        ("Skill rows".into(), if skills_ok { "OK".into() } else { "See Skills".into() }),
+        ("One skill at max".into(), if sk_at_max > 1 { format!("{sk_at_max} skills at max") } else { "OK".into() }),
+        ("Specializations (Point Buy: max 1)".into(), if pb && nspec > 1 { "Point Buy allows 1 specialization".into() } else { "OK".into() }),
+        ("Knowledge skills".into(), r["know_status"].py()),
+        ("Qualities (max 6)".into(), if qc > 6 { format!("{qc} qualities") } else { "OK".into() }),
+        ("Quality rows".into(), if qual_bad { "See Qualities".into() } else { "OK".into() }),
+        ("Net quality bonus ≤ 20".into(), if (&qbonus - &qcost) > 20 { format!("Net bonus {}", fmt_num(&(&qbonus - &qcost))) } else { "OK".into() }),
+        // Core p.67: Charisma x 6 points to spend on contacts at creation, all of them (like the free knowledge picks)
+        ("Contacts".into(), if fin { "OK".into() } else if cpts > r["contact_avail"] { format!("Overspent {}/{}", cpts.py(), r["contact_avail"].py()) }
+                            else if !cons_ok { "See Contacts".into() }
+                            else if cpts < r["contact_avail"] { format!("Unspent {}/{}", cpts.py(), r["contact_avail"].py()) } else { "OK".into() }),
+        ("Karma".into(), r["karma_status"].py()), ("Nuyen".into(), r["nuyen_status"].py()), ("Essence".into(), r["essence_status"].py()),
+        ("Gear".into(), if gear_bad { "See Gear".into() } else { "OK".into() }),
+        ("Spells / powers / forms".into(), if r["magic_status"].s() != "OK" { r["magic_status"].py() } else if pw_bad { "See Adept powers".into() } else { "OK".into() }),
+        ("Transhumanism".into(), if th_status.starts_with("Hole") { "OK".into() } else { th_status.clone() }),
+        ("Initiation / submersion".into(), r["init_status"].py()),
+        ("Missions limits (if Missions play)".into(), if ms_over { "See Missions".into() } else { "OK".into() }),
+        // user's choice (Nov 2026): a lifestyle with at least 1 month prepaid at creation (kept last: pages read checks by position)
+        ("Lifestyle (at least 1 month)".into(), if fin { "OK".into() } else if ch["lifestyle"].py().is_empty() { "No lifestyle".into() }
+                                                 else if n(&ch["months"]) < 1 { "Prepay at least 1 month".into() } else { "OK".into() })];
+    if fin && !ch["career"]["carry_karma"].blank() {
+        for c in checks.iter_mut() { if ["Karma", "Nuyen", "Qualities (max 6)", "Net quality bonus ≤ 20"].contains(&c.0.as_str()) { c.1 = "OK".into(); } }
+    }
+    if manual {
+        let skip = ["Priorities / creation method", "Adjustment points", "Attribute points", "One attribute at max", "Skill points", "One skill at max",
+                    "Specializations (Point Buy: max 1)", "Qualities (max 6)", "Net quality bonus ≤ 20", "Contacts", "Karma", "Nuyen", "Spells / powers / forms",
+                    "Lifestyle (at least 1 month)"];
+        for c in checks.iter_mut() { if skip.contains(&c.0.as_str()) { c.1 = "OK".into(); } }
+    }
+    let legal = checks.iter().all(|c| c.1 == "OK");
+    r.set("checks", V::List(checks.iter().map(|(t, s)| l![t.as_str(), s.as_str()]).collect()));
+    r.set("legal", legal);
+    let car = career(&ch, &r);
+    r.set("career", car);
+    r
+}
+
+fn pysum_like_imp(neg: &[V], a: &str) -> V {          // Impaired (Attribute) levels on one attribute (Python adds them with +=)
+    let mut t = V::Int(0);
+    for q in neg {
+        if q["name"].s().starts_with("Impaired") && q["detail"].is_str() && q["detail"].s() == a {
+            t = t + if q["level"].blank() || q["level"] == 0 { V::Int(1) } else { n(&q["level"]) };
+        }
+    }
+    t
+}
+
+// ---------------------------------------------------------------- finishing creation
+pub fn finish_check(r: &V, convert: i64) -> (Vec<(String, String)>, Vec<String>) {
+    let (mut blockers, mut losses) = (vec![], vec![]);
+    let k = &r["karma"]["remaining"] - convert;
+    let nu = &r["nuyen"]["remaining"] + V::Int(convert) * r.get_or("karma_nuyen_rate", V::Int(2000));
+    let manual = r["manual"].truthy();
+    for c in r["checks"].l() {
+        let (t, st) = (c[0].py(), c[1].py());
+        if (t == "Karma" || t == "Nuyen") && !manual {
+            let left = if t == "Karma" { k.clone() } else { nu.clone() };
+            if left < 0 {
+                blockers.push((t.clone(), if t == "Karma" { format!("Overspent by {}", fmt_num(&-&left)) } else { format!("Overspent by {}¥", fmt_fixed((-&left).num(), 0, true)) }));
+            }
+            continue;
+        }
+        if st == "OK" { continue; }
+        if t == "Missions limits (if Missions play)" && r["missions"].l().iter().all(|m| ["OK", DASH].contains(&m["status"].s()) || m["limit"].s() == "Karma carried into play") { continue; }
+        blockers.push((t, st));
+    }
+    if !manual {
+        if k > 5 { losses.push(format!("{} Karma (only 5 of the {} left can be kept)", fmt_num(&(&k - 5)), fmt_num(&k))); }
+        if nu > 5000 { losses.push(format!("{}¥ (only 5,000¥ of the {}¥ left can be kept)", fmt_fixed((&nu - 5000).num(), 0, true), fmt_fixed(nu.num(), 0, true))); }
+    }
+    (blockers, losses)
+}
+
+// ---------------------------------------------------------------- career mode: limits for the up arrows
+pub fn career_raise(ch: &V, r: &V, kind: &str, name: &str) -> (V, V, String) {
+    let c = &r["career"];
+    let avail = &c["karma"]["available"];
+    let (cur, cap, why) = if kind == "Attribute" {
+        (c["attrs"][name]["current"].clone(), &r["attrs"][name]["eff_max"] + if name == "Magic/Resonance" { c["initiation"].clone() } else { V::Int(0) }, String::new())
+    } else {
+        let cur = c["skills"][name]["current"].clone();
+        let s = &r["skills"][name];
+        let req = data().skill[name]["req"].s();
+        let mt = ch["magic_type"].s();
+        let why = if s["incompetent"].truthy() { "Incompetent: can't have ranks" } else if req == "MAG" && !has(&MAGICIANS, mt) { "Needs a magician" }
+            else if req == "AST" && !has(&ASTRAL, mt) && !r["astral_skill_ok"].truthy() { "Needs astral access" }
+            else if req == "RES" && mt != "Technomancer" { "Needs a technomancer" } else { "" };
+        let cap = if why.is_empty() { &s["max"] + 3 } else { cur.clone() };
+        (cur, cap, why.to_string())
+    };
+    let mut top = cur.clone();
+    while top < cap && karma_ranks(&(&top + 1), &cur) <= *avail { top = top + 1; }
+    let tip = if !why.is_empty() { format!("Can't be raised: {why}") } else if cur >= cap { format!("At its maximum ({})", fmt_num(&cap)) }
+        else { format!("Up: {} costs {} Karma ({} available){}. Down isn't allowed in career mode.", fmt_num(&(&cur + 1)), fmt_num(&(V::Int(5) * (&cur + 1))),
+                       fmt_num(avail), if top > cur { "" } else { " - not enough Karma" }) };
+    (cur, top, tip)
+}
+
+pub fn career_quality_limits(ch: &V, r: &V, key: &str, i: usize) -> (V, V, String) {
+    let q = &ch[key][i];
+    let d_ = data().quality.get(q["name"].s());
+    let lvl = vmax(&V::Int(1), &n(&q["level"]));
+    if d_.is_none() { return (lvl.clone(), lvl, String::new()); }
+    let mut mx = V::Int(d_["max"].int());
+    let k = d_["karma"].clone();
+    if key == "positive" { mx = mx - r["racial_levels"].get_or(q["name"].s(), V::Int(0)).int(); }
+    let avail = &r["career"]["karma"]["available"];
+    let step = V::Int(2) * &k;
+    if key == "positive" {
+        let mut hi = lvl.clone();
+        while hi < mx && &step * &(&hi + 1 - &lvl) <= *avail { hi = hi + 1; }
+        let tip = if lvl >= mx { format!("At its maximum level ({})", mx.py()) }
+            else { format!("Up: level {} costs {} Karma (2 x {}, Core p.69; {} available){}. Down isn't allowed in career mode.", (&lvl + 1).py(), fmt_num(&step),
+                           fmt_num(&k), fmt_num(avail), if hi > lvl { "" } else { " - not enough Karma" }) };
+        return (lvl, hi, tip);
+    }
+    let mut lo = lvl.clone();
+    while lo > 1 && &step * &(&lvl - &(&lo - 1)) <= *avail { lo = lo - 1; }
+    let tip = format!("{}{}",
+        if lvl > 1 { format!("Down: buying off a level costs {} Karma (2 x {}, Core p.69; {} available){}", fmt_num(&step), fmt_num(&k), fmt_num(avail),
+                             if lo < lvl { "" } else { " - not enough Karma" }) } else { "Remove it (✕) to buy it off".into() },
+        if lvl < mx { ". Up: earned in play, no Karma." } else { "." });
+    (lo, mx, tip)
+}
+
+pub fn career_grade_limits(ch: &V, r: &V, which: &str) -> (V, V, String) {
+    let c = &r["career"];
+    let avail = &c["karma"]["available"];
+    let (cur, cap, label, why) = if which == "transhuman" {
+        let mt = ch["magic_type"].s();
+        (c["transhuman"].clone(), V::Int(TH_MAX), "Transhumanism grade", if !(mt.is_empty() || mt == "Mundane") { "Mundanes only".to_string() } else { String::new() })
+    } else {
+        let kind = r["init_kind"].s();
+        let cur = c["initiation"].clone();
+        let cap = c["attrs"]["Magic/Resonance"]["current"].clone();
+        let why = if kind == DASH { "Needs Magic or Resonance".to_string() }
+            else if cur >= cap { format!("Can't go above {} ({})", if kind == "Submersion" { "Resonance" } else { "Magic" }, fmt_num(&cap)) } else { String::new() };
+        (cur, cap, if kind == "Submersion" { "Submersion grade" } else { "Initiate grade" }, why)
+    };
+    if !why.is_empty() { return (cur.clone(), cur, format!("Can't be raised: {why}")); }
+    let mut top = cur.clone();
+    while top < cap && grade_cost(&(&top + 1)) - grade_cost(&cur) <= *avail { top = top + 1; }
+    let step = grade_cost(&(&cur + 1)) - grade_cost(&cur);
+    let tip = if cur >= cap { format!("At its maximum ({})", fmt_num(&cap)) }
+        else { format!("Up: {} {} costs {} Karma (10 + grade; {} available){}. Down isn't allowed in career mode.", label.to_lowercase(), fmt_num(&(&cur + 1)),
+                       fmt_num(&step), fmt_num(avail), if top > cur { "" } else { " - not enough Karma" }) };
+    (cur, top, tip)
+}
+
+pub fn career_spec_options(r: &V, nm: &str) -> (Option<String>, String) {
+    let c = &r["career"];
+    let (cs, avail) = (&c["skills"][nm], &c["karma"]["available"]);
+    if cs["current"] <= 0 { return (None, "Needs a rank in the skill first".into()); }
+    if cs["expertise"].truthy() && cs["spec"].truthy() {
+        return (None, format!("Has an expertise ({}) and a specialization ({}): the most a skill can have (p.92)", cs["expertise"].py(), cs["spec"].py()));
+    }
+    let (step, txt) = if cs["expertise"].truthy() { ("Specialization", format!("Buy a second specialization (+2 dice): 5 Karma ({} available). It can't become an expertise.", fmt_num(avail))) }
+        else if !cs["spec"].truthy() { ("Specialization", format!("Buy a specialization (+2 dice): 5 Karma ({} available)", fmt_num(avail))) }
+        else if cs["current"] < 5 { return (None, format!("Turning {} into an expertise needs rank 5 (p.69); rank is {}", cs["spec"].py(), fmt_num(&cs["current"]))); }
+        else { ("Expertise", format!("Turn {} into an expertise (+3 dice): 5 Karma ({} available)", cs["spec"].py(), fmt_num(avail))) };
+    if *avail < 5 { return (None, format!("{txt} - not enough Karma")); }
+    (Some(step.into()), txt)
+}
+
+pub fn career_gear_limits(ch: &V, r: &V, i: usize) -> V {
+    let (item, row) = (&ch["gear"][i], &r["gear"][i]);
+    let g = data().gear.get(item["name"].s());
+    let qty = if n(&item["qty"]).truthy() { n(&item["qty"]) } else { V::Int(1) };
+    let rating = n(&item["rating"]);
+    if g.is_none() || !item["in_play"].truthy() {
+        let lock = "Bought at creation: locked in career mode. Add a new row to buy more in play.";
+        return d! {"qty" => l![qty.clone(), qty, lock], "rating" => l![rating.clone(), rating, lock]};
+    }
+    let bal = &r["career"]["nuyen"]["balance"];
+    let unit = &row["unit"];
+    let q_top = &qty + if *unit > 0 { V::Int(floordiv(bal, unit).num() as i64) } else { V::Int(0) };
+    let q_tip = format!("Up: one more costs {}¥ ({}¥ available){}. Down isn't allowed in career mode.", fmt_fixed(unit.num(), 0, true), fmt_fixed(bal.num(), 0, true),
+                        if q_top > qty { "" } else { " - not enough nuyen" });
+    let mult = if has(&WARE_CATS, g["cat"].s()) { data().grade.get_or(&if item["grade"].truthy() { item["grade"].py() } else { "Standard".into() }, data().grade["Standard"].clone())["cost"].clone() } else { V::Int(1) };
+    let step = n(&g["cost_r"]) * &mult * &qty;
+    let rmax = n(&g["rmax"]);
+    let mut r_top = rating.clone();
+    while r_top < rmax && &step * &(&r_top + 1 - &rating) <= *bal { r_top = r_top + 1; }
+    let r_tip = if !rmax.truthy() { "No rating".to_string() } else if rating >= rmax { format!("At its maximum Rating ({})", fmt_num(&rmax)) }
+        else { format!("Up: Rating {} costs {}¥ more ({}¥ available){}. Down isn't allowed in career mode.", fmt_num(&(&rating + 1)), fmt_fixed(step.num(), 0, true),
+                       fmt_fixed(bal.num(), 0, true), if r_top > rating { "" } else { " - not enough nuyen" }) };
+    d! {"qty" => l![qty.clone(), vmax(&qty, &q_top), q_tip], "rating" => l![rating, r_top, r_tip]}
+}
+
+pub fn freeze_carry(ch: &mut V, r: &V) -> bool {
+    if ch["career"]["finished"].truthy() && ch["career"]["carry_karma"].blank() {
+        ch["career"].set("carry_karma", r["career"]["karma"]["carried"].clone());
+        ch["career"].set("carry_nuyen", r["career"]["nuyen"]["carried"].clone());
+        return true;
+    }
+    false
+}
+
+pub fn conversion_range(ch: &V, r: &V) -> (i64, i64) {
+    if r["manual"].truthy() { return (0, 0); }
+    (-n(&ch["karma_to_nuyen"]).int(), r["karma"]["remaining"].int().max(0))
+}
+pub fn conversion_outcome(r: &V, c: i64) -> (bool, V, V, V) {
+    let rate = r.get_or("karma_nuyen_rate", V::Int(2000));
+    let (b, _) = finish_check(r, c);
+    let k = &r["karma"]["remaining"] - c;
+    let nu = &r["nuyen"]["remaining"] + V::Int(c) * &rate;
+    let (kl, nl) = (vmax(&V::Int(0), &(&k - 5)), vmax(&V::Int(0), &(&nu - 5000)));
+    (!b.is_empty(), &kl * &rate + &nl, kl, nl)
+}
+pub fn best_conversion(ch: &V, r: &V) -> i64 {
+    let (lo, hi) = conversion_range(ch, r);
+    let mut best: Option<(bool, V, i64, i64)> = None;
+    for c in lo..=hi {
+        let (b, lost, _, _) = conversion_outcome(r, c);
+        let better = match &best { None => true, Some((bb, bl, ba, _)) => (b as i32) < (*bb as i32) || (b == *bb && (lost < *bl || (lost == *bl && c.abs() < *ba))) };
+        if better { best = Some((b, lost, c.abs(), c)); }
+    }
+    best.map(|x| x.3).unwrap_or(lo)
+}
+
+// ---------------------------------------------------------------- career (Core p.68-69)
+fn career(ch: &V, r: &V) -> V {
+    let dt = data();
+    let cr = &ch["career"];
+    let fin = cr["finished"].truthy();
+    let (aa, sk) = (&r["attrs"], &r["skills"]);
+    let mut out = d! {"finished" => fin};
+    out.set("status", if !fin { "Still in character creation" } else if !r["legal"].truthy() { "Build isn't legal yet: fix the Build" } else { "In play" });
+    let mut rows: Vec<V> = vec![];
+    let klog = cr["karma_log"].l();
+    for e in klog {
+        let typ = opt_str(&e["type"]);
+        let nm = opt_str(&e["what"]);
+        let gtyp = ["Initiation", "Submersion", "Transhumanism"].contains(&typ.as_str());
+        let created = match typ.as_str() {
+            "Attribute" => if aa.has(&nm) { aa[nm.as_str()]["rating"].clone() } else { V::Int(0) },
+            "Active skill" => if sk.has(&nm) { sk[nm.as_str()]["rank"].clone() } else { V::Int(0) },
+            "Initiation" | "Submersion" => n(&ch["initiation"]),
+            "Transhumanism" => n(&ch["transhuman"]),
+            _ => V::Int(0),
+        };
+        let mut prior = V::Int(0);
+        for p in &rows { if p["type"].s() == typ && (gtyp || (!nm.is_empty() && p["what"].s() == nm)) { prior = vmax(&prior, &p["to"]); } }
+        let frm = if !e["from"].blank() { n(&e["from"]) } else { vmax(&created, &prior) };
+        let to = n(&e["to"]);
+        let auto = if typ.is_empty() { V::from("") } else {
+            match typ.as_str() {
+                "Attribute" | "Active skill" => if to > frm { karma_ranks(&to, &frm) } else { V::Int(0) },
+                _ if gtyp => if to > frm { V::Int(10) * (&to - &frm) + tri(&to) - tri(&frm) } else { V::Int(0) },
+                "Knowledge skill" => V::Int(3),
+                "Specialization" | "Expertise" | "Spell" | "Complex form" => V::Int(5),
+                "Positive quality" | "Remove negative quality" => {
+                    let q = dt.quality.get(&nm);
+                    V::Int(2) * (if q.is_none() { V::Int(0) } else { q["karma"].clone() }) * vmax(&V::Int(1), &to)
+                }
+                _ => V::Int(0),
+            }
+        };
+        let ov = e["override"].clone();
+        let used = if !ov.blank() { n(&ov) } else { n(&auto) };
+        let req = if dt.skill.has(&nm) { dt.skill[nm.as_str()]["req"].s().to_string() } else { String::new() };
+        let mt = ch["magic_type"].s();
+        let st: String = if !n(&e["earned"]).truthy() && typ.is_empty() { String::new() }
+            else if !fin { "Finish creation first".into() }
+            else if typ.is_empty() { "OK".into() }
+            else if typ == "Attribute" && !aa.has(&nm) { "Pick an attribute".into() }
+            else if typ == "Active skill" && !sk.has(&nm) { "Pick an active skill".into() }
+            else if (typ == "Positive quality" || typ == "Remove negative quality") && !dt.quality.has(&nm) && ov.blank() { "Quality not found: use Cost override".into() }
+            else if (typ == "Attribute" || typ == "Active skill" || gtyp) && to <= frm { format!("To must be above {}", fmt_num(&frm)) }
+            else if typ == "Transhumanism" && !(mt.is_empty() || mt == "Mundane") { "Transhumanism: mundanes only".into() }
+            else if typ == "Attribute" && nm != "Magic/Resonance" && to > aa[nm.as_str()]["eff_max"] { format!("Above attribute max ({})", fmt_num(&aa[nm.as_str()]["eff_max"])) }
+            else if typ == "Active skill" && to > (&sk[nm.as_str()]["max"] + 3) { format!("Above skill max ({})", (&sk[nm.as_str()]["max"] + 3).py()) }
+            else if typ == "Active skill" && ((req == "MAG" && !has(&MAGICIANS, mt)) || (req == "AST" && !has(&ASTRAL, mt) && !r["astral_skill_ok"].truthy()) || (req == "RES" && mt != "Technomancer")) { "Needs magic / Resonance".into() }
+            else if typ == "Other" && ov.blank() { "Enter the cost in Cost override".into() }
+            else { "OK".into() };
+        rows.push(d! {"type" => typ.as_str(), "what" => nm.as_str(), "from" => frm, "to" => to, "auto" => auto, "used" => used, "status" => st, "earned" => n(&e["earned"])});
+    }
+    out.set("karma_rows", V::List(rows.clone()));
+    let manual = r["manual"].truthy();
+    let kr = &r["karma"]["remaining"];
+    let mut carried = if fin { if manual { kr.clone() } else { vmax(&V::Int(0), &vmin(kr, &V::Int(5))) } } else { V::Int(0) };
+    if fin && !cr["carry_karma"].blank() { carried = n(&cr["carry_karma"]); }
+    let earned = pysum(rows.iter().map(|x| &x["earned"]));
+    let spent = pysum(rows.iter().filter(|x| x["status"].s() == "OK").map(|x| &x["used"]));
+    let tke0 = if manual && fin { n(&ch["manual_tke"]) } else { carried.clone() };
+    let avail = &carried + &earned - &spent;
+    out.set("karma_status", if avail < 0 { "Overspent" } else { "OK" });
+    out.set("karma", d! {"carried" => carried, "earned" => earned.clone(), "spent" => spent, "available" => avail, "tke" => tke0 + earned});
+    let nr = &r["nuyen"]["remaining"];
+    let mut ncar = if fin { if manual { nr.clone() } else { vmax(&V::Int(0), &vmin(nr, &V::Int(5000))) } } else { V::Int(0) };
+    if fin && !cr["carry_nuyen"].blank() { ncar = n(&cr["carry_nuyen"]); }
+    let inc = pysum(cr["nuyen_log"].l().iter().map(|x| n(&x["income"])).collect::<Vec<_>>().iter());
+    let exp = pysum(cr["nuyen_log"].l().iter().map(|x| n(&x["expense"])).collect::<Vec<_>>().iter());
+    let bal = &ncar + &inc - &exp - &r["gear_play_cost"];
+    out.set("nuyen_status", if bal < 0 { "Overspent" } else { "OK" });
+    out.set("nuyen", d! {"carried" => ncar.clone(), "income" => inc, "expenses" => exp, "gear" => r["gear_play_cost"].clone(), "balance" => bal});
+    let mut running = ncar;
+    let mut nrows = vec![];
+    for x in cr["nuyen_log"].l() { running = running + n(&x["income"]) - n(&x["expense"]); nrows.push(running.clone()); }
+    out.set("nuyen_running", V::List(nrows));
+    let raised = |kind: &str, name: Option<&str>| {
+        let mut m: Option<V> = None;
+        for x in &rows {
+            if x["type"].s() == kind && x["status"].s() == "OK" && name.map(|nm| x["what"].s() == nm).unwrap_or(true) {
+                m = Some(match m { None => x["to"].clone(), Some(v) => vmax(&v, &x["to"]) });
+            }
+        }
+        m.unwrap_or(V::Int(0))
+    };
+    let mut cur_a = V::dict();
+    for a in &dt.all_attrs {
+        let c = vmax(&aa[a.as_str()]["rating"], &raised("Attribute", Some(a)));
+        cur_a.set(a, d! {"creation" => aa[a.as_str()]["rating"].clone(), "current" => c.clone(), "augmented" => &aa[a.as_str()]["augmented"] + &c - &aa[a.as_str()]["rating"]});
+    }
+    let mut cur_s = V::dict();
+    for s in dt.skills.l() {
+        let nm = s["name"].s();
+        let sn = &sk[nm];
+        let c = vmax(&sn["rank"], &raised("Active skill", Some(nm)));
+        let linked = s["linked"].s();
+        let att = if linked == "Magic" || linked == "Resonance" { "Magic/Resonance" } else { linked };
+        let gain = if cur_a.has(att) { &cur_a[att]["current"] - &cur_a[att]["creation"] } else { V::Int(0) };
+        let pool = if c > 0 { vmax(&sn["eff_rank"], &(&c + &sn["recorder"])) + &sn["attr"] + &gain } else { &sn["pool"] + &gain };
+        let mut specs: Vec<String> = if sn["spec"].truthy() && sn["rank"] > 0 { vec![sn["spec"].py()] } else { vec![] };
+        let mut expert = String::new();
+        for (x, e) in rows.iter().zip(klog.iter()) {
+            if x["status"].s() != "OK" || x["what"].s() != nm { continue; }
+            let det = e["detail"].s().trim().to_string();
+            if x["type"].s() == "Specialization" { specs.push(if det.is_empty() { "Specialization".into() } else { det }); }
+            else if x["type"].s() == "Expertise" && expert.is_empty() {
+                expert = if !det.is_empty() { det } else { specs.first().cloned().unwrap_or("Expertise".into()) };
+                specs.retain(|y| *y != expert);
+            }
+        }
+        let spec = specs.first().cloned().unwrap_or_default();
+        cur_s.set(nm, d! {"creation" => sn["rank"].clone(), "current" => c, "pool" => pool.clone(), "spec" => spec.as_str(), "expertise" => expert.as_str(),
+            "pool_spec" => if !spec.is_empty() { &pool + 2 } else { V::None }, "pool_expert" => if !expert.is_empty() { &pool + 3 } else { V::None }});
+    }
+    out.set("attrs", cur_a);
+    out.set("skills", cur_s);
+    out.set("initiation", vmax(&vmax(&n(&ch["initiation"]), &raised("Initiation", None)), &raised("Submersion", None)));
+    let th = vmax(&n(&ch["transhuman"]), &raised("Transhumanism", None));
+    out.set("transhuman", th.clone());
+    out.set("essence", vround(&(V::Int(6) - vmax(&V::Int(0), &vround(&(&r["ware_essence"] - &th), 5))), 5));
+    out
+}
+
+// ---------------------------------------------------------------- files
+pub fn load(path: &str) -> Result<V, String> {
+    let text = std::fs::read_to_string(path).map_err(|e| e.to_string())?;
+    let mut ch = V::parse(&text)?;
+    if !ch.is_dict() { return Err("not a character file".into()); }
+    ch.remove_key("app_version");
+    Ok(normalize(ch))
+}
+pub fn save(ch: &V, path: &str, version: &str) -> Result<(), String> {
+    let mut out = ch.clone();
+    out.set("app_version", version);          // records the app version that saved it
+    let tmp = format!("{path}.tmp");
+    std::fs::write(&tmp, out.to_json(Some(1))).map_err(|e| e.to_string())?;
+    std::fs::rename(&tmp, path).map_err(|e| e.to_string())
+}
+
+/// The spreadsheet's example character (build.py, if EXAMPLE:): Razor, ork street samurai.
+pub fn example_character() -> V {
+    let mut ch = new_character();
+    for (k, v) in [("name", "Razor"), ("player", "Example"), ("concept", "Street samurai"), ("metatype", "Ork"), ("magic_type", "Mundane"), ("method", "Priority")] { ch.set(k, v); }
+    ch.set("priorities", d! {"attributes" => "B", "metatype" => "D", "skills" => "C", "magic" => "E", "resources" => "A"});
+    for (a, f, g, h) in [("Body", 2, 3, 0), ("Agility", 0, 5, 0), ("Reaction", 0, 4, 0), ("Strength", 0, 1, 1), ("Willpower", 0, 1, 1), ("Logic", 0, 0, 0),
+                         ("Intuition", 0, 1, 1), ("Charisma", 0, 1, 0), ("Edge", 2, 0, 0)] {
+        ch["attributes"][a].update(&d! {"adj" => f, "pts" => g, "karma" => h});
+    }
+    for (nm, pts, sp, paid) in [("Firearms", 6, "Pistols (Heavy)", "Points"), ("Close Combat", 4, "Blades", "Karma"), ("Athletics", 3, "", ""),
+                                ("Perception", 3, "", ""), ("Stealth", 2, "", ""), ("Piloting", 1, "", "")] {
+        ch["skills"][nm].update(&d! {"pts" => pts, "spec" => sp, "spec_paid" => paid});
+    }
+    ch.set("knowledge", V::List([("English", "Native Language"), ("Street Gangs", "Knowledge"), ("Or'zet", "Language")].iter()
+        .map(|(nm, t)| d! {"name" => *nm, "type" => *t, "notes" => ""}).collect()));
+    ch.set("positive", V::List(["High Pain Tolerance", "Ambidextrous"].iter().map(|nm| d! {"name" => *nm, "detail" => "", "level" => "", "override" => ""}).collect()));
+    ch.set("negative", V::List([("SINner", "National SIN"), ("Distinctive Style", "Chrome mohawk")].iter()
+        .map(|(nm, de)| d! {"name" => *nm, "detail" => *de, "level" => "", "override" => ""}).collect()));
+    ch.set("contacts", V::List([("Mama Lu", "Fixer"), ("Doc Wire", "Street doc"), ("Tank", "Bartender")].iter()
+        .map(|(nm, ro)| d! {"name" => *nm, "role" => *ro, "connection" => 2, "loyalty" => 2}).collect()));
+    let gear: [(&str, i64, i64, &str, bool); 33] = [("Wired reflexes 2", 0, 0, "Betaware", false), ("Cybereyes 2", 0, 0, "", false), ("Smartlink (eye)", 0, 0, "", true),
+        ("Low-light vision (eye)", 0, 0, "", true), ("Muscle toner", 3, 0, "", false), ("Dermal plating", 2, 0, "", false), ("Datajack", 0, 0, "", false),
+        ("Ares Predator VI", 0, 0, "", false), ("Ares Alpha", 0, 0, "", false), ("Katana", 0, 0, "", false), ("Armor jacket", 0, 0, "", false),
+        ("Helmet", 0, 0, "", false), ("Erika Elite", 0, 0, "", false), ("Fake SIN", 4, 0, "", false), ("Fake license", 4, 2, "", false),
+        ("Medkit", 3, 0, "", false), ("Trauma patch", 0, 3, "", false), ("Bone lacing (aluminum)", 0, 0, "", false), ("Survival kit", 0, 0, "", false),
+        ("Ingram Smartgun XI", 0, 0, "", false), ("Throwing knives", 0, 0, "", false), ("Monofilament whip", 0, 0, "", false), ("Gas mask", 0, 0, "", false),
+        ("Subvocal mic", 0, 0, "", false), ("Trodes", 0, 0, "", false), ("Lined coat", 0, 0, "", false), ("Climbing gear", 0, 0, "", false),
+        ("Grapple gun", 0, 0, "", false), ("Flashlight", 0, 0, "", false), ("Myomeric rope (10m)", 0, 0, "", false), ("Throwing stars", 0, 0, "", false),
+        ("Tool kit", 0, 0, "", false), ("Lockpick set", 0, 0, "", false)];
+    let mut gl: Vec<V> = vec![];
+    for (nm, rt, q, gr, cap) in gear {
+        let mut it = d! {"name" => nm, "rating" => if rt != 0 { V::Int(rt) } else { V::from("") }, "qty" => if q != 0 { V::Int(q) } else { V::from("") },
+                         "grade" => gr, "capacity" => cap, "contents" => "", "in_play" => false};
+        if nm == "Fake SIN" { it.set("label", "Joe Chummer"); }
+        if nm == "Fake license" { it.set("contents", "Joe Chummer"); it.set("label", "Concealed carry / firearms"); }
+        gl.push(it);
+    }
+    let k = gl.iter().position(|x| x["name"].s() == "Ares Predator VI").unwrap_or(0);
+    gl.insert(k + 1, d! {"name" => "Laser sight", "rating" => "", "qty" => "", "grade" => "", "capacity" => false, "contents" => "Ares Predator VI", "in_play" => false});
+    ch.set("gear", V::List(gl));
+    ch.set("lifestyle", "Middle (15 LP)");
+    ch.set("months", 12);
+    ch
+}
+
+/// Data lists for the pages
+pub fn magic_types() -> Vec<String> { strs(&data().data["magic_types"]) }
+pub fn adv_types() -> Vec<String> { strs(&data().data["adv_types"]) }
+/// knowledge skill name suggestions (Core p.99 examples), A-Z
+pub fn knowledge_suggestions() -> Vec<String> {
+    let mut k = strs(&data().data["knowledge_suggestions"]);
+    k.sort_by_key(|v| v.to_lowercase().replace(['[', ']'], ""));
+    k
+}
+/// language name suggestions, A-Z
+pub fn language_suggestions() -> Vec<String> {
+    let mut l = strs(&data().data["language_suggestions"]);
+    l.sort_by_key(|v| v.to_lowercase());
+    l
+}
+/// a knowledge row's type is a language (Language, Specialist, Expert, Native)
+pub fn is_language_type(t: &str) -> bool { t.starts_with("Language") || t == "Native Language" }
+pub fn drug_names() -> Vec<String> {
+    let mut dn: Vec<String> = vec![];
+    for g in data().data["gear"].l() { if g["area"].s() == "Drugs" && !dn.contains(&g["name"].py()) { dn.push(g["name"].py()); } }
+    for x in strs(&data().inj_extra) { if !dn.contains(&x) { dn.push(x); } }
+    dn.sort_by_key(|a| a.to_lowercase());
+    dn
+}

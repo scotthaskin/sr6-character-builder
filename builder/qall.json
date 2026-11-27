@@ -1,0 +1,5060 @@
+[
+{
+"name": "Negative Quality: Leaking Essence",
+"type": "Negative",
+"karma": 0,
+"per": false,
+"raw": "0 Karma",
+"src": "Body Shop",
+"line": 1595
+},
+{
+"name": "Negative Quality: Divergent Essence (1 to 3)",
+"type": "Negative",
+"karma": 5,
+"per": true,
+"raw": "5 Karma per level",
+"src": "Body Shop",
+"line": 1612
+},
+{
+"name": "Negative Quality: Permanent Damage",
+"type": "Negative",
+"karma": 5,
+"per": false,
+"raw": "5 Karma",
+"src": "Body Shop",
+"line": 1652
+},
+{
+"name": "Positive Quality: Essence Regrowth",
+"type": "Positive",
+"karma": 10,
+"per": false,
+"raw": "10 Karma (not subject to doubling)",
+"src": "Body Shop",
+"line": 1669
+},
+{
+"name": "Dying Cyberware",
+"type": "Negative",
+"karma": 5,
+"per": false,
+"raw": "5 Karma",
+"src": "Body Shop",
+"line": 2264
+},
+{
+"name": "New Positive and",
+"type": "Positive",
+"karma": 2,
+"per": false,
+"raw": "2 Karma",
+"src": "Body Shop",
+"line": 11493
+},
+{
+"name": null,
+"type": "Positive",
+"karma": 10,
+"per": false,
+"raw": "10 Karma",
+"src": "Body Shop",
+"line": 11501
+},
+{
+"name": null,
+"type": "Positive",
+"karma": 15,
+"per": false,
+"raw": "15 Karma",
+"src": "Body Shop",
+"line": 11514
+},
+{
+"name": null,
+"type": "Negative",
+"karma": 8,
+"per": false,
+"raw": "6 or 8 Karma",
+"src": "Body Shop",
+"line": 11528
+},
+{
+"name": null,
+"type": "Negative",
+"karma": 10,
+"per": false,
+"raw": "10 Karma",
+"src": "Body Shop",
+"line": 11545
+},
+{
+"name": null,
+"type": "Negative",
+"karma": 8,
+"per": false,
+"raw": "4 or 8 Karma",
+"src": "Body Shop",
+"line": 11564
+},
+{
+"name": null,
+"type": "Negative",
+"karma": 4,
+"per": false,
+"raw": "4 Karma",
+"src": "Body Shop",
+"line": 11577
+},
+{
+"name": null,
+"type": "Negative",
+"karma": 2,
+"per": false,
+"raw": "2 Karma",
+"src": "Body Shop",
+"line": 11590
+},
+{
+"name": null,
+"type": "Negative",
+"karma": 4,
+"per": false,
+"raw": "4 Karma",
+"src": "Body Shop",
+"line": 11599
+},
+{
+"name": "Cyber Singularity Seeker",
+"type": "Positive",
+"karma": 10,
+"per": false,
+"raw": "10 Karma",
+"src": "Body Shop",
+"line": 18817
+},
+{
+"name": "Drug Tolerant",
+"type": "Positive",
+"karma": 5,
+"per": false,
+"raw": "5 Karma",
+"src": "Body Shop",
+"line": 18829
+},
+{
+"name": "Empathic Retention",
+"type": "Positive",
+"karma": 4,
+"per": true,
+"raw": "4 Karma per level (max level 2)",
+"src": "Body Shop",
+"line": 18839
+},
+{
+"name": "Redliner",
+"type": "Positive",
+"karma": 10,
+"per": false,
+"raw": "10 Karma",
+"src": "Body Shop",
+"line": 18852
+},
+{
+"name": "Syndrome (CDS)",
+"type": "Negative",
+"karma": 10,
+"per": false,
+"raw": "10 Karma",
+"src": "Body Shop",
+"line": 18876
+},
+{
+"name": "Delusion",
+"type": "Negative",
+"karma": 10,
+"per": false,
+"raw": "10 Karma",
+"src": "Body Shop",
+"line": 18886
+},
+{
+"name": "Emotional Flatline",
+"type": "Negative",
+"karma": 5,
+"per": false,
+"raw": "5 Karma",
+"src": "Body Shop",
+"line": 18913
+},
+{
+"name": "Emotion Leak",
+"type": "Negative",
+"karma": 10,
+"per": false,
+"raw": "10 Karma",
+"src": "Body Shop",
+"line": 18930
+},
+{
+"name": "Hallucinations",
+"type": "Negative",
+"karma": 10,
+"per": false,
+"raw": "10 Karma",
+"src": "Body Shop",
+"line": 18937
+},
+{
+"name": "Meat Surrogacy",
+"type": "Negative",
+"karma": 2,
+"per": true,
+"raw": "2 Karma per level (max 3 levels)",
+"src": "Body Shop",
+"line": 18976
+},
+{
+"name": "Superhuman Ego",
+"type": "Negative",
+"karma": 12,
+"per": false,
+"raw": "12 Karma",
+"src": "Body Shop",
+"line": 19021
+},
+{
+"name": null,
+"type": "Negative",
+"karma": 10,
+"per": false,
+"raw": "10 Karma. Must have at least 3 Es-",
+"src": "Body Shop",
+"line": 19044
+},
+{
+"name": "Uncontrolled Metastasis",
+"type": "Negative",
+"karma": 10,
+"per": true,
+"raw": "10 Karma per level (Up to 2)",
+"src": "Body Shop",
+"line": 19075
+},
+{
+"name": "Will to Die",
+"type": "Negative",
+"karma": 10,
+"per": false,
+"raw": "10 Karma, must have Essence lower",
+"src": "Body Shop",
+"line": 19101
+},
+{
+"name": "Ambidextrous",
+"type": "Positive",
+"karma": 4,
+"per": false,
+"raw": "4 Karma",
+"src": "Core Rulebook (City Edition - Hong Kong)",
+"line": 7373
+},
+{
+"name": "Analytical Mind",
+"type": "Positive",
+"karma": 3,
+"per": false,
+"raw": "3 Karma",
+"src": "Core Rulebook (City Edition - Hong Kong)",
+"line": 7383
+},
+{
+"name": "Aptitude (Skill)",
+"type": "Positive",
+"karma": 12,
+"per": false,
+"raw": "12 Karma",
+"src": "Core Rulebook (City Edition - Hong Kong)",
+"line": 7390
+},
+{
+"name": "Astral Chameleon",
+"type": "Positive",
+"karma": 9,
+"per": false,
+"raw": "9 Karma",
+"src": "Core Rulebook (City Edition - Hong Kong)",
+"line": 7399
+},
+{
+"name": "Blandness",
+"type": "Positive",
+"karma": 8,
+"per": false,
+"raw": "8 Karma",
+"src": "Core Rulebook (City Edition - Hong Kong)",
+"line": 7410
+},
+{
+"name": "Built Tough (1 to 4)",
+"type": "Positive",
+"karma": 4,
+"per": true,
+"raw": "4 Karma per level",
+"src": "Core Rulebook (City Edition - Hong Kong)",
+"line": 7429
+},
+{
+"name": "Catlike",
+"type": "Positive",
+"karma": 12,
+"per": false,
+"raw": "12 Karma",
+"src": "Core Rulebook (City Edition - Hong Kong)",
+"line": 7438
+},
+{
+"name": "Dermal Deposits",
+"type": "Positive",
+"karma": 7,
+"per": false,
+"raw": "7 Karma",
+"src": "Core Rulebook (City Edition - Hong Kong)",
+"line": 7447
+},
+{
+"name": "Double-Jointed",
+"type": "Positive",
+"karma": 12,
+"per": false,
+"raw": "12 Karma",
+"src": "Core Rulebook (City Edition - Hong Kong)",
+"line": 7461
+},
+{
+"name": "(Elemental) Resistance",
+"type": "Positive",
+"karma": 12,
+"per": false,
+"raw": "12 Karma",
+"src": "Core Rulebook (City Edition - Hong Kong)",
+"line": 7471
+},
+{
+"name": "Exceptional (Attribute)",
+"type": "Positive",
+"karma": 12,
+"per": false,
+"raw": "12 Karma",
+"src": "Core Rulebook (City Edition - Hong Kong)",
+"line": 7486
+},
+{
+"name": "First Impression",
+"type": "Positive",
+"karma": 12,
+"per": false,
+"raw": "12 Karma",
+"src": "Core Rulebook (City Edition - Hong Kong)",
+"line": 7497
+},
+{
+"name": "Focused Concentration (1 to 3)",
+"type": "Positive",
+"karma": 12,
+"per": true,
+"raw": "12 Karma per level",
+"src": "Core Rulebook (City Edition - Hong Kong)",
+"line": 7506
+},
+{
+"name": "Gearhead",
+"type": "Positive",
+"karma": 10,
+"per": false,
+"raw": "10 Karma",
+"src": "Core Rulebook (City Edition - Hong Kong)",
+"line": 7517
+},
+{
+"name": "Guts",
+"type": "Positive",
+"karma": 12,
+"per": false,
+"raw": "12 Karma",
+"src": "Core Rulebook (City Edition - Hong Kong)",
+"line": 7526
+},
+{
+"name": "Hardening",
+"type": "Positive",
+"karma": 10,
+"per": false,
+"raw": "10 Karma",
+"src": "Core Rulebook (City Edition - Hong Kong)",
+"line": 7545
+},
+{
+"name": "High Pain Tolerance",
+"type": "Positive",
+"karma": 7,
+"per": false,
+"raw": "7 Karma",
+"src": "Core Rulebook (City Edition - Hong Kong)",
+"line": 7558
+},
+{
+"name": "Home Ground",
+"type": "Positive",
+"karma": 10,
+"per": false,
+"raw": "10 Karma",
+"src": "Core Rulebook (City Edition - Hong Kong)",
+"line": 7571
+},
+{
+"name": "Human-Looking",
+"type": "Positive",
+"karma": 8,
+"per": false,
+"raw": "8 Karma",
+"src": "Core Rulebook (City Edition - Hong Kong)",
+"line": 7588
+},
+{
+"name": "Indomitable",
+"type": "Positive",
+"karma": 12,
+"per": false,
+"raw": "12 Karma",
+"src": "Core Rulebook (City Edition - Hong Kong)",
+"line": 7600
+},
+{
+"name": "Juryrigger",
+"type": "Positive",
+"karma": 12,
+"per": false,
+"raw": "12 Karma",
+"src": "Core Rulebook (City Edition - Hong Kong)",
+"line": 7610
+},
+{
+"name": "Long Reach",
+"type": "Positive",
+"karma": 12,
+"per": false,
+"raw": "12 Karma",
+"src": "Core Rulebook (City Edition - Hong Kong)",
+"line": 7618
+},
+{
+"name": "Low-Light Vision",
+"type": "Positive",
+"karma": 6,
+"per": false,
+"raw": "6 Karma",
+"src": "Core Rulebook (City Edition - Hong Kong)",
+"line": 7629
+},
+{
+"name": "Magic Resistance",
+"type": "Positive",
+"karma": 8,
+"per": false,
+"raw": "8 Karma",
+"src": "Core Rulebook (City Edition - Hong Kong)",
+"line": 7642
+},
+{
+"name": "Mentor Spirit",
+"type": "Positive",
+"karma": 10,
+"per": false,
+"raw": "10 Karma",
+"src": "Core Rulebook (City Edition - Hong Kong)",
+"line": 7659
+},
+{
+"name": "Photographic Memory",
+"type": "Positive",
+"karma": 12,
+"per": false,
+"raw": "12 Karma",
+"src": "Core Rulebook (City Edition - Hong Kong)",
+"line": 7671
+},
+{
+"name": "Quick Healer",
+"type": "Positive",
+"karma": 8,
+"per": false,
+"raw": "8 Karma",
+"src": "Core Rulebook (City Edition - Hong Kong)",
+"line": 7680
+},
+{
+"name": "Resistance to Pathogens",
+"type": "Positive",
+"karma": 12,
+"per": false,
+"raw": "12 Karma",
+"src": "Core Rulebook (City Edition - Hong Kong)",
+"line": 7691
+},
+{
+"name": "Spirit/Sprite Affinity",
+"type": "Positive",
+"karma": 14,
+"per": false,
+"raw": "14 Karma",
+"src": "Core Rulebook (City Edition - Hong Kong)",
+"line": 7703
+},
+{
+"name": "Thermographic Vision",
+"type": "Positive",
+"karma": 8,
+"per": false,
+"raw": "8 Karma",
+"src": "Core Rulebook (City Edition - Hong Kong)",
+"line": 7719
+},
+{
+"name": "Toughness",
+"type": "Positive",
+"karma": 12,
+"per": false,
+"raw": "12 Karma",
+"src": "Core Rulebook (City Edition - Hong Kong)",
+"line": 7730
+},
+{
+"name": "Toxin Resistance",
+"type": "Positive",
+"karma": 12,
+"per": false,
+"raw": "12 Karma",
+"src": "Core Rulebook (City Edition - Hong Kong)",
+"line": 7741
+},
+{
+"name": "Will to Live (1 to 3)",
+"type": "Positive",
+"karma": 8,
+"per": true,
+"raw": "8 Karma per level",
+"src": "Core Rulebook (City Edition - Hong Kong)",
+"line": 7762
+},
+{
+"name": "Addiction (Substance, 1 to 6)",
+"type": "Negative",
+"karma": 2,
+"per": true,
+"raw": "2 Karma per level",
+"src": "Core Rulebook (City Edition - Hong Kong)",
+"line": 7773
+},
+{
+"name": "Allergy (Substance, Severity)",
+"type": "Negative",
+"karma": 2,
+"per": false,
+"raw": "2 to 20 Karma. The highest bonus is",
+"src": "Core Rulebook (City Edition - Hong Kong)",
+"line": 7798
+},
+{
+"name": "AR Vertigo",
+"type": "Negative",
+"karma": 10,
+"per": false,
+"raw": "10 Karma",
+"src": "Core Rulebook (City Edition - Hong Kong)",
+"line": 7846
+},
+{
+"name": "Astral Beacon",
+"type": "Negative",
+"karma": 10,
+"per": false,
+"raw": "10 Karma",
+"src": "Core Rulebook (City Edition - Hong Kong)",
+"line": 7861
+},
+{
+"name": "Bad Luck",
+"type": "Negative",
+"karma": 10,
+"per": false,
+"raw": "10 Karma",
+"src": "Core Rulebook (City Edition - Hong Kong)",
+"line": 7876
+},
+{
+"name": "Bad Rep",
+"type": "Negative",
+"karma": 8,
+"per": false,
+"raw": "8 Karma",
+"src": "Core Rulebook (City Edition - Hong Kong)",
+"line": 7887
+},
+{
+"name": "Combat Paralysis",
+"type": "Negative",
+"karma": 8,
+"per": false,
+"raw": "8 Karma",
+"src": "Core Rulebook (City Edition - Hong Kong)",
+"line": 7897
+},
+{
+"name": "Dependents (1 to 3)",
+"type": "Negative",
+"karma": 4,
+"per": true,
+"raw": "4 Karma per level",
+"src": "Core Rulebook (City Edition - Hong Kong)",
+"line": 7910
+},
+{
+"name": "Distinctive Style",
+"type": "Negative",
+"karma": 6,
+"per": false,
+"raw": "6 Karma",
+"src": "Core Rulebook (City Edition - Hong Kong)",
+"line": 7951
+},
+{
+"name": "Elf Poser",
+"type": "Negative",
+"karma": 6,
+"per": false,
+"raw": "6 Karma",
+"src": "Core Rulebook (City Edition - Hong Kong)",
+"line": 7965
+},
+{
+"name": "Glass Jaw",
+"type": "Negative",
+"karma": 4,
+"per": true,
+"raw": "4 Karma per level",
+"src": "Core Rulebook (City Edition - Hong Kong)",
+"line": 7972
+},
+{
+"name": "Gremlins",
+"type": "Negative",
+"karma": 6,
+"per": false,
+"raw": "6 Karma",
+"src": "Core Rulebook (City Edition - Hong Kong)",
+"line": 7984
+},
+{
+"name": "Honorbound",
+"type": "Negative",
+"karma": 10,
+"per": false,
+"raw": "10 Karma",
+"src": "Core Rulebook (City Edition - Hong Kong)",
+"line": 8000
+},
+{
+"name": "Impaired (Attribute)",
+"type": "Negative",
+"karma": 8,
+"per": true,
+"raw": "8 Karma per level",
+"src": "Core Rulebook (City Edition - Hong Kong)",
+"line": 8018
+},
+{
+"name": "Incompetent (Skill)",
+"type": "Negative",
+"karma": 10,
+"per": false,
+"raw": "10 Karma",
+"src": "Core Rulebook (City Edition - Hong Kong)",
+"line": 8026
+},
+{
+"name": "In Debt",
+"type": "Negative",
+"karma": 0,
+"per": false,
+"raw": "None",
+"src": "Core Rulebook (City Edition - Hong Kong)",
+"line": 8071
+},
+{
+"name": "Insomnia",
+"type": "Negative",
+"karma": 4,
+"per": false,
+"raw": "4 Karma",
+"src": "Core Rulebook (City Edition - Hong Kong)",
+"line": 8119
+},
+{
+"name": "Loss of Confidence",
+"type": "Negative",
+"karma": 6,
+"per": false,
+"raw": "6 Karma",
+"src": "Core Rulebook (City Edition - Hong Kong)",
+"line": 8146
+},
+{
+"name": "Low Pain Tolerance",
+"type": "Negative",
+"karma": 10,
+"per": false,
+"raw": "10 Karma",
+"src": "Core Rulebook (City Edition - Hong Kong)",
+"line": 8155
+},
+{
+"name": "Ork Poser",
+"type": "Negative",
+"karma": 6,
+"per": false,
+"raw": "6 Karma",
+"src": "Core Rulebook (City Edition - Hong Kong)",
+"line": 8165
+},
+{
+"name": "Prejudiced (Group)",
+"type": "Negative",
+"karma": 8,
+"per": false,
+"raw": "8 Karma",
+"src": "Core Rulebook (City Edition - Hong Kong)",
+"line": 8175
+},
+{
+"name": "Scorched",
+"type": "Negative",
+"karma": 6,
+"per": false,
+"raw": "6 Karma",
+"src": "Core Rulebook (City Edition - Hong Kong)",
+"line": 8193
+},
+{
+"name": "Sensitive System",
+"type": "Negative",
+"karma": 8,
+"per": false,
+"raw": "8 Karma",
+"src": "Core Rulebook (City Edition - Hong Kong)",
+"line": 8204
+},
+{
+"name": "Simsense Vertigo",
+"type": "Negative",
+"karma": 6,
+"per": false,
+"raw": "6 Karma",
+"src": "Core Rulebook (City Edition - Hong Kong)",
+"line": 8216
+},
+{
+"name": "SINner",
+"type": "Negative",
+"karma": 8,
+"per": false,
+"raw": "8 Karma",
+"src": "Core Rulebook (City Edition - Hong Kong)",
+"line": 8227
+},
+{
+"name": "Social Stress",
+"type": "Negative",
+"karma": 8,
+"per": false,
+"raw": "8 Karma",
+"src": "Core Rulebook (City Edition - Hong Kong)",
+"line": 8247
+},
+{
+"name": "Spirit/Sprite Bane",
+"type": "Negative",
+"karma": 12,
+"per": false,
+"raw": "12 Karma",
+"src": "Core Rulebook (City Edition - Hong Kong)",
+"line": 8263
+},
+{
+"name": "Uncouth",
+"type": "Negative",
+"karma": 6,
+"per": false,
+"raw": "6 Karma",
+"src": "Core Rulebook (City Edition - Hong Kong)",
+"line": 8281
+},
+{
+"name": "Uneducated",
+"type": "Negative",
+"karma": 6,
+"per": false,
+"raw": "6 Karma",
+"src": "Core Rulebook (City Edition - Hong Kong)",
+"line": 8292
+},
+{
+"name": "Unsteady Hands",
+"type": "Negative",
+"karma": 4,
+"per": false,
+"raw": "4 Karma",
+"src": "Core Rulebook (City Edition - Hong Kong)",
+"line": 8303
+},
+{
+"name": "Weak Immune System",
+"type": "Negative",
+"karma": 8,
+"per": false,
+"raw": "8 Karma",
+"src": "Core Rulebook (City Edition - Hong Kong)",
+"line": 8321
+},
+{
+"name": "Adrenaline Boost",
+"type": "Positive",
+"karma": 0,
+"per": true,
+"raw": "0.25 PP per level Activation: Minor Action",
+"src": "Core Rulebook (City Edition - Hong Kong)",
+"line": 15345
+},
+{
+"name": "Attribute Boost (Attribute)",
+"type": "Positive",
+"karma": 0,
+"per": true,
+"raw": "0.25 PP per level Activation: Major Action",
+"src": "Core Rulebook (City Edition - Hong Kong)",
+"line": 15364
+},
+{
+"name": "Combat Sense",
+"type": "Positive",
+"karma": 0,
+"per": true,
+"raw": "0.5 PP per level Activation: Passive",
+"src": "Core Rulebook (City Edition - Hong Kong)",
+"line": 15385
+},
+{
+"name": "Critical Strike",
+"type": "Positive",
+"karma": 0,
+"per": true,
+"raw": "1.0 PP per level Activation: Passive",
+"src": "Core Rulebook (City Edition - Hong Kong)",
+"line": 15392
+},
+{
+"name": "Improved Ability (Skill)",
+"type": "Positive",
+"karma": 0,
+"per": true,
+"raw": "Combat skill: 1.0 PP per level; other skills 0.5 PP per leve",
+"src": "Core Rulebook (City Edition - Hong Kong)",
+"line": 15431
+},
+{
+"name": "Improved Physical Attribute",
+"type": "Positive",
+"karma": 0,
+"per": true,
+"raw": "1 PP per level Activation: Passive",
+"src": "Core Rulebook (City Edition - Hong Kong)",
+"line": 15443
+},
+{
+"name": "Improved Reflexes",
+"type": "Positive",
+"karma": 0,
+"per": true,
+"raw": "1 PP per level Activation: Passive",
+"src": "Core Rulebook (City Edition - Hong Kong)",
+"line": 15452
+},
+{
+"name": "Mystic Armor",
+"type": "Positive",
+"karma": 0,
+"per": true,
+"raw": "0.25 PP per level Activation: Passive",
+"src": "Core Rulebook (City Edition - Hong Kong)",
+"line": 15497
+},
+{
+"name": "Pain Resistance",
+"type": "Positive",
+"karma": 0,
+"per": true,
+"raw": "0.25 PP per level Activation: Passive",
+"src": "Core Rulebook (City Edition - Hong Kong)",
+"line": 15505
+},
+{
+"name": "Rapid Healing",
+"type": "Positive",
+"karma": 0,
+"per": true,
+"raw": "0.5 PP per level Activation: Passive",
+"src": "Core Rulebook (City Edition - Hong Kong)",
+"line": 15525
+},
+{
+"name": "Mong Kok Street Courier",
+"type": "Positive",
+"karma": 6,
+"per": false,
+"raw": "6 Karma",
+"src": "Core Rulebook (City Edition - Hong Kong)",
+"line": 36108
+},
+{
+"name": "Data Whisperer",
+"type": "Positive",
+"karma": 10,
+"per": false,
+"raw": "10 Karma/level (max level 3)",
+"src": "Core Rulebook (City Edition - Hong Kong)",
+"line": 36118
+},
+{
+"name": "Talislegger",
+"type": "Positive",
+"karma": 9,
+"per": false,
+"raw": "9 Karma",
+"src": "Core Rulebook (City Edition - Hong Kong)",
+"line": 36137
+},
+{
+"name": "Properly Aligned",
+"type": "Positive",
+"karma": 15,
+"per": false,
+"raw": "15 Karma",
+"src": "Core Rulebook (City Edition - Hong Kong)",
+"line": 36147
+},
+{
+"name": "Eye for Quality",
+"type": "Positive",
+"karma": 3,
+"per": false,
+"raw": "3 Karma",
+"src": "Core Rulebook (City Edition - Hong Kong)",
+"line": 36159
+},
+{
+"name": "Bad Qi",
+"type": "Negative",
+"karma": 10,
+"per": false,
+"raw": "10 Karma",
+"src": "Core Rulebook (City Edition - Hong Kong)",
+"line": 36168
+},
+{
+"name": "Walled in",
+"type": "Negative",
+"karma": 8,
+"per": false,
+"raw": "8 Karma",
+"src": "Core Rulebook (City Edition - Hong Kong)",
+"line": 36198
+},
+{
+"name": "Trusted Veteran (Positive)",
+"type": "Positive",
+"karma": 8,
+"per": false,
+"raw": "8 Karma",
+"src": "Deadly Arts",
+"line": 14022
+},
+{
+"name": "Discharge (Negative)",
+"type": "Negative",
+"karma": 8,
+"per": false,
+"raw": "8 Karma",
+"src": "Deadly Arts",
+"line": 14040
+},
+{
+"name": "Military Medicine (Negative)",
+"type": "Negative",
+"karma": 10,
+"per": false,
+"raw": "10 Karma",
+"src": "Deadly Arts",
+"line": 14054
+},
+{
+"name": "Hip Shooter",
+"type": "Positive",
+"karma": 0,
+"per": true,
+"raw": "0.5 PP per level (max 3) Activation: Passive",
+"src": "Deadly Arts",
+"line": 18387
+},
+{
+"name": "Knife Fighter",
+"type": "Positive",
+"karma": 0,
+"per": true,
+"raw": "0.5 PP per level (max 3) Activation: Passive",
+"src": "Deadly Arts",
+"line": 18404
+},
+{
+"name": "Long Gunner",
+"type": "Positive",
+"karma": 0,
+"per": true,
+"raw": "0.5 PP per level (max 3) Activation: Minor Action",
+"src": "Deadly Arts",
+"line": 18424
+},
+{
+"name": "Multi-Targeting",
+"type": "Positive",
+"karma": 0,
+"per": true,
+"raw": "0.5 PP per level (see notes) Activation: Minor Action",
+"src": "Deadly Arts",
+"line": 18464
+},
+{
+"name": "Amatotoxification",
+"type": "Positive",
+"karma": 4,
+"per": false,
+"raw": "4 Karma",
+"src": "Deus ex Arcana",
+"line": 11699
+},
+{
+"name": "Antibiotic",
+"type": "Positive",
+"karma": 6,
+"per": false,
+"raw": "6 Karma",
+"src": "Deus ex Arcana",
+"line": 11730
+},
+{
+"name": null,
+"type": "Positive",
+"karma": 10,
+"per": false,
+"raw": "10 Karma",
+"src": "Deus ex Arcana",
+"line": 11738
+},
+{
+"name": "Burdock",
+"type": "Positive",
+"karma": 8,
+"per": false,
+"raw": "8 Karma",
+"src": "Deus ex Arcana",
+"line": 11746
+},
+{
+"name": null,
+"type": "Positive",
+"karma": 5,
+"per": false,
+"raw": "5 Karma",
+"src": "Deus ex Arcana",
+"line": 11755
+},
+{
+"name": null,
+"type": "Positive",
+"karma": 12,
+"per": false,
+"raw": "12 Karma",
+"src": "Deus ex Arcana",
+"line": 11768
+},
+{
+"name": "Mycorrhiza",
+"type": "Positive",
+"karma": 8,
+"per": false,
+"raw": "8 Karma",
+"src": "Deus ex Arcana",
+"line": 11778
+},
+{
+"name": "Stone Bones",
+"type": "Positive",
+"karma": 12,
+"per": false,
+"raw": "12 Karma",
+"src": "Deus ex Arcana",
+"line": 11789
+},
+{
+"name": "Suckers",
+"type": "Positive",
+"karma": 6,
+"per": false,
+"raw": "6 Karma",
+"src": "Deus ex Arcana",
+"line": 11795
+},
+{
+"name": "Thorn Claws",
+"type": "Positive",
+"karma": 10,
+"per": false,
+"raw": "10 Karma",
+"src": "Deus ex Arcana",
+"line": 11801
+},
+{
+"name": "Alliinase",
+"type": "Negative",
+"karma": 8,
+"per": false,
+"raw": "8 Karma",
+"src": "Deus ex Arcana",
+"line": 11813
+},
+{
+"name": "Astral Mitosis",
+"type": "Negative",
+"karma": 8,
+"per": false,
+"raw": "8 Karma",
+"src": "Deus ex Arcana",
+"line": 11825
+},
+{
+"name": "Dense Bone Structure",
+"type": "Negative",
+"karma": 4,
+"per": false,
+"raw": "4 Karma",
+"src": "Deus ex Arcana",
+"line": 11832
+},
+{
+"name": "Fermenter",
+"type": "Negative",
+"karma": 5,
+"per": false,
+"raw": "5 Karma",
+"src": "Deus ex Arcana",
+"line": 11839
+},
+{
+"name": "Saprotrophic Diet",
+"type": "Negative",
+"karma": 3,
+"per": false,
+"raw": "3 Karma",
+"src": "Deus ex Arcana",
+"line": 11847
+},
+{
+"name": "Stapeliaroma",
+"type": "Negative",
+"karma": 4,
+"per": false,
+"raw": "4 Karma",
+"src": "Deus ex Arcana",
+"line": 11852
+},
+{
+"name": "Spore Aura",
+"type": "Negative",
+"karma": 6,
+"per": false,
+"raw": "6 Karma",
+"src": "Deus ex Arcana",
+"line": 11862
+},
+{
+"name": "Ultrasonic Distress Signals",
+"type": "Negative",
+"karma": 4,
+"per": false,
+"raw": "4 Karma",
+"src": "Deus ex Arcana",
+"line": 11875
+},
+{
+"name": "Astral Sensitive",
+"type": "Positive",
+"karma": 8,
+"per": false,
+"raw": "8 Karma",
+"src": "Deus ex Arcana",
+"line": 11938
+},
+{
+"name": "Astral Explorer",
+"type": "Positive",
+"karma": 12,
+"per": false,
+"raw": "12 Karma",
+"src": "Deus ex Arcana",
+"line": 11955
+},
+{
+"name": "Astral Spark",
+"type": "Positive",
+"karma": 4,
+"per": false,
+"raw": "4 Karma",
+"src": "Deus ex Arcana",
+"line": 11975
+},
+{
+"name": "Familiar (Awakened Only)",
+"type": "Positive",
+"karma": 15,
+"per": false,
+"raw": "15 Karma",
+"src": "Deus ex Arcana",
+"line": 13178
+},
+{
+"name": null,
+"type": "Positive",
+"karma": 0,
+"per": true,
+"raw": "6 karma per level (maximum 3) You\u2019ve worked at being more th",
+"src": "Deus ex Arcana",
+"line": 13186
+},
+{
+"name": "Magical Family",
+"type": "Negative",
+"karma": 3,
+"per": false,
+"raw": "3 Karma",
+"src": "Deus ex Arcana",
+"line": 13205
+},
+{
+"name": "Privileged Family Name",
+"type": "Positive",
+"karma": 7,
+"per": false,
+"raw": "7 Karma",
+"src": "Deus ex Arcana",
+"line": 13216
+},
+{
+"name": "Improved Body",
+"type": "Positive",
+"karma": 0,
+"per": true,
+"raw": "4 per level. Improved Armor",
+"src": "Double Clutch",
+"line": 16811
+},
+{
+"name": "Improved Armor",
+"type": "Positive",
+"karma": 0,
+"per": true,
+"raw": "2 per level. Improved Handling",
+"src": "Double Clutch",
+"line": 16817
+},
+{
+"name": "Improved Handling",
+"type": "Positive",
+"karma": 0,
+"per": true,
+"raw": "5 per level for overall handling im- provement, 3 per level ",
+"src": "Double Clutch",
+"line": 16824
+},
+{
+"name": "Improved Seating",
+"type": "Positive",
+"karma": 0,
+"per": true,
+"raw": "2 per level.",
+"src": "Double Clutch",
+"line": 16832
+},
+{
+"name": "Improved Size",
+"type": "Positive",
+"karma": 0,
+"per": true,
+"raw": "4 per level. Improved Acceleration",
+"src": "Double Clutch",
+"line": 16844
+},
+{
+"name": "Improved Acceleration",
+"type": "Positive",
+"karma": 0,
+"per": true,
+"raw": "5 per level. Improved Speed Interval",
+"src": "Double Clutch",
+"line": 16854
+},
+{
+"name": "Improved Speed Interval",
+"type": "Positive",
+"karma": 0,
+"per": true,
+"raw": "5 per level. Improved Top Speed",
+"src": "Double Clutch",
+"line": 16860
+},
+{
+"name": "Improved Top Speed",
+"type": "Positive",
+"karma": 0,
+"per": true,
+"raw": "5 per level. Improved Cargo Space",
+"src": "Double Clutch",
+"line": 16873
+},
+{
+"name": "Improved Cargo Space",
+"type": "Positive",
+"karma": 0,
+"per": true,
+"raw": "2 per level. Easily Modified",
+"src": "Double Clutch",
+"line": 16881
+},
+{
+"name": "Easily Modified",
+"type": "Positive",
+"karma": 0,
+"per": true,
+"raw": "4 per level. Design Modifications",
+"src": "Double Clutch",
+"line": 16898
+},
+{
+"name": "Affinity for",
+"type": "Positive",
+"karma": 6,
+"per": false,
+"raw": "6 Karma",
+"src": "Double Clutch",
+"line": 18290
+},
+{
+"name": "Always Ready",
+"type": "Positive",
+"karma": 8,
+"per": false,
+"raw": "8 Karma/level",
+"src": "Double Clutch",
+"line": 18321
+},
+{
+"name": "Attribute Mastery",
+"type": "Positive",
+"karma": 3,
+"per": false,
+"raw": "3 Karma",
+"src": "Double Clutch",
+"line": 18331
+},
+{
+"name": "Determination",
+"type": "Positive",
+"karma": 11,
+"per": false,
+"raw": "11 Karma",
+"src": "Double Clutch",
+"line": 18347
+},
+{
+"name": "Driving Style: Combat Ace",
+"type": "Positive",
+"karma": 12,
+"per": false,
+"raw": "12 Karma",
+"src": "Double Clutch",
+"line": 18372
+},
+{
+"name": "Getaway Driver",
+"type": "Positive",
+"karma": 10,
+"per": false,
+"raw": "10 Karma",
+"src": "Double Clutch",
+"line": 18386
+},
+{
+"name": "Driving Style: Interceptor",
+"type": "Positive",
+"karma": 8,
+"per": false,
+"raw": "8 Karma",
+"src": "Double Clutch",
+"line": 18397
+},
+{
+"name": null,
+"type": "Positive",
+"karma": 8,
+"per": false,
+"raw": "8 Karma",
+"src": "Double Clutch",
+"line": 18415
+},
+{
+"name": "Driving Style: Stunt Driver",
+"type": "Positive",
+"karma": 9,
+"per": false,
+"raw": "9 Karma",
+"src": "Double Clutch",
+"line": 18431
+},
+{
+"name": "(Engineering Spec.)",
+"type": "Positive",
+"karma": 8,
+"per": false,
+"raw": "4 or 8 Karma",
+"src": "Double Clutch",
+"line": 18452
+},
+{
+"name": "Junkyard King",
+"type": "Positive",
+"karma": 8,
+"per": false,
+"raw": "4 or 8 Karma",
+"src": "Double Clutch",
+"line": 18466
+},
+{
+"name": "MacGyver It",
+"type": "Positive",
+"karma": 9,
+"per": false,
+"raw": "3,6, or 9 Karma",
+"src": "Double Clutch",
+"line": 18506
+},
+{
+"name": "Signature Maneuver",
+"type": "Positive",
+"karma": 4,
+"per": false,
+"raw": "4 Karma",
+"src": "Double Clutch",
+"line": 18533
+},
+{
+"name": "Silver Lining",
+"type": "Positive",
+"karma": 8,
+"per": false,
+"raw": "8 Karma",
+"src": "Double Clutch",
+"line": 18621
+},
+{
+"name": "Speed Racer",
+"type": "Positive",
+"karma": 8,
+"per": false,
+"raw": "8 Karma",
+"src": "Double Clutch",
+"line": 18631
+},
+{
+"name": "Underdog",
+"type": "Positive",
+"karma": 7,
+"per": false,
+"raw": "7 Karma",
+"src": "Double Clutch",
+"line": 18640
+},
+{
+"name": "(Pilot Specialization)",
+"type": "Positive",
+"karma": 8,
+"per": false,
+"raw": "4 or 8 Karma",
+"src": "Double Clutch",
+"line": 18650
+},
+{
+"name": "Accident Prone",
+"type": "Negative",
+"karma": 3,
+"per": false,
+"raw": "3 Karma",
+"src": "Double Clutch",
+"line": 18665
+},
+{
+"name": "Bermuda Gremlins",
+"type": "Negative",
+"karma": 4,
+"per": false,
+"raw": "4 Karma",
+"src": "Double Clutch",
+"line": 18675
+},
+{
+"name": "Dead Stick",
+"type": "Negative",
+"karma": 4,
+"per": false,
+"raw": "4 Karma",
+"src": "Double Clutch",
+"line": 18698
+},
+{
+"name": "Drone Animosity",
+"type": "Negative",
+"karma": 4,
+"per": false,
+"raw": "4 Karma",
+"src": "Double Clutch",
+"line": 18717
+},
+{
+"name": "Easy Mark",
+"type": "Negative",
+"karma": 5,
+"per": false,
+"raw": "5 Karma",
+"src": "Double Clutch",
+"line": 18733
+},
+{
+"name": "Fuzz Magnet",
+"type": "Negative",
+"karma": 8,
+"per": false,
+"raw": "8 Karma",
+"src": "Double Clutch",
+"line": 18740
+},
+{
+"name": "Motion Sickness",
+"type": "Negative",
+"karma": 4,
+"per": false,
+"raw": "4 Karma",
+"src": "Double Clutch",
+"line": 18750
+},
+{
+"name": "Perforated Firewall",
+"type": "Negative",
+"karma": 3,
+"per": false,
+"raw": "3 Karma",
+"src": "Double Clutch",
+"line": 18761
+},
+{
+"name": "Remote Pilot",
+"type": "Negative",
+"karma": 12,
+"per": false,
+"raw": "12 Karma",
+"src": "Double Clutch",
+"line": 18771
+},
+{
+"name": "Road Rage",
+"type": "Negative",
+"karma": 7,
+"per": false,
+"raw": "7 Karma",
+"src": "Double Clutch",
+"line": 18780
+},
+{
+"name": "Sore Thumb",
+"type": "Negative",
+"karma": 7,
+"per": false,
+"raw": "7 Karma",
+"src": "Double Clutch",
+"line": 18788
+},
+{
+"name": "Specialist",
+"type": "Negative",
+"karma": 8,
+"per": false,
+"raw": "8 Karma",
+"src": "Double Clutch",
+"line": 18796
+},
+{
+"name": "Target Fixation",
+"type": "Negative",
+"karma": 8,
+"per": false,
+"raw": "8 Karma",
+"src": "Double Clutch",
+"line": 18806
+},
+{
+"name": "Always Late",
+"type": "Negative",
+"karma": 2,
+"per": false,
+"raw": "2 Karma",
+"src": "Firing Squad",
+"line": 13587
+},
+{
+"name": null,
+"type": "Negative",
+"karma": 3,
+"per": false,
+"raw": "3 Karma",
+"src": "Firing Squad",
+"line": 13606
+},
+{
+"name": "(Behavior, 1 to 6)",
+"type": "Negative",
+"karma": 2,
+"per": true,
+"raw": "2 Karma per level",
+"src": "Firing Squad",
+"line": 13623
+},
+{
+"name": "Flashbacks",
+"type": "Negative",
+"karma": 6,
+"per": false,
+"raw": "6 Karma",
+"src": "Firing Squad",
+"line": 13668
+},
+{
+"name": "Something",
+"type": "Negative",
+"karma": 2,
+"per": false,
+"raw": "2 Karma",
+"src": "Firing Squad",
+"line": 13694
+},
+{
+"name": "Phobia (Object)",
+"type": "Negative",
+"karma": 12,
+"per": false,
+"raw": "Common: 12 Karma; Uncommon: 9",
+"src": "Firing Squad",
+"line": 13710
+},
+{
+"name": "At Home in the Matrix",
+"type": "Positive",
+"karma": 15,
+"per": false,
+"raw": "15 Karma",
+"src": "Hack and Slash",
+"line": 8448
+},
+{
+"name": "Brilliant Heuristics",
+"type": "Positive",
+"karma": 10,
+"per": false,
+"raw": "10 Karma",
+"src": "Hack and Slash",
+"line": 8459
+},
+{
+"name": "Data Anomaly",
+"type": "Positive",
+"karma": 5,
+"per": false,
+"raw": "5 Karma",
+"src": "Hack and Slash",
+"line": 8473
+},
+{
+"name": "Data Haven Membership",
+"type": "Positive",
+"karma": 5,
+"per": false,
+"raw": "5 Karma/Level",
+"src": "Hack and Slash",
+"line": 8487
+},
+{
+"name": "Deck Builder",
+"type": "Positive",
+"karma": 6,
+"per": false,
+"raw": "6 Karma",
+"src": "Hack and Slash",
+"line": 8503
+},
+{
+"name": "Fade to Black",
+"type": "Positive",
+"karma": 3,
+"per": false,
+"raw": "3 Karma",
+"src": "Hack and Slash",
+"line": 8517
+},
+{
+"name": "Fractal Blast",
+"type": "Positive",
+"karma": 9,
+"per": false,
+"raw": "9 Karma",
+"src": "Hack and Slash",
+"line": 8524
+},
+{
+"name": "Golden Screwdriver",
+"type": "Positive",
+"karma": 5,
+"per": false,
+"raw": "5 Karma",
+"src": "Hack and Slash",
+"line": 8539
+},
+{
+"name": "Hacker Combo",
+"type": "Positive",
+"karma": 10,
+"per": false,
+"raw": "10 Karma",
+"src": "Hack and Slash",
+"line": 8546
+},
+{
+"name": "Hold the Door",
+"type": "Positive",
+"karma": 9,
+"per": false,
+"raw": "9 Karma",
+"src": "Hack and Slash",
+"line": 8557
+},
+{
+"name": null,
+"type": "Positive",
+"karma": 3,
+"per": false,
+"raw": "3 Karma",
+"src": "Hack and Slash",
+"line": 8572
+},
+{
+"name": "Impenetrable Logic",
+"type": "Positive",
+"karma": 7,
+"per": false,
+"raw": "7 Karma",
+"src": "Hack and Slash",
+"line": 8592
+},
+{
+"name": "Jack Jockey",
+"type": "Positive",
+"karma": 11,
+"per": false,
+"raw": "11 Karma",
+"src": "Hack and Slash",
+"line": 8598
+},
+{
+"name": "Loner",
+"type": "Positive",
+"karma": 5,
+"per": false,
+"raw": "5 Karma",
+"src": "Hack and Slash",
+"line": 8615
+},
+{
+"name": "Advancement",
+"type": "Positive",
+"karma": 15,
+"per": false,
+"raw": "15 Karma/level (max level 3 per Ma-",
+"src": "Hack and Slash",
+"line": 8634
+},
+{
+"name": "Natural Hacker",
+"type": "Positive",
+"karma": 15,
+"per": false,
+"raw": "15 Karma",
+"src": "Hack and Slash",
+"line": 8662
+},
+{
+"name": "Online Fame",
+"type": "Positive",
+"karma": 3,
+"per": false,
+"raw": "3 Karma/level (max level 6)",
+"src": "Hack and Slash",
+"line": 8675
+},
+{
+"name": "Profiler",
+"type": "Positive",
+"karma": 7,
+"per": false,
+"raw": "7 Karma",
+"src": "Hack and Slash",
+"line": 8688
+},
+{
+"name": "Quick Config",
+"type": "Positive",
+"karma": 3,
+"per": false,
+"raw": "3 Karma",
+"src": "Hack and Slash",
+"line": 8723
+},
+{
+"name": "Reverberant",
+"type": "Positive",
+"karma": 5,
+"per": false,
+"raw": "5 Karma",
+"src": "Hack and Slash",
+"line": 8735
+},
+{
+"name": "Satisfaction",
+"type": "Positive",
+"karma": 3,
+"per": false,
+"raw": "3 Karma",
+"src": "Hack and Slash",
+"line": 8744
+},
+{
+"name": "Surgical Strike",
+"type": "Positive",
+"karma": 11,
+"per": false,
+"raw": "11 Karma",
+"src": "Hack and Slash",
+"line": 8764
+},
+{
+"name": "Voider of Warranties",
+"type": "Positive",
+"karma": 13,
+"per": false,
+"raw": "13 Karma",
+"src": "Hack and Slash",
+"line": 8773
+},
+{
+"name": "Achilles\u2019 Heel",
+"type": "Negative",
+"karma": 12,
+"per": false,
+"raw": "12 Karma",
+"src": "Hack and Slash",
+"line": 8816
+},
+{
+"name": "Binary Mentality",
+"type": "Negative",
+"karma": 10,
+"per": false,
+"raw": "10 Karma",
+"src": "Hack and Slash",
+"line": 8829
+},
+{
+"name": "Buddy System",
+"type": "Negative",
+"karma": 7,
+"per": false,
+"raw": "7 Karma",
+"src": "Hack and Slash",
+"line": 8840
+},
+{
+"name": "Bull in a Ceramics Store",
+"type": "Negative",
+"karma": 8,
+"per": false,
+"raw": "8 Karma",
+"src": "Hack and Slash",
+"line": 8856
+},
+{
+"name": "Compulsive Archivist",
+"type": "Negative",
+"karma": 8,
+"per": false,
+"raw": "8 Karma",
+"src": "Hack and Slash",
+"line": 8878
+},
+{
+"name": null,
+"type": "Negative",
+"karma": 5,
+"per": false,
+"raw": "5 Karma/Level (Max Level 3)",
+"src": "Hack and Slash",
+"line": 8892
+},
+{
+"name": "Data Liberator",
+"type": "Negative",
+"karma": 2,
+"per": false,
+"raw": "2 Karma",
+"src": "Hack and Slash",
+"line": 8913
+},
+{
+"name": "Defective Attribute",
+"type": "Negative",
+"karma": 7,
+"per": false,
+"raw": "7 Karma",
+"src": "Hack and Slash",
+"line": 8933
+},
+{
+"name": "Like a Boss",
+"type": "Negative",
+"karma": 5,
+"per": false,
+"raw": "5 Karma",
+"src": "Hack and Slash",
+"line": 8945
+},
+{
+"name": "Mode Lock",
+"type": "Negative",
+"karma": 7,
+"per": false,
+"raw": "7 Karma",
+"src": "Hack and Slash",
+"line": 8962
+},
+{
+"name": "Program Dependency",
+"type": "Negative",
+"karma": 2,
+"per": false,
+"raw": "2 Karma",
+"src": "Hack and Slash",
+"line": 8973
+},
+{
+"name": "Simsense Dependency",
+"type": "Negative",
+"karma": 16,
+"per": false,
+"raw": "16 Karma",
+"src": "Hack and Slash",
+"line": 8999
+},
+{
+"name": "Resonance Burn",
+"type": "Negative",
+"karma": 13,
+"per": false,
+"raw": "13 Karma",
+"src": "Hack and Slash",
+"line": 9022
+},
+{
+"name": "Sloppy Coder",
+"type": "Negative",
+"karma": 3,
+"per": false,
+"raw": "3 Karma",
+"src": "Hack and Slash",
+"line": 9028
+},
+{
+"name": "Wanted by GOD",
+"type": "Negative",
+"karma": 5,
+"per": false,
+"raw": "5 Karma/level (max level 4)",
+"src": "Hack and Slash",
+"line": 9043
+},
+{
+"name": "Cyberadept Novice",
+"type": "Positive",
+"karma": 10,
+"per": false,
+"raw": "10 Karma",
+"src": "Hack and Slash",
+"line": 9099
+},
+{
+"name": "Cyberadept Disciple",
+"type": "Positive",
+"karma": 10,
+"per": false,
+"raw": "10 Karma",
+"src": "Hack and Slash",
+"line": 9130
+},
+{
+"name": "Cyberadept Master",
+"type": "Positive",
+"karma": 10,
+"per": false,
+"raw": "10 Karma",
+"src": "Hack and Slash",
+"line": 9174
+},
+{
+"name": "Cyberadept Transcendent",
+"type": "Positive",
+"karma": 25,
+"per": false,
+"raw": "25 Karma",
+"src": "Hack and Slash",
+"line": 9201
+},
+{
+"name": "Chatty",
+"type": "Positive",
+"karma": 12,
+"per": false,
+"raw": "12 Karma",
+"src": "Hack and Slash",
+"line": 12601
+},
+{
+"name": "Designer",
+"type": "Positive",
+"karma": 6,
+"per": false,
+"raw": "6 Karma",
+"src": "Hack and Slash",
+"line": 12607
+},
+{
+"name": "Hello World!",
+"type": "Positive",
+"karma": 8,
+"per": false,
+"raw": "8 Karma",
+"src": "Hack and Slash",
+"line": 12615
+},
+{
+"name": "Inherent Program",
+"type": "Positive",
+"karma": 7,
+"per": false,
+"raw": "7 Karma",
+"src": "Hack and Slash",
+"line": 12623
+},
+{
+"name": "Improved Restoration",
+"type": "Positive",
+"karma": 7,
+"per": false,
+"raw": "7 Karma",
+"src": "Hack and Slash",
+"line": 12637
+},
+{
+"name": "Low Profile",
+"type": "Positive",
+"karma": 10,
+"per": false,
+"raw": "10 Karma",
+"src": "Hack and Slash",
+"line": 12654
+},
+{
+"name": "Multiprocessing",
+"type": "Positive",
+"karma": 11,
+"per": false,
+"raw": "11 Karma",
+"src": "Hack and Slash",
+"line": 12661
+},
+{
+"name": "Pilot Origins",
+"type": "Positive",
+"karma": 8,
+"per": false,
+"raw": "8 Karma per Level (max 3)",
+"src": "Hack and Slash",
+"line": 12679
+},
+{
+"name": "Redundancy",
+"type": "Positive",
+"karma": 8,
+"per": false,
+"raw": "8 Karma",
+"src": "Hack and Slash",
+"line": 12695
+},
+{
+"name": "Sapper",
+"type": "Positive",
+"karma": 6,
+"per": false,
+"raw": "6 Karma",
+"src": "Hack and Slash",
+"line": 12706
+},
+{
+"name": "Sensor Upgrade",
+"type": "Positive",
+"karma": 5,
+"per": false,
+"raw": "5 Karma",
+"src": "Hack and Slash",
+"line": 12712
+},
+{
+"name": "Snooper",
+"type": "Positive",
+"karma": 8,
+"per": false,
+"raw": "8 Karma",
+"src": "Hack and Slash",
+"line": 12721
+},
+{
+"name": "Virtual Stability",
+"type": "Positive",
+"karma": 5,
+"per": false,
+"raw": "5 Karma",
+"src": "Hack and Slash",
+"line": 12728
+},
+{
+"name": "Cascading Failure",
+"type": "Negative",
+"karma": 9,
+"per": false,
+"raw": "9 Karma",
+"src": "Hack and Slash",
+"line": 12739
+},
+{
+"name": "Corruptor",
+"type": "Negative",
+"karma": 10,
+"per": false,
+"raw": "10 Karma",
+"src": "Hack and Slash",
+"line": 12746
+},
+{
+"name": "Doomscrolling",
+"type": "Negative",
+"karma": 4,
+"per": false,
+"raw": "4 Karma",
+"src": "Hack and Slash",
+"line": 12759
+},
+{
+"name": "Easily Exploitable",
+"type": "Negative",
+"karma": 8,
+"per": false,
+"raw": "8 Karma",
+"src": "Hack and Slash",
+"line": 12768
+},
+{
+"name": "Fragmentation",
+"type": "Negative",
+"karma": 18,
+"per": false,
+"raw": "18 Karma",
+"src": "Hack and Slash",
+"line": 12777
+},
+{
+"name": "Invalid Inferences",
+"type": "Negative",
+"karma": 5,
+"per": false,
+"raw": "5 Karma",
+"src": "Hack and Slash",
+"line": 12800
+},
+{
+"name": "Out of Memory Exception",
+"type": "Negative",
+"karma": 3,
+"per": false,
+"raw": "3 Karma",
+"src": "Hack and Slash",
+"line": 12822
+},
+{
+"name": "Persnickety Renter",
+"type": "Negative",
+"karma": 6,
+"per": false,
+"raw": "6 Karma",
+"src": "Hack and Slash",
+"line": 12829
+},
+{
+"name": null,
+"type": "Negative",
+"karma": 8,
+"per": false,
+"raw": "8 Karma",
+"src": "Hack and Slash",
+"line": 12838
+},
+{
+"name": "Paragon (Positive Quality)",
+"type": "Positive",
+"karma": 10,
+"per": false,
+"raw": "10 Karma",
+"src": "Hack and Slash",
+"line": 13688
+},
+{
+"name": "Stolen Gear",
+"type": "Negative",
+"karma": 0,
+"per": false,
+"raw": "0 Karma",
+"src": "Missions Guide v2.4",
+"line": 1537
+},
+{
+"name": "Candle in the Darkness",
+"type": "Positive",
+"karma": 5,
+"per": false,
+"raw": "5 Karma (must have",
+"src": "No Future",
+"line": 16772
+},
+{
+"name": "Massive Network",
+"type": "Positive",
+"karma": 20,
+"per": false,
+"raw": "20 Karma",
+"src": "No Future",
+"line": 16796
+},
+{
+"name": "Networker",
+"type": "Positive",
+"karma": 5,
+"per": false,
+"raw": "5 Karma",
+"src": "No Future",
+"line": 16807
+},
+{
+"name": "Stolen Gear",
+"type": "Negative",
+"karma": 20,
+"per": false,
+"raw": "1 To 20 Karma",
+"src": "No Future",
+"line": 16828
+},
+{
+"name": "Firearm Diplomacy",
+"type": "Negative",
+"karma": 3,
+"per": false,
+"raw": "3 Karma",
+"src": "Power Plays",
+"line": 4030
+},
+{
+"name": "Inside Contact",
+"type": "Positive",
+"karma": 12,
+"per": false,
+"raw": "12 Karma",
+"src": "Power Plays",
+"line": 4046
+},
+{
+"name": "Aztechnology Death Warrant",
+"type": "Negative",
+"karma": 10,
+"per": false,
+"raw": "10 Karma",
+"src": "Power Plays",
+"line": 5489
+},
+{
+"name": "Blood Magic Resistance",
+"type": "Positive",
+"karma": 12,
+"per": false,
+"raw": "12 Karma",
+"src": "Power Plays",
+"line": 5501
+},
+{
+"name": "Game Information",
+"type": "Positive",
+"karma": 10,
+"per": false,
+"raw": "10 Karma",
+"src": "Power Plays",
+"line": 6988
+},
+{
+"name": "Evo In",
+"type": "Positive",
+"karma": 4,
+"per": false,
+"raw": "4 Karma",
+"src": "Power Plays",
+"line": 6996
+},
+{
+"name": "HIPster",
+"type": "Positive",
+"karma": 6,
+"per": false,
+"raw": "6 Karma",
+"src": "Power Plays",
+"line": 8511
+},
+{
+"name": "Charismatic Defense",
+"type": "Positive",
+"karma": 12,
+"per": false,
+"raw": "12 Karma",
+"src": "Power Plays",
+"line": 8519
+},
+{
+"name": "Game Information",
+"type": "Positive",
+"karma": 4,
+"per": false,
+"raw": "4 Karma",
+"src": "Power Plays",
+"line": 9938
+},
+{
+"name": "Zero-Zone Mentality",
+"type": "Negative",
+"karma": 6,
+"per": false,
+"raw": "6 Karma",
+"src": "Power Plays",
+"line": 9951
+},
+{
+"name": "Networked In",
+"type": "Positive",
+"karma": 4,
+"per": false,
+"raw": "4 Karma",
+"src": "Power Plays",
+"line": 11402
+},
+{
+"name": "Corporate Bushido",
+"type": "Negative",
+"karma": 10,
+"per": false,
+"raw": "10 Karma",
+"src": "Power Plays",
+"line": 11422
+},
+{
+"name": "S-K Swagger",
+"type": "Negative",
+"karma": 5,
+"per": false,
+"raw": "5 Karma",
+"src": "Power Plays",
+"line": 13201
+},
+{
+"name": "Survival of the Fittest",
+"type": "Positive",
+"karma": 2,
+"per": false,
+"raw": "2 Karma (local), 4 Karma (regional), 6",
+"src": "Power Plays",
+"line": 13228
+},
+{
+"name": "Human 2.0",
+"type": "Positive",
+"karma": 25,
+"per": false,
+"raw": "25 Karma",
+"src": "Power Plays",
+"line": 14854
+},
+{
+"name": "Dog on a Leash",
+"type": "Positive",
+"karma": 8,
+"per": false,
+"raw": "8 Karma",
+"src": "Power Plays",
+"line": 14862
+},
+{
+"name": "Shinto Summoner",
+"type": "Positive",
+"karma": 2,
+"per": false,
+"raw": "2 Karma",
+"src": "Power Plays",
+"line": 14871
+},
+{
+"name": "Fashion Influencer",
+"type": "Positive",
+"karma": 5,
+"per": false,
+"raw": "5 Karma",
+"src": "Power Plays",
+"line": 16016
+},
+{
+"name": "Social Outcast",
+"type": "Negative",
+"karma": 5,
+"per": false,
+"raw": "5 Karma",
+"src": "Power Plays",
+"line": 16025
+},
+{
+"name": "We Ship Anywhere",
+"type": "Positive",
+"karma": 4,
+"per": false,
+"raw": "4 Karma",
+"src": "Power Plays",
+"line": 17307
+},
+{
+"name": "Voice of Experience",
+"type": "Positive",
+"karma": 10,
+"per": false,
+"raw": "10 Karma",
+"src": "Shoot Straight (Runner Resource Book)",
+"line": 13705
+},
+{
+"name": "Bandersnatch",
+"type": "Positive",
+"karma": 22,
+"per": false,
+"raw": "22 Karma",
+"src": "Sixth World Companion",
+"line": 11822
+},
+{
+"name": "Banshee",
+"type": "Positive",
+"karma": 32,
+"per": false,
+"raw": "32 Karma",
+"src": "Sixth World Companion",
+"line": 11833
+},
+{
+"name": "Chiron",
+"type": "Positive",
+"karma": 28,
+"per": false,
+"raw": "28 Karma",
+"src": "Sixth World Companion",
+"line": 11852
+},
+{
+"name": "Dzoo-Noo-Qua",
+"type": "Positive",
+"karma": 43,
+"per": false,
+"raw": "43 Karma",
+"src": "Sixth World Companion",
+"line": 11874
+},
+{
+"name": null,
+"type": "Positive",
+"karma": 22,
+"per": false,
+"raw": "22 Karma",
+"src": "Sixth World Companion",
+"line": 11894
+},
+{
+"name": "Ghoul",
+"type": "Positive",
+"karma": 27,
+"per": false,
+"raw": "27 Karma",
+"src": "Sixth World Companion",
+"line": 11911
+},
+{
+"name": "Gnawer",
+"type": "Positive",
+"karma": 29,
+"per": false,
+"raw": "29 Karma",
+"src": "Sixth World Companion",
+"line": 11927
+},
+{
+"name": "Goblin",
+"type": "Positive",
+"karma": 27,
+"per": false,
+"raw": "27 Karma",
+"src": "Sixth World Companion",
+"line": 11938
+},
+{
+"name": "Grendel",
+"type": "Positive",
+"karma": 32,
+"per": false,
+"raw": "32 Karma",
+"src": "Sixth World Companion",
+"line": 11957
+},
+{
+"name": "Harvester",
+"type": "Positive",
+"karma": 29,
+"per": false,
+"raw": "29 Karma",
+"src": "Sixth World Companion",
+"line": 11971
+},
+{
+"name": "Jabbawock",
+"type": "Positive",
+"karma": 28,
+"per": false,
+"raw": "28 Karma",
+"src": "Sixth World Companion",
+"line": 11992
+},
+{
+"name": "Lamia",
+"type": "Positive",
+"karma": 40,
+"per": false,
+"raw": "40 Karma",
+"src": "Sixth World Companion",
+"line": 12027
+},
+{
+"name": "Loup-Garou",
+"type": "Positive",
+"karma": 30,
+"per": false,
+"raw": "30 Karma",
+"src": "Sixth World Companion",
+"line": 12041
+},
+{
+"name": "Mutaqua",
+"type": "Positive",
+"karma": 54,
+"per": false,
+"raw": "54 Karma (\u201310 Karma if character is already Awakened)",
+"src": "Sixth World Companion",
+"line": 12066
+},
+{
+"name": "Nibiinaabe",
+"type": "Positive",
+"karma": 32,
+"per": false,
+"raw": "32 Karma",
+"src": "Sixth World Companion",
+"line": 12089
+},
+{
+"name": "Nosferatu",
+"type": "Positive",
+"karma": 48,
+"per": false,
+"raw": "48 Karma (\u201310 Karma if character is already Awakened)",
+"src": "Sixth World Companion",
+"line": 12107
+},
+{
+"name": "Vampire",
+"type": "Positive",
+"karma": 27,
+"per": false,
+"raw": "27 Karma (+10 Karma for non-humans)",
+"src": "Sixth World Companion",
+"line": 12139
+},
+{
+"name": "Wendigo",
+"type": "Positive",
+"karma": 47,
+"per": false,
+"raw": "47 Karma (\u201310 Karma if character is already",
+"src": "Sixth World Companion",
+"line": 12210
+},
+{
+"name": "Carrier (Type)",
+"type": "Negative",
+"karma": 10,
+"per": false,
+"raw": "10 Karma",
+"src": "Sixth World Companion",
+"line": 12247
+},
+{
+"name": "Camouflage",
+"type": "Positive",
+"karma": 4,
+"per": false,
+"raw": "4 Karma",
+"src": "Sixth World Companion",
+"line": 12623
+},
+{
+"name": "Insulating Coat",
+"type": "Positive",
+"karma": 6,
+"per": false,
+"raw": "6 Karma",
+"src": "Sixth World Companion",
+"line": 12632
+},
+{
+"name": "Quills",
+"type": "Positive",
+"karma": 10,
+"per": false,
+"raw": "10 Karma",
+"src": "Sixth World Companion",
+"line": 12648
+},
+{
+"name": "Corrosive Spit",
+"type": "Positive",
+"karma": 4,
+"per": true,
+"raw": "4 Karma (per level)",
+"src": "Sixth World Companion",
+"line": 12673
+},
+{
+"name": "Defensive Secretion",
+"type": "Positive",
+"karma": 6,
+"per": false,
+"raw": "6 Karma",
+"src": "Sixth World Companion",
+"line": 12682
+},
+{
+"name": "Greasy Skin",
+"type": "Positive",
+"karma": 6,
+"per": false,
+"raw": "6 Karma",
+"src": "Sixth World Companion",
+"line": 12701
+},
+{
+"name": "Arcane Arrester",
+"type": "Positive",
+"karma": 8,
+"per": false,
+"raw": "8 Karma",
+"src": "Sixth World Companion",
+"line": 12748
+},
+{
+"name": "Climate Adaptation",
+"type": "Positive",
+"karma": 5,
+"per": true,
+"raw": "5 Karma (per level)",
+"src": "Sixth World Companion",
+"line": 12761
+},
+{
+"name": "Gills (Air)",
+"type": "Positive",
+"karma": 8,
+"per": false,
+"raw": "8 Karma",
+"src": "Sixth World Companion",
+"line": 12789
+},
+{
+"name": "Gills (Freshwater)",
+"type": "Positive",
+"karma": 8,
+"per": false,
+"raw": "8 Karma",
+"src": "Sixth World Companion",
+"line": 12797
+},
+{
+"name": "Gills (Saltwater)",
+"type": "Positive",
+"karma": 8,
+"per": false,
+"raw": "8 Karma",
+"src": "Sixth World Companion",
+"line": 12801
+},
+{
+"name": "Glamour",
+"type": "Positive",
+"karma": 12,
+"per": false,
+"raw": "12 Karma",
+"src": "Sixth World Companion",
+"line": 12805
+},
+{
+"name": null,
+"type": "Positive",
+"karma": 15,
+"per": false,
+"raw": "15 Karma",
+"src": "Sixth World Companion",
+"line": 12821
+},
+{
+"name": "Metahuman Traits",
+"type": "Positive",
+"karma": 8,
+"per": false,
+"raw": "8 Karma",
+"src": "Sixth World Companion",
+"line": 12832
+},
+{
+"name": "Nasty Vibe",
+"type": "Positive",
+"karma": 6,
+"per": false,
+"raw": "6 Karma",
+"src": "Sixth World Companion",
+"line": 12835
+},
+{
+"name": "Photometabolism",
+"type": "Positive",
+"karma": 4,
+"per": false,
+"raw": "4 Karma",
+"src": "Sixth World Companion",
+"line": 12842
+},
+{
+"name": "Tough Gut",
+"type": "Positive",
+"karma": 8,
+"per": false,
+"raw": "8 Karma",
+"src": "Sixth World Companion",
+"line": 12855
+},
+{
+"name": "Bark",
+"type": "Positive",
+"karma": 4,
+"per": false,
+"raw": "4 Karma",
+"src": "Sixth World Companion",
+"line": 12873
+},
+{
+"name": "Blubber",
+"type": "Positive",
+"karma": 3,
+"per": false,
+"raw": "3 Karma",
+"src": "Sixth World Companion",
+"line": 12880
+},
+{
+"name": "Camouflage (Basic)",
+"type": "Positive",
+"karma": 5,
+"per": false,
+"raw": "5 Karma",
+"src": "Sixth World Companion",
+"line": 12891
+},
+{
+"name": "Camouflage (Dynamic)",
+"type": "Positive",
+"karma": 10,
+"per": false,
+"raw": "10 Karma",
+"src": "Sixth World Companion",
+"line": 12904
+},
+{
+"name": "Dragon",
+"type": "Positive",
+"karma": 3,
+"per": false,
+"raw": "3 Karma",
+"src": "Sixth World Companion",
+"line": 12913
+},
+{
+"name": "Granite",
+"type": "Positive",
+"karma": 15,
+"per": false,
+"raw": "15 Karma",
+"src": "Sixth World Companion",
+"line": 12923
+},
+{
+"name": "Rhino",
+"type": "Positive",
+"karma": 8,
+"per": false,
+"raw": "8 Karma",
+"src": "Sixth World Companion",
+"line": 12932
+},
+{
+"name": "Thorns",
+"type": "Positive",
+"karma": 5,
+"per": false,
+"raw": "5 Karma",
+"src": "Sixth World Companion",
+"line": 12938
+},
+{
+"name": "Broadened Auditory Spectrum",
+"type": "Positive",
+"karma": 8,
+"per": false,
+"raw": "8 Karma (per type)",
+"src": "Sixth World Companion",
+"line": 12958
+},
+{
+"name": "Biosonar",
+"type": "Positive",
+"karma": 6,
+"per": false,
+"raw": "6 Karma",
+"src": "Sixth World Companion",
+"line": 12982
+},
+{
+"name": "Electrosense",
+"type": "Positive",
+"karma": 8,
+"per": false,
+"raw": "8 Karma",
+"src": "Sixth World Companion",
+"line": 13003
+},
+{
+"name": "Low-Light Vision",
+"type": "Positive",
+"karma": 8,
+"per": false,
+"raw": "8 Karma",
+"src": "Sixth World Companion",
+"line": 13021
+},
+{
+"name": "Magnetosense",
+"type": "Positive",
+"karma": 6,
+"per": false,
+"raw": "6 Karma",
+"src": "Sixth World Companion",
+"line": 13024
+},
+{
+"name": "Manasense",
+"type": "Positive",
+"karma": 8,
+"per": false,
+"raw": "8 Karma",
+"src": "Sixth World Companion",
+"line": 13056
+},
+{
+"name": "Balance Receptor",
+"type": "Positive",
+"karma": 4,
+"per": false,
+"raw": "4 Karma",
+"src": "Sixth World Companion",
+"line": 13066
+},
+{
+"name": "Thermographic Vision",
+"type": "Positive",
+"karma": 8,
+"per": false,
+"raw": "8 Karma",
+"src": "Sixth World Companion",
+"line": 13073
+},
+{
+"name": "Thermal Sense",
+"type": "Positive",
+"karma": 7,
+"per": false,
+"raw": "7 Karma",
+"src": "Sixth World Companion",
+"line": 13076
+},
+{
+"name": "Underwater Vision",
+"type": "Positive",
+"karma": 6,
+"per": false,
+"raw": "6 Karma",
+"src": "Sixth World Companion",
+"line": 13088
+},
+{
+"name": "Vomeronasal Gland",
+"type": "Positive",
+"karma": 6,
+"per": false,
+"raw": "6 Karma",
+"src": "Sixth World Companion",
+"line": 13096
+},
+{
+"name": "Metagenic Morphisms",
+"type": "Positive",
+"karma": 10,
+"per": false,
+"raw": "5, 10 Karma",
+"src": "Sixth World Companion",
+"line": 13120
+},
+{
+"name": "Beak, Standard",
+"type": "Positive",
+"karma": 9,
+"per": false,
+"raw": "9 Karma",
+"src": "Sixth World Companion",
+"line": 13143
+},
+{
+"name": "Beak, Raptor",
+"type": "Positive",
+"karma": 11,
+"per": false,
+"raw": "11 Karma",
+"src": "Sixth World Companion",
+"line": 13159
+},
+{
+"name": "Bicardiac",
+"type": "Positive",
+"karma": 5,
+"per": false,
+"raw": "5 Karma",
+"src": "Sixth World Companion",
+"line": 13164
+},
+{
+"name": "Bone Spikes",
+"type": "Positive",
+"karma": 10,
+"per": false,
+"raw": "10 Karma",
+"src": "Sixth World Companion",
+"line": 13177
+},
+{
+"name": "Celerity",
+"type": "Positive",
+"karma": 5,
+"per": false,
+"raw": "5 Karma",
+"src": "Sixth World Companion",
+"line": 13188
+},
+{
+"name": "Claws (Digging)",
+"type": "Positive",
+"karma": 8,
+"per": false,
+"raw": "8 Karma",
+"src": "Sixth World Companion",
+"line": 13200
+},
+{
+"name": "Claws (Razor)",
+"type": "Positive",
+"karma": 8,
+"per": false,
+"raw": "8 Karma",
+"src": "Sixth World Companion",
+"line": 13217
+},
+{
+"name": "Claws (Retractable)",
+"type": "Positive",
+"karma": 10,
+"per": false,
+"raw": "10 Karma",
+"src": "Sixth World Companion",
+"line": 13222
+},
+{
+"name": "Dermal Deposits",
+"type": "Positive",
+"karma": 7,
+"per": false,
+"raw": "7 Karma",
+"src": "Sixth World Companion",
+"line": 13228
+},
+{
+"name": "Elongated Limbs",
+"type": "Positive",
+"karma": 12,
+"per": false,
+"raw": "12 Karma",
+"src": "Sixth World Companion",
+"line": 13231
+},
+{
+"name": "Fangs",
+"type": "Positive",
+"karma": 4,
+"per": false,
+"raw": "4 Karma",
+"src": "Sixth World Companion",
+"line": 13234
+},
+{
+"name": "Frog Tongue",
+"type": "Positive",
+"karma": 8,
+"per": false,
+"raw": "8 Karma",
+"src": "Sixth World Companion",
+"line": 13239
+},
+{
+"name": "Functional Tail (Balance)",
+"type": "Positive",
+"karma": 6,
+"per": false,
+"raw": "6 Karma",
+"src": "Sixth World Companion",
+"line": 13270
+},
+{
+"name": "Functional Tail (Paddle)",
+"type": "Positive",
+"karma": 6,
+"per": false,
+"raw": "6 Karma",
+"src": "Sixth World Companion",
+"line": 13280
+},
+{
+"name": "Functional Tail (Prehensile)",
+"type": "Positive",
+"karma": 8,
+"per": false,
+"raw": "8 Karma",
+"src": "Sixth World Companion",
+"line": 13286
+},
+{
+"name": "Functional Tail (Thagomizer)",
+"type": "Positive",
+"karma": 10,
+"per": false,
+"raw": "10 Karma",
+"src": "Sixth World Companion",
+"line": 13300
+},
+{
+"name": "Functional Tail (Whip)",
+"type": "Positive",
+"karma": 10,
+"per": false,
+"raw": "10 Karma",
+"src": "Sixth World Companion",
+"line": 13307
+},
+{
+"name": "Functional Wings (Type 1)",
+"type": "Positive",
+"karma": 12,
+"per": false,
+"raw": "12 Karma",
+"src": "Sixth World Companion",
+"line": 13325
+},
+{
+"name": "Functional Wings (Type 2)",
+"type": "Positive",
+"karma": 20,
+"per": false,
+"raw": "20 Karma",
+"src": "Sixth World Companion",
+"line": 13338
+},
+{
+"name": "Goring Horns",
+"type": "Positive",
+"karma": 6,
+"per": false,
+"raw": "6 Karma",
+"src": "Sixth World Companion",
+"line": 13349
+},
+{
+"name": "Keen-Eared",
+"type": "Positive",
+"karma": 4,
+"per": false,
+"raw": "4 Karma",
+"src": "Sixth World Companion",
+"line": 13355
+},
+{
+"name": "Larger Tusks",
+"type": "Positive",
+"karma": 6,
+"per": false,
+"raw": "6 Karma",
+"src": "Sixth World Companion",
+"line": 13360
+},
+{
+"name": "Marsupial Pouch",
+"type": "Positive",
+"karma": 4,
+"per": false,
+"raw": "4 Karma",
+"src": "Sixth World Companion",
+"line": 13369
+},
+{
+"name": "Monkey Paws",
+"type": "Positive",
+"karma": 5,
+"per": false,
+"raw": "5 Karma",
+"src": "Sixth World Companion",
+"line": 13386
+},
+{
+"name": "Proboscis",
+"type": "Positive",
+"karma": 6,
+"per": false,
+"raw": "6 Karma",
+"src": "Sixth World Companion",
+"line": 13397
+},
+{
+"name": "Satyr Legs",
+"type": "Positive",
+"karma": 12,
+"per": false,
+"raw": "12 Karma",
+"src": "Sixth World Companion",
+"line": 13409
+},
+{
+"name": "Setae",
+"type": "Positive",
+"karma": 5,
+"per": false,
+"raw": "5 Karma",
+"src": "Sixth World Companion",
+"line": 13417
+},
+{
+"name": "Shiva Arms",
+"type": "Positive",
+"karma": 8,
+"per": true,
+"raw": "8 Karma (per level, maximum 3 levels)",
+"src": "Sixth World Companion",
+"line": 13427
+},
+{
+"name": "Webbed Digits",
+"type": "Positive",
+"karma": 4,
+"per": false,
+"raw": "4 Karma",
+"src": "Sixth World Companion",
+"line": 13450
+},
+{
+"name": "Avian",
+"type": "Negative",
+"karma": 4,
+"per": false,
+"raw": "4 Karma",
+"src": "Sixth World Companion",
+"line": 13476
+},
+{
+"name": "Canine/Feline",
+"type": "Negative",
+"karma": 4,
+"per": false,
+"raw": "4 Karma",
+"src": "Sixth World Companion",
+"line": 13483
+},
+{
+"name": "Cephalopod",
+"type": "Negative",
+"karma": 6,
+"per": false,
+"raw": "6 Karma",
+"src": "Sixth World Companion",
+"line": 13493
+},
+{
+"name": "Pachy (Rhino, Elephant, Hippo)",
+"type": "Negative",
+"karma": 5,
+"per": false,
+"raw": "5 Karma",
+"src": "Sixth World Companion",
+"line": 13502
+},
+{
+"name": "Asymmetric Deformity (Picasso/Mild)",
+"type": "Negative",
+"karma": 5,
+"per": false,
+"raw": "5 Karma",
+"src": "Sixth World Companion",
+"line": 13516
+},
+{
+"name": "Asymmetric Deformity (Quasimodo/Severe)",
+"type": "Negative",
+"karma": 15,
+"per": false,
+"raw": "15 Karma",
+"src": "Sixth World Companion",
+"line": 13525
+},
+{
+"name": "Broad Feet",
+"type": "Negative",
+"karma": 8,
+"per": false,
+"raw": "8 Karma",
+"src": "Sixth World Companion",
+"line": 13531
+},
+{
+"name": "Cyclopean Eye",
+"type": "Negative",
+"karma": 8,
+"per": false,
+"raw": "8 Karma",
+"src": "Sixth World Companion",
+"line": 13540
+},
+{
+"name": "Third Eye",
+"type": "Negative",
+"karma": 5,
+"per": false,
+"raw": "5 Karma",
+"src": "Sixth World Companion",
+"line": 13552
+},
+{
+"name": "Reflective Eyes",
+"type": "Negative",
+"karma": 4,
+"per": false,
+"raw": "4 Karma",
+"src": "Sixth World Companion",
+"line": 13560
+},
+{
+"name": "Astral Beacon",
+"type": "Negative",
+"karma": 10,
+"per": false,
+"raw": "10 Karma",
+"src": "Sixth World Companion",
+"line": 13572
+},
+{
+"name": "Critter Spook",
+"type": "Negative",
+"karma": 6,
+"per": false,
+"raw": "6 Karma",
+"src": "Sixth World Companion",
+"line": 13592
+},
+{
+"name": "Bioluminescence",
+"type": "Negative",
+"karma": 5,
+"per": false,
+"raw": "5 Karma",
+"src": "Sixth World Companion",
+"line": 13611
+},
+{
+"name": "Mad Eyes",
+"type": "Negative",
+"karma": 4,
+"per": false,
+"raw": "4 Karma",
+"src": "Sixth World Companion",
+"line": 13626
+},
+{
+"name": "Mood Hair",
+"type": "Negative",
+"karma": 4,
+"per": false,
+"raw": "4 Karma",
+"src": "Sixth World Companion",
+"line": 13635
+},
+{
+"name": "Striking Skin Pigmentation",
+"type": "Negative",
+"karma": 4,
+"per": false,
+"raw": "4 Karma",
+"src": "Sixth World Companion",
+"line": 13643
+},
+{
+"name": "Symbiosis",
+"type": "Negative",
+"karma": 10,
+"per": false,
+"raw": "10 Karma",
+"src": "Sixth World Companion",
+"line": 13651
+},
+{
+"name": "Unusual Hair",
+"type": "Negative",
+"karma": 2,
+"per": false,
+"raw": "2 Karma",
+"src": "Sixth World Companion",
+"line": 13693
+},
+{
+"name": "Impaired",
+"type": "Negative",
+"karma": 8,
+"per": true,
+"raw": "8 Karma per level",
+"src": "Sixth World Companion",
+"line": 13704
+},
+{
+"name": "Neoteny",
+"type": "Negative",
+"karma": 10,
+"per": false,
+"raw": "10 Karma",
+"src": "Sixth World Companion",
+"line": 13707
+},
+{
+"name": "Poor Healer",
+"type": "Negative",
+"karma": 8,
+"per": false,
+"raw": "8 Karma",
+"src": "Sixth World Companion",
+"line": 13723
+},
+{
+"name": "Progeria",
+"type": "Negative",
+"karma": 10,
+"per": false,
+"raw": "10 Karma",
+"src": "Sixth World Companion",
+"line": 13732
+},
+{
+"name": "Scent Gland",
+"type": "Negative",
+"karma": 4,
+"per": false,
+"raw": "4 Karma",
+"src": "Sixth World Companion",
+"line": 13748
+},
+{
+"name": "Stubby Arms",
+"type": "Negative",
+"karma": 10,
+"per": false,
+"raw": "10 Karma",
+"src": "Sixth World Companion",
+"line": 13761
+},
+{
+"name": "Cold-Blooded",
+"type": "Negative",
+"karma": 5,
+"per": false,
+"raw": "5 Karma",
+"src": "Sixth World Companion",
+"line": 13784
+},
+{
+"name": "Feathers",
+"type": "Negative",
+"karma": 4,
+"per": false,
+"raw": "4 Karma",
+"src": "Sixth World Companion",
+"line": 13804
+},
+{
+"name": "Hairless",
+"type": "Negative",
+"karma": 4,
+"per": false,
+"raw": "4 Karma",
+"src": "Sixth World Companion",
+"line": 13813
+},
+{
+"name": "Insectoid Features",
+"type": "Negative",
+"karma": 6,
+"per": false,
+"raw": "6 Karma",
+"src": "Sixth World Companion",
+"line": 13837
+},
+{
+"name": "Scales",
+"type": "Negative",
+"karma": 6,
+"per": false,
+"raw": "6 Karma",
+"src": "Sixth World Companion",
+"line": 13855
+},
+{
+"name": "Vestigial Tail",
+"type": "Negative",
+"karma": 4,
+"per": false,
+"raw": "4 Karma",
+"src": "Sixth World Companion",
+"line": 13875
+},
+{
+"name": "Berserker",
+"type": "Negative",
+"karma": 8,
+"per": false,
+"raw": "8 Karma",
+"src": "Sixth World Companion",
+"line": 13897
+},
+{
+"name": "Neuralgia",
+"type": "Negative",
+"karma": 6,
+"per": false,
+"raw": "6 Karma",
+"src": "Sixth World Companion",
+"line": 13915
+},
+{
+"name": "Nocturnal",
+"type": "Negative",
+"karma": 8,
+"per": false,
+"raw": "8 Karma",
+"src": "Sixth World Companion",
+"line": 13923
+},
+{
+"name": "Augmentation Acclimation",
+"type": "Positive",
+"karma": 2,
+"per": true,
+"raw": "2 Karma per level (max 10 levels). You",
+"src": "Sixth World Companion",
+"line": 14205
+},
+{
+"name": "Bravado",
+"type": "Positive",
+"karma": 6,
+"per": false,
+"raw": "6 Karma",
+"src": "Sixth World Companion",
+"line": 14221
+},
+{
+"name": "Critter Dominator",
+"type": "Positive",
+"karma": 10,
+"per": false,
+"raw": "10 Karma",
+"src": "Sixth World Companion",
+"line": 14229
+},
+{
+"name": "Critter Trainer",
+"type": "Positive",
+"karma": 10,
+"per": false,
+"raw": "10 Karma",
+"src": "Sixth World Companion",
+"line": 14249
+},
+{
+"name": "Cyberjack Maximization",
+"type": "Positive",
+"karma": 12,
+"per": false,
+"raw": "12 Karma",
+"src": "Sixth World Companion",
+"line": 14273
+},
+{
+"name": "Cyborg",
+"type": "Positive",
+"karma": 5,
+"per": true,
+"raw": "5 Karma per level (max 10 levels)",
+"src": "Sixth World Companion",
+"line": 14281
+},
+{
+"name": null,
+"type": "Positive",
+"karma": 7,
+"per": false,
+"raw": "7 Karma",
+"src": "Sixth World Companion",
+"line": 14295
+},
+{
+"name": "Extended Overdrive",
+"type": "Positive",
+"karma": 6,
+"per": false,
+"raw": "6 Karma per Level",
+"src": "Sixth World Companion",
+"line": 14308
+},
+{
+"name": "Focused Ambition",
+"type": "Positive",
+"karma": 6,
+"per": false,
+"raw": "6 Karma",
+"src": "Sixth World Companion",
+"line": 14318
+},
+{
+"name": "Inspire Competence",
+"type": "Positive",
+"karma": 11,
+"per": false,
+"raw": "11 Karma",
+"src": "Sixth World Companion",
+"line": 14331
+},
+{
+"name": "Many Talents",
+"type": "Positive",
+"karma": 18,
+"per": false,
+"raw": "18 Karma",
+"src": "Sixth World Companion",
+"line": 14351
+},
+{
+"name": "Many Skills",
+"type": "Positive",
+"karma": 18,
+"per": false,
+"raw": "18 Karma",
+"src": "Sixth World Companion",
+"line": 14359
+},
+{
+"name": "Martial Arts Prodigy",
+"type": "Positive",
+"karma": 14,
+"per": false,
+"raw": "14 Karma",
+"src": "Sixth World Companion",
+"line": 14365
+},
+{
+"name": "Maximum Overdrive",
+"type": "Positive",
+"karma": 7,
+"per": false,
+"raw": "7 Karma",
+"src": "Sixth World Companion",
+"line": 14376
+},
+{
+"name": "More Machine",
+"type": "Positive",
+"karma": 5,
+"per": false,
+"raw": "5 Karma",
+"src": "Sixth World Companion",
+"line": 14387
+},
+{
+"name": "Muscles",
+"type": "Positive",
+"karma": 6,
+"per": false,
+"raw": "6 Karma",
+"src": "Sixth World Companion",
+"line": 14400
+},
+{
+"name": "Polyglot",
+"type": "Positive",
+"karma": 4,
+"per": false,
+"raw": "4 Karma",
+"src": "Sixth World Companion",
+"line": 14407
+},
+{
+"name": "Relentless Tracker",
+"type": "Positive",
+"karma": 6,
+"per": false,
+"raw": "6 Karma",
+"src": "Sixth World Companion",
+"line": 14416
+},
+{
+"name": "Rote Alchemist",
+"type": "Positive",
+"karma": 10,
+"per": false,
+"raw": "10 Karma",
+"src": "Sixth World Companion",
+"line": 14424
+},
+{
+"name": "Software Optimization",
+"type": "Positive",
+"karma": 10,
+"per": false,
+"raw": "10 Karma",
+"src": "Sixth World Companion",
+"line": 14437
+},
+{
+"name": "Soothing Static",
+"type": "Positive",
+"karma": 4,
+"per": false,
+"raw": "4 Karma",
+"src": "Sixth World Companion",
+"line": 14446
+},
+{
+"name": "Spell Components",
+"type": "Positive",
+"karma": 12,
+"per": false,
+"raw": "12 Karma",
+"src": "Sixth World Companion",
+"line": 14457
+},
+{
+"name": "Team Player",
+"type": "Positive",
+"karma": 10,
+"per": false,
+"raw": "10 Karma",
+"src": "Sixth World Companion",
+"line": 14467
+},
+{
+"name": "Teflon Coated",
+"type": "Positive",
+"karma": 12,
+"per": false,
+"raw": "12 Karma",
+"src": "Sixth World Companion",
+"line": 14477
+},
+{
+"name": "All Business",
+"type": "Negative",
+"karma": 8,
+"per": false,
+"raw": "8 Karma",
+"src": "Sixth World Companion",
+"line": 14500
+},
+{
+"name": "Bad Back",
+"type": "Negative",
+"karma": 12,
+"per": false,
+"raw": "12 Karma",
+"src": "Sixth World Companion",
+"line": 14510
+},
+{
+"name": "Borrowed Time",
+"type": "Negative",
+"karma": 25,
+"per": false,
+"raw": "25 Karma",
+"src": "Sixth World Companion",
+"line": 14522
+},
+{
+"name": "Bounty",
+"type": "Negative",
+"karma": 10,
+"per": false,
+"raw": "10 Karma",
+"src": "Sixth World Companion",
+"line": 14547
+},
+{
+"name": "Chronic Pain",
+"type": "Negative",
+"karma": 15,
+"per": false,
+"raw": "15 Karma",
+"src": "Sixth World Companion",
+"line": 14560
+},
+{
+"name": "Combat Junkie",
+"type": "Negative",
+"karma": 6,
+"per": false,
+"raw": "6 Karma",
+"src": "Sixth World Companion",
+"line": 14576
+},
+{
+"name": "Cyber Psychosis",
+"type": "Negative",
+"karma": 8,
+"per": true,
+"raw": "8 Karma per level (max level 3)",
+"src": "Sixth World Companion",
+"line": 14594
+},
+{
+"name": "Finesse",
+"type": "Negative",
+"karma": 7,
+"per": false,
+"raw": "7 Karma",
+"src": "Sixth World Companion",
+"line": 14611
+},
+{
+"name": "Gear Acquisition Syndrome",
+"type": "Negative",
+"karma": 5,
+"per": false,
+"raw": "5 Karma/level (max level 3)",
+"src": "Sixth World Companion",
+"line": 14620
+},
+{
+"name": "Glitchy",
+"type": "Negative",
+"karma": 12,
+"per": false,
+"raw": "12 Karma",
+"src": "Sixth World Companion",
+"line": 14635
+},
+{
+"name": "Gourmand",
+"type": "Negative",
+"karma": 5,
+"per": false,
+"raw": "5 Karma",
+"src": "Sixth World Companion",
+"line": 14642
+},
+{
+"name": "Hooder",
+"type": "Negative",
+"karma": 5,
+"per": false,
+"raw": "5 Karma/level (max level 3)",
+"src": "Sixth World Companion",
+"line": 14652
+},
+{
+"name": "Hunted",
+"type": "Negative",
+"karma": 5,
+"per": true,
+"raw": "5 Karma per level (max level 5)",
+"src": "Sixth World Companion",
+"line": 14671
+},
+{
+"name": "Indecisive",
+"type": "Negative",
+"karma": 11,
+"per": false,
+"raw": "11 Karma",
+"src": "Sixth World Companion",
+"line": 14686
+},
+{
+"name": "Injury Prone",
+"type": "Negative",
+"karma": 15,
+"per": false,
+"raw": "15 Karma",
+"src": "Sixth World Companion",
+"line": 14694
+},
+{
+"name": "Killer",
+"type": "Negative",
+"karma": 4,
+"per": false,
+"raw": "4 Karma",
+"src": "Sixth World Companion",
+"line": 14702
+},
+{
+"name": "Limited Attributes",
+"type": "Negative",
+"karma": 5,
+"per": false,
+"raw": "5 Karma",
+"src": "Sixth World Companion",
+"line": 14719
+},
+{
+"name": "Limited Skills",
+"type": "Negative",
+"karma": 5,
+"per": false,
+"raw": "5 Karma",
+"src": "Sixth World Companion",
+"line": 14730
+},
+{
+"name": "Momentous Misfortune",
+"type": "Negative",
+"karma": 25,
+"per": false,
+"raw": "25 Karma",
+"src": "Sixth World Companion",
+"line": 14740
+},
+{
+"name": "Non-Lethal",
+"type": "Negative",
+"karma": 5,
+"per": false,
+"raw": "5 Karma",
+"src": "Sixth World Companion",
+"line": 14746
+},
+{
+"name": "Stim Patch Allergy",
+"type": "Negative",
+"karma": 10,
+"per": false,
+"raw": "10 Karma",
+"src": "Sixth World Companion",
+"line": 14753
+},
+{
+"name": "Toxin Susceptibility",
+"type": "Negative",
+"karma": 2,
+"per": false,
+"raw": "2 Karma",
+"src": "Sixth World Companion",
+"line": 14763
+},
+{
+"name": "Trust Issues",
+"type": "Negative",
+"karma": 10,
+"per": false,
+"raw": "10 Karma",
+"src": "Sixth World Companion",
+"line": 14775
+},
+{
+"name": "Twitchy",
+"type": "Negative",
+"karma": 5,
+"per": false,
+"raw": "5 Karma",
+"src": "Sixth World Companion",
+"line": 14786
+},
+{
+"name": "Critter Bond: Initial Bond",
+"type": "Positive",
+"karma": 10,
+"per": false,
+"raw": "10 Karma",
+"src": "Sixth World Companion",
+"line": 14826
+},
+{
+"name": "Critter Bond: Greater Bond",
+"type": "Positive",
+"karma": 10,
+"per": false,
+"raw": "10 Karma",
+"src": "Sixth World Companion",
+"line": 14853
+},
+{
+"name": "Obsession: Consumed",
+"type": "Negative",
+"karma": 15,
+"per": false,
+"raw": "15 Karma",
+"src": "Sixth World Companion",
+"line": 14972
+},
+{
+"name": "An Extension of Yourself",
+"type": "Positive",
+"karma": 10,
+"per": false,
+"raw": "10 Karma",
+"src": "Sixth World Companion",
+"line": 15058
+},
+{
+"name": "Customization",
+"type": "Positive",
+"karma": 5,
+"per": false,
+"raw": "5 Karma per customization",
+"src": "Sixth World Companion",
+"line": 15071
+},
+{
+"name": "Own Qualities",
+"type": "Positive",
+"karma": 7,
+"per": false,
+"raw": "7 Karma.",
+"src": "Sixth World Companion",
+"line": 16889
+},
+{
+"name": null,
+"type": "Positive",
+"karma": 12,
+"per": false,
+"raw": "12 Karma.",
+"src": "Sixth World Companion",
+"line": 16890
+},
+{
+"name": null,
+"type": "Positive",
+"karma": 10,
+"per": false,
+"raw": "10 Karma.",
+"src": "Sixth World Companion",
+"line": 16948
+},
+{
+"name": null,
+"type": "Positive",
+"karma": 4,
+"per": false,
+"raw": "4 Karma.",
+"src": "Sixth World Companion",
+"line": 16982
+},
+{
+"name": null,
+"type": "Positive",
+"karma": 4,
+"per": false,
+"raw": "4 Karma.",
+"src": "Sixth World Companion",
+"line": 16986
+},
+{
+"name": null,
+"type": "Positive",
+"karma": 10,
+"per": false,
+"raw": "10 Karma.",
+"src": "Sixth World Companion",
+"line": 16987
+},
+{
+"name": null,
+"type": "Positive",
+"karma": 8,
+"per": false,
+"raw": "8 Karma.",
+"src": "Sixth World Companion",
+"line": 16988
+},
+{
+"name": null,
+"type": "Positive",
+"karma": 8,
+"per": false,
+"raw": "8 Karma.",
+"src": "Sixth World Companion",
+"line": 16991
+},
+{
+"name": null,
+"type": "Negative",
+"karma": 8,
+"per": false,
+"raw": "8 Karma.",
+"src": "Sixth World Companion",
+"line": 17018
+},
+{
+"name": null,
+"type": "Negative",
+"karma": 10,
+"per": false,
+"raw": "10 Karma.",
+"src": "Sixth World Companion",
+"line": 17026
+},
+{
+"name": null,
+"type": "Negative",
+"karma": 10,
+"per": false,
+"raw": "10 Karma.",
+"src": "Sixth World Companion",
+"line": 17028
+},
+{
+"name": null,
+"type": "Negative",
+"karma": 2,
+"per": false,
+"raw": "2 Karma. (ex. Allergy levels)",
+"src": "Sixth World Companion",
+"line": 17030
+},
+{
+"name": null,
+"type": "Negative",
+"karma": 2,
+"per": false,
+"raw": "2 Karma (ex. Allergy levels)",
+"src": "Sixth World Companion",
+"line": 17032
+},
+{
+"name": null,
+"type": "Negative",
+"karma": 1,
+"per": false,
+"raw": "1 Karma per percent. (ex.",
+"src": "Sixth World Companion",
+"line": 17033
+},
+{
+"name": "Dependents, SINner)",
+"type": "Negative",
+"karma": 6,
+"per": false,
+"raw": "6 Karma.",
+"src": "Sixth World Companion",
+"line": 17036
+},
+{
+"name": null,
+"type": "Negative",
+"karma": 2,
+"per": false,
+"raw": "2 Karma. (ex. Distinctive Style,",
+"src": "Sixth World Companion",
+"line": 17038
+},
+{
+"name": "Always Late)",
+"type": "Negative",
+"karma": 3,
+"per": false,
+"raw": "3 Karma.",
+"src": "Sixth World Companion",
+"line": 17043
+},
+{
+"name": null,
+"type": "Negative",
+"karma": 8,
+"per": false,
+"raw": "8 Karma.",
+"src": "Sixth World Companion",
+"line": 17044
+},
+{
+"name": null,
+"type": "Negative",
+"karma": 8,
+"per": false,
+"raw": "8 Karma.",
+"src": "Sixth World Companion",
+"line": 17046
+},
+{
+"name": null,
+"type": "Negative",
+"karma": 4,
+"per": false,
+"raw": "4 Karma. (Spirit/Sprite Bane)",
+"src": "Sixth World Companion",
+"line": 17048
+},
+{
+"name": "Tactical Genius",
+"type": "Positive",
+"karma": 5,
+"per": false,
+"raw": "5 Karma",
+"src": "Sixth World Companion",
+"line": 17055
+},
+{
+"name": "Natural Born Follower",
+"type": "Negative",
+"karma": 12,
+"per": false,
+"raw": "12 Karma",
+"src": "Sixth World Companion",
+"line": 17065
+},
+{
+"name": "Logical Problem Solver",
+"type": "Positive",
+"karma": 12,
+"per": false,
+"raw": "12 Karma",
+"src": "Sixth World Companion",
+"line": 17077
+},
+{
+"name": "Affiliation (Group)",
+"type": "Positive",
+"karma": 0,
+"per": false,
+"raw": "\u20131 LP/Level (maximum 3 levels) Game Effect",
+"src": "Sixth World Companion",
+"line": 19844
+},
+{
+"name": "Infestation",
+"type": "Positive",
+"karma": 0,
+"per": false,
+"raw": "\u20131 LP/level Game Effect",
+"src": "Sixth World Companion",
+"line": 19951
+},
+{
+"name": "New Positive",
+"type": "Positive",
+"karma": 5,
+"per": false,
+"raw": "5 Karma",
+"src": "Smooth Operations (Core Face Rulebook)",
+"line": 4818
+},
+{
+"name": "Authoritative Tone",
+"type": "Positive",
+"karma": 0,
+"per": true,
+"raw": "0.5 PP per level Activation: Major Action",
+"src": "Smooth Operations (Core Face Rulebook)",
+"line": 11480
+},
+{
+"name": "Calming Voice",
+"type": "Positive",
+"karma": 0,
+"per": true,
+"raw": "0.5 PP per level Activation: Major Action",
+"src": "Smooth Operations (Core Face Rulebook)",
+"line": 11491
+},
+{
+"name": "Activation: Passive",
+"type": "Positive",
+"karma": 0,
+"per": true,
+"raw": "0.25 PP per level (max 4 levels) Activation: Major Action",
+"src": "Smooth Operations (Core Face Rulebook)",
+"line": 11514
+},
+{
+"name": "Lie Detector",
+"type": "Positive",
+"karma": 0,
+"per": true,
+"raw": "0.25 PP per level Activation: Passive",
+"src": "Smooth Operations (Core Face Rulebook)",
+"line": 11531
+},
+{
+"name": "Air of Superiority",
+"type": "Positive",
+"karma": 5,
+"per": false,
+"raw": "5 Karma",
+"src": "Smooth Operations (Core Face Rulebook)",
+"line": 16565
+},
+{
+"name": "Combat Commander",
+"type": "Positive",
+"karma": 8,
+"per": false,
+"raw": "8 Karma",
+"src": "Smooth Operations (Core Face Rulebook)",
+"line": 16575
+},
+{
+"name": "Damage Control",
+"type": "Positive",
+"karma": 11,
+"per": false,
+"raw": "11 Karma",
+"src": "Smooth Operations (Core Face Rulebook)",
+"line": 16617
+},
+{
+"name": "Dream Work",
+"type": "Positive",
+"karma": 5,
+"per": false,
+"raw": "5 Karma",
+"src": "Smooth Operations (Core Face Rulebook)",
+"line": 16638
+},
+{
+"name": "False Tell",
+"type": "Positive",
+"karma": 5,
+"per": false,
+"raw": "5 Karma",
+"src": "Smooth Operations (Core Face Rulebook)",
+"line": 16654
+},
+{
+"name": "Fast Friend",
+"type": "Positive",
+"karma": 8,
+"per": false,
+"raw": "8 Karma",
+"src": "Smooth Operations (Core Face Rulebook)",
+"line": 16673
+},
+{
+"name": "Flirt",
+"type": "Positive",
+"karma": 5,
+"per": false,
+"raw": "5 Karma",
+"src": "Smooth Operations (Core Face Rulebook)",
+"line": 16684
+},
+{
+"name": "Gambler",
+"type": "Positive",
+"karma": 10,
+"per": false,
+"raw": "10 Karma",
+"src": "Smooth Operations (Core Face Rulebook)",
+"line": 16692
+},
+{
+"name": "Honest Face",
+"type": "Positive",
+"karma": 9,
+"per": false,
+"raw": "9 Karma",
+"src": "Smooth Operations (Core Face Rulebook)",
+"line": 16729
+},
+{
+"name": "Impeccable Style",
+"type": "Positive",
+"karma": 5,
+"per": true,
+"raw": "5 Karma per level (1 to 4)",
+"src": "Smooth Operations (Core Face Rulebook)",
+"line": 16737
+},
+{
+"name": "Interrogator",
+"type": "Positive",
+"karma": 6,
+"per": false,
+"raw": "6 Karma",
+"src": "Smooth Operations (Core Face Rulebook)",
+"line": 16746
+},
+{
+"name": "Master of Rhetoric",
+"type": "Positive",
+"karma": 5,
+"per": true,
+"raw": "5 Karma per level (1 to 3)",
+"src": "Smooth Operations (Core Face Rulebook)",
+"line": 16781
+},
+{
+"name": "Mean Look",
+"type": "Positive",
+"karma": 8,
+"per": false,
+"raw": "8 Karma",
+"src": "Smooth Operations (Core Face Rulebook)",
+"line": 16791
+},
+{
+"name": "Orator",
+"type": "Positive",
+"karma": 4,
+"per": false,
+"raw": "4 Karma",
+"src": "Smooth Operations (Core Face Rulebook)",
+"line": 16809
+},
+{
+"name": "Poker Face",
+"type": "Positive",
+"karma": 6,
+"per": false,
+"raw": "6 Karma",
+"src": "Smooth Operations (Core Face Rulebook)",
+"line": 16841
+},
+{
+"name": "Practiced Paranoia",
+"type": "Positive",
+"karma": 4,
+"per": false,
+"raw": "4 Karma",
+"src": "Smooth Operations (Core Face Rulebook)",
+"line": 16849
+},
+{
+"name": "Scathing Rebuke",
+"type": "Positive",
+"karma": 13,
+"per": false,
+"raw": "13 Karma",
+"src": "Smooth Operations (Core Face Rulebook)",
+"line": 16856
+},
+{
+"name": "Maneuver Upgrade",
+"type": "Positive",
+"karma": 6,
+"per": false,
+"raw": "6 Karma",
+"src": "Smooth Operations (Core Face Rulebook)",
+"line": 16891
+},
+{
+"name": "Social Style",
+"type": "Positive",
+"karma": 7,
+"per": true,
+"raw": "7 Karma per level (1 to Charisma attribute)",
+"src": "Smooth Operations (Core Face Rulebook)",
+"line": 16914
+},
+{
+"name": "Stiff Upper Lip",
+"type": "Positive",
+"karma": 9,
+"per": false,
+"raw": "9 Karma",
+"src": "Smooth Operations (Core Face Rulebook)",
+"line": 16922
+},
+{
+"name": "Anti-Augmentation Bias",
+"type": "Negative",
+"karma": 13,
+"per": false,
+"raw": "13 Karma (6 Karma if you also have the          165",
+"src": "Smooth Operations (Core Face Rulebook)",
+"line": 16947
+},
+{
+"name": "Bad Liar",
+"type": "Negative",
+"karma": 6,
+"per": false,
+"raw": "6 Karma",
+"src": "Smooth Operations (Core Face Rulebook)",
+"line": 16963
+},
+{
+"name": "Brittle Composure",
+"type": "Negative",
+"karma": 4,
+"per": false,
+"raw": "4 Karma",
+"src": "Smooth Operations (Core Face Rulebook)",
+"line": 16969
+},
+{
+"name": "Easy Mark",
+"type": "Negative",
+"karma": 4,
+"per": false,
+"raw": "4 Karma",
+"src": "Smooth Operations (Core Face Rulebook)",
+"line": 16983
+},
+{
+"name": "Hot Mess",
+"type": "Negative",
+"karma": 2,
+"per": true,
+"raw": "2 Karma per level (1 to 4)",
+"src": "Smooth Operations (Core Face Rulebook)",
+"line": 16990
+},
+{
+"name": "Out of Favor",
+"type": "Negative",
+"karma": 5,
+"per": false,
+"raw": "5 Karma",
+"src": "Smooth Operations (Core Face Rulebook)",
+"line": 17011
+},
+{
+"name": "Peer Pressure",
+"type": "Negative",
+"karma": 5,
+"per": false,
+"raw": "5 Karma",
+"src": "Smooth Operations (Core Face Rulebook)",
+"line": 17019
+},
+{
+"name": "Supportive Follower",
+"type": "Negative",
+"karma": 5,
+"per": false,
+"raw": "5 Karma",
+"src": "Smooth Operations (Core Face Rulebook)",
+"line": 17028
+},
+{
+"name": "Teetotaler",
+"type": "Negative",
+"karma": 5,
+"per": false,
+"raw": "5 Karma",
+"src": "Smooth Operations (Core Face Rulebook)",
+"line": 17040
+},
+{
+"name": "Zero Sum Mentality",
+"type": "Negative",
+"karma": 11,
+"per": false,
+"raw": "11 Karma",
+"src": "Smooth Operations (Core Face Rulebook)",
+"line": 17055
+},
+{
+"name": "Long Con Pool",
+"type": "Positive",
+"karma": 3,
+"per": true,
+"raw": "3 Karma per level (max level 2\u2013for now)",
+"src": "Smooth Operations (Core Face Rulebook)",
+"line": 17123
+},
+{
+"name": "Contact Network",
+"type": "Positive",
+"karma": 9,
+"per": false,
+"raw": "9 Karma",
+"src": "Smooth Operations (Core Face Rulebook)",
+"line": 17268
+},
+{
+"name": "Network Connections",
+"type": "Positive",
+"karma": 7,
+"per": false,
+"raw": "7 Karma",
+"src": "Smooth Operations (Core Face Rulebook)",
+"line": 17298
+},
+{
+"name": "Network Synergy",
+"type": "Positive",
+"karma": 5,
+"per": false,
+"raw": "5 Karma",
+"src": "Smooth Operations (Core Face Rulebook)",
+"line": 17334
+},
+{
+"name": "Close-Minded Summoner",
+"type": "Negative",
+"karma": 3,
+"per": true,
+"raw": "3 Karma per level,",
+"src": "Street Wyrd",
+"line": 2332
+},
+{
+"name": "Aid Sorcery",
+"type": "Positive",
+"karma": 0,
+"per": true,
+"raw": "0.5 PP per level Activation: Major Action (Minor to maintain",
+"src": "Street Wyrd",
+"line": 7780
+},
+{
+"name": "Animal Empathy",
+"type": "Positive",
+"karma": 0,
+"per": true,
+"raw": "0.5 PP per level (max 2 levels) Activation: Passive",
+"src": "Street Wyrd",
+"line": 7815
+},
+{
+"name": "Attribute Boost: Mental",
+"type": "Positive",
+"karma": 0,
+"per": true,
+"raw": "0.25 PP per level Activation: Major Action",
+"src": "Street Wyrd",
+"line": 7828
+},
+{
+"name": "Berserk",
+"type": "Positive",
+"karma": 0,
+"per": true,
+"raw": "1 PP per level Activation: Minor Action",
+"src": "Street Wyrd",
+"line": 7850
+},
+{
+"name": "Cloak",
+"type": "Positive",
+"karma": 0,
+"per": true,
+"raw": "0.25 PP per level Activation: Passive",
+"src": "Street Wyrd",
+"line": 7907
+},
+{
+"name": "Commanding Voice",
+"type": "Positive",
+"karma": 0,
+"per": true,
+"raw": "1.5 PP per level Activation: Major Action",
+"src": "Street Wyrd",
+"line": 7914
+},
+{
+"name": "Cool Resolve",
+"type": "Positive",
+"karma": 0,
+"per": true,
+"raw": "0.25 PP per level Activation: Passive",
+"src": "Street Wyrd",
+"line": 7953
+},
+{
+"name": "Cosmetic Control",
+"type": "Positive",
+"karma": 0,
+"per": true,
+"raw": "1 PP per level (max 2 levels) Activation: Major Action",
+"src": "Street Wyrd",
+"line": 7965
+},
+{
+"name": "Countermagic",
+"type": "Positive",
+"karma": 0,
+"per": true,
+"raw": "0.5 PP per level Activation: Minor Action",
+"src": "Street Wyrd",
+"line": 8019
+},
+{
+"name": "Counterstrike",
+"type": "Positive",
+"karma": 0,
+"per": true,
+"raw": "0.5 per level Activation: Minor Action",
+"src": "Street Wyrd",
+"line": 8026
+},
+{
+"name": "Dash",
+"type": "Positive",
+"karma": 0,
+"per": true,
+"raw": "0.25 PP per level Activation: Minor Action",
+"src": "Street Wyrd",
+"line": 8041
+},
+{
+"name": "Distance Grasp",
+"type": "Positive",
+"karma": 0,
+"per": true,
+"raw": "0.5 PP per level Activation: Minor Action",
+"src": "Street Wyrd",
+"line": 8048
+},
+{
+"name": "(Element)",
+"type": "Positive",
+"karma": 0,
+"per": true,
+"raw": "0.5 PP per level Activation: Minor Action",
+"src": "Street Wyrd",
+"line": 8144
+},
+{
+"name": "Freefall",
+"type": "Positive",
+"karma": 0,
+"per": true,
+"raw": "0.25 per level (max 3 levels) Activation: Passive",
+"src": "Street Wyrd",
+"line": 8251
+},
+{
+"name": "Great Leap",
+"type": "Positive",
+"karma": 0,
+"per": true,
+"raw": "0.25 per level Activation: Minor Action",
+"src": "Street Wyrd",
+"line": 8258
+},
+{
+"name": "Improved Mental Attribute",
+"type": "Positive",
+"karma": 0,
+"per": true,
+"raw": "1 PP per level Activation: Passive",
+"src": "Street Wyrd",
+"line": 8270
+},
+{
+"name": "Iron Will",
+"type": "Positive",
+"karma": 0,
+"per": true,
+"raw": "0.25 PP per level Activation: Passive",
+"src": "Street Wyrd",
+"line": 8279
+},
+{
+"name": "Kinesics Mastery",
+"type": "Positive",
+"karma": 0,
+"per": true,
+"raw": "0.25 PP per level Activation: Passive                       ",
+"src": "Street Wyrd",
+"line": 8289
+},
+{
+"name": "Living Focus",
+"type": "Positive",
+"karma": 0,
+"per": true,
+"raw": "1 PP per level Activation: Passive",
+"src": "Street Wyrd",
+"line": 8322
+},
+{
+"name": "Momentum",
+"type": "Positive",
+"karma": 0,
+"per": true,
+"raw": "0.25 PP per level Activation: Passive",
+"src": "Street Wyrd",
+"line": 8412
+},
+{
+"name": "Nimble Fingers",
+"type": "Positive",
+"karma": 0,
+"per": true,
+"raw": "0.25 PP per level Activation: Passive",
+"src": "Street Wyrd",
+"line": 8451
+},
+{
+"name": "Penetrating Strike",
+"type": "Positive",
+"karma": 0,
+"per": true,
+"raw": "0.25 PP per level Activation: Passive",
+"src": "Street Wyrd",
+"line": 8496
+},
+{
+"name": "Power Throw",
+"type": "Positive",
+"karma": 0,
+"per": true,
+"raw": "0.5 PP per level Activation: Passive",
+"src": "Street Wyrd",
+"line": 8503
+},
+{
+"name": "Side Step",
+"type": "Positive",
+"karma": 0,
+"per": true,
+"raw": "0.25 PP per level Activation: Passive",
+"src": "Street Wyrd",
+"line": 8549
+},
+{
+"name": "Spell Shroud",
+"type": "Positive",
+"karma": 0,
+"per": true,
+"raw": "0.25 PP per level Activation: Passive",
+"src": "Street Wyrd",
+"line": 8563
+},
+{
+"name": "(Attribute)",
+"type": "Positive",
+"karma": 7,
+"per": false,
+"raw": "7 Karma",
+"src": "Street Wyrd",
+"line": 11719
+},
+{
+"name": "Scholastic Mage",
+"type": "Positive",
+"karma": 1,
+"per": false,
+"raw": "1 Karma or 1,000 nuyen per Knowledge skill",
+"src": "Street Wyrd",
+"line": 11741
+},
+{
+"name": "Shamanic Mask",
+"type": "Positive",
+"karma": 4,
+"per": false,
+"raw": "4 Karma",
+"src": "Street Wyrd",
+"line": 11760
+},
+{
+"name": "Pusillanimous Summoner",
+"type": "Negative",
+"karma": 8,
+"per": false,
+"raw": "8 Karma",
+"src": "Street Wyrd",
+"line": 11791
+},
+{
+"name": "Possession Tradition",
+"type": "Negative",
+"karma": 10,
+"per": false,
+"raw": "10 Karma",
+"src": "Street Wyrd",
+"line": 11808
+},
+{
+"name": "Representation I/II",
+"type": "Negative",
+"karma": 8,
+"per": false,
+"raw": "5/8 Karma",
+"src": "Street Wyrd",
+"line": 11820
+},
+{
+"name": "Clever Critter",
+"type": "Positive",
+"karma": 2,
+"per": false,
+"raw": "2 Karma",
+"src": "Wild Life (Core Critter Rulebook)",
+"line": 17690
+},
+{
+"name": "Eager to Please",
+"type": "Positive",
+"karma": 2,
+"per": false,
+"raw": "2 Karma (1 Karma for dogs)",
+"src": "Wild Life (Core Critter Rulebook)",
+"line": 17701
+},
+{
+"name": "(Specify a Skill or Attribute)",
+"type": "Positive",
+"karma": 5,
+"per": false,
+"raw": "5 Karma",
+"src": "Wild Life (Core Critter Rulebook)",
+"line": 17710
+},
+{
+"name": "Low Maintenance",
+"type": "Positive",
+"karma": 1,
+"per": false,
+"raw": "1 Karma",
+"src": "Wild Life (Core Critter Rulebook)",
+"line": 17721
+},
+{
+"name": "Receptive to Training",
+"type": "Positive",
+"karma": 3,
+"per": false,
+"raw": "3 Karma/level (max level = critter\u2019s",
+"src": "Wild Life (Core Critter Rulebook)",
+"line": 17730
+},
+{
+"name": "Too Cute",
+"type": "Positive",
+"karma": 2,
+"per": false,
+"raw": "2 Karma",
+"src": "Wild Life (Core Critter Rulebook)",
+"line": 17740
+},
+{
+"name": "Vigilant",
+"type": "Positive",
+"karma": 3,
+"per": false,
+"raw": "3 Karma",
+"src": "Wild Life (Core Critter Rulebook)",
+"line": 17756
+},
+{
+"name": "Wild Soul",
+"type": "Positive",
+"karma": 1,
+"per": false,
+"raw": "1 Karma",
+"src": "Wild Life (Core Critter Rulebook)",
+"line": 17768
+},
+{
+"name": "Disobedient",
+"type": "Negative",
+"karma": 4,
+"per": false,
+"raw": "4 Karma",
+"src": "Wild Life (Core Critter Rulebook)",
+"line": 17780
+},
+{
+"name": "Distrustful",
+"type": "Negative",
+"karma": 3,
+"per": false,
+"raw": "3 Karma",
+"src": "Wild Life (Core Critter Rulebook)",
+"line": 17787
+},
+{
+"name": "Feral Frenzy",
+"type": "Negative",
+"karma": 5,
+"per": false,
+"raw": "5 Karma",
+"src": "Wild Life (Core Critter Rulebook)",
+"line": 17797
+},
+{
+"name": "High Maintenance",
+"type": "Negative",
+"karma": 1,
+"per": false,
+"raw": "1 Karma/Level (max level 3)",
+"src": "Wild Life (Core Critter Rulebook)",
+"line": 17818
+},
+{
+"name": "Jealous",
+"type": "Negative",
+"karma": 2,
+"per": false,
+"raw": "2 Karma",
+"src": "Wild Life (Core Critter Rulebook)",
+"line": 17826
+},
+{
+"name": "Lover, Not a Fighter",
+"type": "Negative",
+"karma": 2,
+"per": false,
+"raw": "2 Karma",
+"src": "Wild Life (Core Critter Rulebook)",
+"line": 17840
+},
+{
+"name": "Powerless",
+"type": "Negative",
+"karma": 3,
+"per": false,
+"raw": "3 Karma",
+"src": "Wild Life (Core Critter Rulebook)",
+"line": 17860
+},
+{
+"name": "Runt",
+"type": "Negative",
+"karma": 4,
+"per": false,
+"raw": "4 Karma",
+"src": "Wild Life (Core Critter Rulebook)",
+"line": 17870
+},
+{
+"name": "Untrainable",
+"type": "Negative",
+"karma": 2,
+"per": false,
+"raw": "2 Karma/level",
+"src": "Wild Life (Core Critter Rulebook)",
+"line": 17877
+}
+]

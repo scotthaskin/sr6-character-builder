@@ -1,0 +1,13 @@
+{
+  "name": "sr6-front-end",
+  "private": true,
+  "description": "TypeScript front end of the Rust app: draws the pages the Rust side describes",
+  "scripts": {
+    "build": "tsc --noEmit && esbuild src/main.ts --bundle --minify --target=es2021 --outfile=dist/main.js && cp index.html style.css dist/"
+  },
+  "devDependencies": {
+    "@tauri-apps/api": "2.12.5",
+    "esbuild": "0.28.2",
+    "typescript": "5.9.3"
+  }
+}

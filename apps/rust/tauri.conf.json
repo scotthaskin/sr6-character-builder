@@ -1,0 +1,16 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Shadowrun 6E Character Builder",
+  "mainBinaryName": "SR6CharacterBuilder",
+  "identifier": "net.sr6.characterbuilder",
+  "build": { "frontendDist": "web/dist" },
+  "app": {
+    "windows": [
+      { "label": "main", "title": "Shadowrun 6E Character Builder", "width": 1500, "height": 950, "minWidth": 900, "minHeight": 600 }
+    ],
+    "security": {
+      "csp": "default-src 'self' ipc: http://ipc.localhost; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-src 'self' about:"
+    }
+  },
+  "bundle": { "active": false, "icon": ["resources/icon.png", "resources/icon.ico"] }
+}

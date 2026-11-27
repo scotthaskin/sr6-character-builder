@@ -1,0 +1,43 @@
+# Rulebooks (copyrighted, large): kept next to the repo, never committed
+*.pdf
+
+# Built files: every build ends with a copy in target/ (programs: target/<impl>/<platform>/, ./build_all.sh;
+# workbooks: target/spreadsheet/, builder/make.sh)
+/target/
+*.zip
+*.ods
+*.xlsx
+
+# Characters (personal saves)
+*.sr6
+
+# Python
+__pycache__/
+*.pyc
+builder/venv/
+apps/*/.venv/
+apps/*/.venv-build/
+
+# App build output and downloaded toolchains
+apps/*/build/
+apps/*/build-linux/
+apps/*/build-win/
+apps/*/build-win-debug/
+apps/*/dist/
+apps/*/.linux-build/
+apps/*/.bootloader/
+apps/*/.bootloader-build/
+apps/*/.toolchain/
+apps/*/build-win-cpp/
+apps/*/build-*/
+apps/*/build-win-version.txt
+apps/*/*.log
+builder/flow/
+*.log
+
+# Editors / OS
+.vscode/
+.idea/
+*.swp
+.DS_Store
+Thumbs.db

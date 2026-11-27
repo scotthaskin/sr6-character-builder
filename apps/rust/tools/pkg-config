@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+# Stand-in for pkg-config on a machine without the GTK / WebKitGTK -dev packages (no sudo): the Rust -sys crates only
+# need link flags, and lib/ holds libX.so links to the installed runtime libraries. Unknown modules fail.
+LIB="$(cd "$(dirname "$0")/../lib" && pwd)"
+declare -A M=( [glib-2.0]=glib-2.0 [gobject-2.0]=gobject-2.0 [gio-2.0]=gio-2.0 [gio-unix-2.0]=gio-2.0 [gmodule-2.0]=gmodule-2.0
+  [cairo]=cairo [cairo-gobject]=cairo-gobject [pango]=pango-1.0 [pangocairo]=pangocairo-1.0 [gdk-pixbuf-2.0]=gdk_pixbuf-2.0
+  [atk]=atk-1.0 [gdk-3.0]=gdk-3 [gdk-x11-3.0]=gdk-3 [x11]=X11 [xlib]=X11 [gtk+-3.0]=gtk-3 [webkit2gtk-4.1]=webkit2gtk-4.1 [javascriptcoregtk-4.1]=javascriptcoregtk-4.1
+  [libsoup-3.0]=soup-3.0 [harfbuzz]=harfbuzz )
+mods=(); ver=0; libs=0
+for a in "$@"; do
+  case "$a" in
+    --modversion) ver=1 ;;
+    --libs|--libs-only-l|--libs-only-L) libs=1 ;;
+    --*) ;;
+    *) m="${a%% *}"; [ -n "${M[$m]}" ] || { echo "pkg-config stand-in: unknown module $m" >&2; exit 1; }; mods+=("$m") ;;
+  esac
+done
+[ $ver = 1 ] && { for m in "${mods[@]}"; do echo "99.0"; done; exit 0; }
+out=""
+if [ $libs = 1 ]; then out="-L$LIB"; for m in $(printf '%s\n' "${mods[@]}" | sort -u); do out="$out -l${M[$m]}"; done; fi
+echo "$out"

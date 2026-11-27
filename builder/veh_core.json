@@ -1,0 +1,971 @@
+[
+{
+"src": "Core Rulebook (City Edition - Hong Kong)",
+"name": "Dodge Scoot",
+"kind": "BIKES",
+"stats": [
+"5/7",
+"4",
+"10",
+"80",
+"2",
+"0",
+"1",
+"0",
+"2",
+"2"
+],
+"cost": "3,000¥",
+"line": 20637
+},
+{
+"src": "Core Rulebook (City Edition - Hong Kong)",
+"name": "Harley-Davidson Scorpion",
+"kind": "BIKES",
+"stats": [
+"3/5",
+"16",
+"30",
+"200",
+"7",
+"6",
+"1",
+"1",
+"2",
+"2"
+],
+"cost": "14,000¥",
+"line": 20639
+},
+{
+"src": "Core Rulebook (City Edition - Hong Kong)",
+"name": "Yamaha Growler",
+"kind": "BIKES",
+"stats": [
+"3/3",
+"15",
+"20",
+"180",
+"6",
+"4",
+"1",
+"1",
+"2",
+"2"
+],
+"cost": "8,000¥",
+"line": 20641
+},
+{
+"src": "Core Rulebook (City Edition - Hong Kong)",
+"name": "Suzuki Mirage",
+"kind": "BIKES",
+"stats": [
+"2/6",
+"29",
+"30",
+"260",
+"4",
+"2",
+"1",
+"1",
+"1",
+"2"
+],
+"cost": "12,000¥",
+"line": 20642
+},
+{
+"src": "Core Rulebook (City Edition - Hong Kong)",
+"name": "Chrysler-Nissan Jackrabbit",
+"kind": "CARS",
+"stats": [
+"3/5",
+"20",
+"15",
+"160",
+"8",
+"4",
+"2",
+"1",
+"3",
+"2"
+],
+"cost": "11,000¥",
+"line": 20648
+},
+{
+"src": "Core Rulebook (City Edition - Hong Kong)",
+"name": "Honda Spirit",
+"kind": "CARS",
+"stats": [
+"4/5",
+"15",
+"20",
+"150",
+"10",
+"3",
+"1",
+"1",
+"4",
+"2"
+],
+"cost": "13,000¥",
+"line": 20650
+},
+{
+"src": "Core Rulebook (City Edition - Hong Kong)",
+"name": "Eurocar Westwind X80",
+"kind": "CARS",
+"stats": [
+"2/6",
+"24",
+"30",
+"250",
+"6",
+"1",
+"4",
+"3",
+"2",
+"3"
+],
+"cost": "115,000¥",
+"line": 20652
+},
+{
+"src": "Core Rulebook (City Edition - Hong Kong)",
+"name": "Hyundai Shin-hyung",
+"kind": "CARS",
+"stats": [
+"3/5",
+"12",
+"25",
+"200",
+"7",
+"1",
+"1",
+"1",
+"3",
+"2"
+],
+"cost": "20,000¥",
+"line": 20655
+},
+{
+"src": "Core Rulebook (City Edition - Hong Kong)",
+"name": "Ford Americar",
+"kind": "CARS",
+"stats": [
+"4/5",
+"9",
+"20",
+"160",
+"11",
+"4",
+"1",
+"2",
+"4",
+"2"
+],
+"cost": "16,000¥",
+"line": 20657
+},
+{
+"src": "Core Rulebook (City Edition - Hong Kong)",
+"name": "Saeder-Krupp-Bentley Concordat",
+"kind": "CARS",
+"stats": [
+"3/5",
+"18",
+"30",
+"180",
+"14",
+"8",
+"3",
+"3",
+"4",
+"3"
+],
+"cost": "65,000¥",
+"line": 20659
+},
+{
+"src": "Core Rulebook (City Edition - Hong Kong)",
+"name": "Mitsubishi Nightsky",
+"kind": "CARS",
+"stats": [
+"4/6",
+"10",
+"10",
+"160",
+"18",
+"10",
+"3",
+"4",
+"8",
+"3"
+],
+"cost": "259,000¥",
+"line": 20662
+},
+{
+"src": "Core Rulebook (City Edition - Hong Kong)",
+"name": "Toyota Gopher",
+"kind": "VANS",
+"stats": [
+"4/4",
+"15",
+"15",
+"150",
+"12",
+"6",
+"1",
+"1",
+"4",
+"2"
+],
+"cost": "25,000¥",
+"line": 20668
+},
+{
+"src": "Core Rulebook (City Edition - Hong Kong)",
+"name": "GMC Bulldog",
+"kind": "VANS",
+"stats": [
+"5/7",
+"10",
+"10",
+"140",
+"16",
+"12",
+"2",
+"3",
+"2/10",
+"2"
+],
+"cost": "35,000¥",
+"line": 20669
+},
+{
+"src": "Core Rulebook (City Edition - Hong Kong)",
+"name": "Range Rover Model 2080",
+"kind": "VANS",
+"stats": [
+"4/5",
+"12",
+"20",
+"160",
+"16",
+"10",
+"4",
+"4",
+"7",
+"3"
+],
+"cost": "73,000¥",
+"line": 20671
+},
+{
+"src": "Core Rulebook (City Edition - Hong Kong)",
+"name": "Ares Roadmaster",
+"kind": "VANS",
+"stats": [
+"5/7",
+"8",
+"10",
+"120",
+"18",
+"16",
+"2",
+"2",
+"2/12",
+"2"
+],
+"cost": "68,000¥",
+"line": 20674
+},
+{
+"src": "Core Rulebook (City Edition - Hong Kong)",
+"name": "Samuvani Criscraft Otter",
+"kind": "BOATS",
+"stats": [
+"4",
+"10",
+"15",
+"90",
+"6",
+"4",
+"2",
+"2",
+"6",
+"2"
+],
+"cost": "25,000¥",
+"line": 20681
+},
+{
+"src": "Core Rulebook (City Edition - Hong Kong)",
+"name": "Aztechnology Sunrunner/Nightrunner",
+"kind": "BOATS",
+"stats": [
+"3",
+"20",
+"20",
+"120",
+"10",
+"8",
+"3",
+"3",
+"5",
+"3"
+],
+"cost": "39,000¥",
+"line": 20684
+},
+{
+"src": "Core Rulebook (City Edition - Hong Kong)",
+"name": "GMC Riverine",
+"kind": "BOATS",
+"stats": [
+"4",
+"15",
+"15",
+"100",
+"14",
+"12",
+"4",
+"4",
+"8",
+"4"
+],
+"cost": "113,000¥",
+"line": 20686
+},
+{
+"src": "Core Rulebook (City Edition - Hong Kong)",
+"name": "Proteus Lamprey/Sea Snake",
+"kind": "SUBMARINES",
+"stats": [
+"3",
+"13",
+"10",
+"60",
+"2",
+"1",
+"2",
+"1",
+"4",
+"2/4"
+],
+"cost": "15,000¥",
+"line": 20692
+},
+{
+"src": "Core Rulebook (City Edition - Hong Kong)",
+"name": "YNT Delfin",
+"kind": "SUBMARINES",
+"stats": [
+"5",
+"18",
+"10",
+"70",
+"6",
+"12",
+"3",
+"3",
+"3",
+"3"
+],
+"cost": "110,000¥",
+"line": 20694
+},
+{
+"src": "Core Rulebook (City Edition - Hong Kong)",
+"name": "Artemis Industries Nightwing",
+"kind": "AIRCRAFT",
+"stats": [
+"4",
+"15",
+"25",
+"150",
+"2",
+"0",
+"1",
+"1",
+"1",
+"2"
+],
+"cost": "20,000¥",
+"line": 20704
+},
+{
+"src": "Core Rulebook (City Edition - Hong Kong)",
+"name": "Cessna C750",
+"kind": "AIRCRAFT",
+"stats": [
+"5",
+"20",
+"25",
+"250",
+"8",
+"2",
+"2",
+"1",
+"4",
+"2"
+],
+"cost": "150,000¥",
+"line": 20706
+},
+{
+"src": "Core Rulebook (City Edition - Hong Kong)",
+"name": "MCT-Sikorsky-Bell Seahawk",
+"kind": "AIRCRAFT",
+"stats": [
+"5",
+"30",
+"50",
+"500",
+"12",
+"4",
+"2",
+"2",
+"8",
+"2"
+],
+"cost": "300,000¥",
+"line": 20708
+},
+{
+"src": "Core Rulebook (City Edition - Hong Kong)",
+"name": "Ares Dragon",
+"kind": "ROTORCRAFT",
+"stats": [
+"4",
+"10",
+"30",
+"260",
+"22",
+"10",
+"2",
+"3",
+"2/16",
+"2"
+],
+"cost": "360,000¥",
+"line": 20718
+},
+{
+"src": "Core Rulebook (City Edition - Hong Kong)",
+"name": "MCT-Sikorsky-Bell Wolfhound",
+"kind": "ROTORCRAFT",
+"stats": [
+"3",
+"20",
+"40",
+"320",
+"12",
+"14",
+"4",
+"4",
+"8",
+"4"
+],
+"cost": "423,000¥",
+"line": 20720
+},
+{
+"src": "Core Rulebook (City Edition - Hong Kong)",
+"name": "Northrup Wasp",
+"kind": "ROTORCRAFT",
+"stats": [
+"3",
+"25",
+"30",
+"330",
+"10",
+"8",
+"3",
+"3",
+"2",
+"3"
+],
+"cost": "93,000¥",
+"line": 20722
+},
+{
+"src": "Core Rulebook (City Edition - Hong Kong)",
+"name": "Ares Venture",
+"kind": "VTOL/VSTOL",
+"stats": [
+"4",
+"40",
+"60",
+"680",
+"16",
+"12",
+"2",
+"2",
+"2/8",
+"3"
+],
+"cost": "400,000¥",
+"line": 20727
+},
+{
+"src": "Core Rulebook (City Edition - Hong Kong)",
+"name": "GMC Banshee",
+"kind": "VTOL/VSTOL",
+"stats": [
+"3",
+"60",
+"90",
+"900",
+"18",
+"18",
+"4",
+"4",
+"2/12",
+"4"
+],
+"cost": "1,300,000¥",
+"line": 20728
+},
+{
+"src": "Core Rulebook (City Edition - Hong Kong)",
+"name": "GMC Micromachine",
+"kind": "MICRODRONES",
+"stats": [
+"3/6",
+"5",
+"5",
+"25",
+"0",
+"0",
+"1",
+"1",
+"—",
+"2"
+],
+"cost": "450¥",
+"line": 20738
+},
+{
+"src": "Core Rulebook (City Edition - Hong Kong)",
+"name": "Shiawase Kanmushi",
+"kind": "MICRODRONES",
+"stats": [
+"2/3",
+"4",
+"5",
+"15",
+"0",
+"0",
+"3",
+"2",
+"—",
+"2"
+],
+"cost": "900¥",
+"line": 20739
+},
+{
+"src": "Core Rulebook (City Edition - Hong Kong)",
+"name": "Sikorsky-Bell Microskimmer XXS",
+"kind": "MICRODRONES",
+"stats": [
+"2",
+"6",
+"10",
+"35",
+"0",
+"0",
+"2",
+"1",
+"—",
+"2"
+],
+"cost": "850¥",
+"line": 20741
+},
+{
+"src": "Core Rulebook (City Edition - Hong Kong)",
+"name": "MCT Gnat",
+"kind": "MICRODRONES",
+"stats": [
+"3",
+"4",
+"10",
+"30",
+"0",
+"0",
+"2",
+"1",
+"—",
+"2"
+],
+"cost": "800¥",
+"line": 20744
+},
+{
+"src": "Core Rulebook (City Edition - Hong Kong)",
+"name": "GM-Nissan Flip-Flop",
+"kind": "MINIDRONES",
+"stats": [
+"2/4",
+"8",
+"15",
+"50",
+"1",
+"0",
+"2",
+"1",
+"—",
+"2"
+],
+"cost": "1,000¥",
+"line": 20750
+},
+{
+"src": "Core Rulebook (City Edition - Hong Kong)",
+"name": "Shiawase Inu",
+"kind": "MINIDRONES",
+"stats": [
+"2/3",
+"6",
+"8",
+"24",
+"1",
+"0",
+"2",
+"2",
+"—",
+"2"
+],
+"cost": "1,100¥",
+"line": 20751
+},
+{
+"src": "Core Rulebook (City Edition - Hong Kong)",
+"name": "Horizon Flying Eye",
+"kind": "MINIDRONES",
+"stats": [
+"3",
+"15",
+"15",
+"40",
+"1",
+"0",
+"2",
+"2",
+"—",
+"2"
+],
+"cost": "2,000¥",
+"line": 20753
+},
+{
+"src": "Core Rulebook (City Edition - Hong Kong)",
+"name": "MCT Hornet",
+"kind": "MINIDRONES",
+"stats": [
+"3",
+"20",
+"15",
+"35",
+"1",
+"0",
+"2",
+"2",
+"—",
+"2"
+],
+"cost": "2,100¥",
+"line": 20755
+},
+{
+"src": "Core Rulebook (City Edition - Hong Kong)",
+"name": "Chrysler-Nissan Pursuit V",
+"kind": "SMALL DRONES",
+"stats": [
+"3/6",
+"30",
+"50",
+"280",
+"4",
+"2",
+"4",
+"3",
+"—",
+"3"
+],
+"cost": "11,000¥",
+"line": 20762
+},
+{
+"src": "Core Rulebook (City Edition - Hong Kong)",
+"name": "Aztechnology Crawler",
+"kind": "SMALL DRONES",
+"stats": [
+"3/4",
+"8",
+"10",
+"30",
+"6",
+"2",
+"2",
+"2",
+"—",
+"2"
+],
+"cost": "4,500¥",
+"line": 20765
+},
+{
+"src": "Core Rulebook (City Edition - Hong Kong)",
+"name": "Cyberspace Designs Quadrotor",
+"kind": "SMALL DRONES",
+"stats": [
+"2",
+"15",
+"20",
+"120",
+"3",
+"1",
+"3",
+"2",
+"—",
+"2"
+],
+"cost": "5,000¥",
+"line": 20768
+},
+{
+"src": "Core Rulebook (City Edition - Hong Kong)",
+"name": "Lockheed Optic-X2",
+"kind": "SMALL DRONES",
+"stats": [
+"4",
+"15",
+"30",
+"140",
+"2",
+"4",
+"4",
+"4",
+"—",
+"3"
+],
+"cost": "18,000¥",
+"line": 20771
+},
+{
+"src": "Core Rulebook (City Edition - Hong Kong)",
+"name": "GM-Nissan Doberman",
+"kind": "MEDIUM DRONES",
+"stats": [
+"3/5",
+"10",
+"15",
+"100",
+"4",
+"6",
+"2",
+"3",
+"—",
+"2"
+],
+"cost": "6,500¥",
+"line": 20778
+},
+{
+"src": "Core Rulebook (City Edition - Hong Kong)",
+"name": "MCT-Nissan Roto-Drone",
+"kind": "MEDIUM DRONES",
+"stats": [
+"3",
+"20",
+"30",
+"160",
+"5",
+"6",
+"3",
+"2",
+"—",
+"2"
+],
+"cost": "5,000¥",
+"line": 20784
+},
+{
+"src": "Core Rulebook (City Edition - Hong Kong)",
+"name": "Federated Boeing Blackhawk",
+"kind": "MEDIUM DRONES",
+"stats": [
+"3",
+"35",
+"40",
+"200",
+"8",
+"6",
+"3",
+"3",
+"—",
+"3"
+],
+"cost": "8,000¥",
+"line": 20787
+},
+{
+"src": "Core Rulebook (City Edition - Hong Kong)",
+"name": "Steel Lynx Combat Drone",
+"kind": "LARGE DRONES",
+"stats": [
+"3/5",
+"15",
+"15",
+"80",
+"12",
+"16",
+"4",
+"4",
+"—",
+"4"
+],
+"cost": "25,000¥",
+"line": 20794
+},
+{
+"src": "Core Rulebook (City Edition - Hong Kong)",
+"name": "Ares Packmule",
+"kind": "LARGE DRONES",
+"stats": [
+"3/4",
+"6",
+"5",
+"30",
+"8",
+"6",
+"2",
+"1",
+"—",
+"3"
+],
+"cost": "10,000¥",
+"line": 20796
+},
+{
+"src": "Core Rulebook (City Edition - Hong Kong)",
+"name": "Cyberspace Designs Dalmatian",
+"kind": "LARGE DRONES",
+"stats": [
+"3",
+"13",
+"20",
+"130",
+"6",
+"4",
+"3",
+"3",
+"—",
+"3"
+],
+"cost": "10,000¥",
+"line": 20798
+},
+{
+"src": "Core Rulebook (City Edition - Hong Kong)",
+"name": "Ares Black Sky",
+"kind": "LARGE DRONES",
+"stats": [
+"2",
+"25",
+"50",
+"300",
+"8",
+"10",
+"4",
+"4",
+"—",
+"5"
+],
+"cost": "43,000¥",
+"line": 20801
+},
+{
+"src": "Core Rulebook (City Edition - Hong Kong)",
+"name": "Federated Boeing Commuter",
+"kind": "VTOL/VSTOL",
+"stats": [
+"3",
+"35",
+"60",
+"420",
+"16",
+"10",
+"2",
+"2",
+"2/10",
+"2"
+],
+"cost": "350,000¥",
+"line": 20725
+},
+{
+"src": "Core Rulebook (City Edition - Hong Kong)",
+"name": "Federated Boeing Osprey X",
+"kind": "VTOL/VSTOL",
+"stats": [
+"3",
+"35",
+"80",
+"420",
+"16",
+"16",
+"4",
+"4",
+"2/10",
+"4"
+],
+"cost": "800,000¥",
+"line": 20725
+},
+{
+"src": "Core Rulebook (City Edition - Hong Kong)",
+"name": "Nissan Samurai",
+"kind": "MEDIUM DRONES",
+"stats": [
+"3/4",
+"10",
+"10",
+"30",
+"6",
+"6",
+"3",
+"2",
+"—",
+"2"
+],
+"cost": "4,500¥",
+"line": 20780
+},
+{
+"src": "Core Rulebook (City Edition - Hong Kong)",
+"name": "Nissan Oni",
+"kind": "MEDIUM DRONES",
+"stats": [
+"3/4",
+"10",
+"8",
+"30",
+"9",
+"10",
+"3",
+"2",
+"—",
+"2"
+],
+"cost": "6,700¥",
+"line": 20780
+}
+]
