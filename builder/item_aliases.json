@@ -5,6 +5,16 @@
    "page": 62,
    "section": false
   },
+  "Altmayr SP": {
+   "heading": "Basic Gear",
+   "page": 340,
+   "section": true
+  },
+  "Altmayr White Star": {
+   "heading": "Basic Gear",
+   "page": 340,
+   "section": true
+  },
   "Ammo: Assault Cannon, Handloaded (10 rounds)": {
    "heading": "Handloaded Ammo",
    "page": 39,
@@ -180,10 +190,25 @@
    "page": 297,
    "section": false
   },
+  "Barzani AK-47M1": {
+   "heading": "Basic Gear",
+   "page": 340,
+   "section": true
+  },
+  "Better Drek Car": {
+   "heading": "Drek Vehicles",
+   "page": 341,
+   "section": true
+  },
   "Blue Collar Clothes": {
    "heading": "Blue Collar",
    "page": 115,
    "section": false
+  },
+  "BÆR E-Sperber": {
+   "heading": "Drek Vehicles",
+   "page": 341,
+   "section": true
   },
   "Catalyst stick": {
    "heading": "and catalyst stick",
@@ -330,10 +355,25 @@
    "page": 50,
    "section": false
   },
+  "Drek Car": {
+   "heading": "Drek Vehicles",
+   "page": 341,
+   "section": true
+  },
+  "Drek Van": {
+   "heading": "Drek Vehicles",
+   "page": 341,
+   "section": true
+  },
   "Drone Rigger PACK": {
    "heading": "Drone Rigger",
    "page": 55,
    "section": false
+  },
+  "E-Rickshaw": {
+   "heading": "Drek Vehicles",
+   "page": 341,
+   "section": true
   },
   "Expanded reservoir (auto-injector)": {
    "heading": "Auto-Injector",
@@ -399,6 +439,16 @@
    "heading": "Clubs",
    "page": 13,
    "section": false
+  },
+  "HaKa MP2": {
+   "heading": "Basic Gear",
+   "page": 340,
+   "section": true
+  },
+  "HaKa Skorpion": {
+   "heading": "Basic Gear",
+   "page": 340,
+   "section": true
   },
   "Heavy weapon mount": {
    "heading": "Weapon Mounts",
@@ -555,6 +605,11 @@
    "page": 51,
    "section": false
   },
+  "Rat Bike": {
+   "heading": "Drek Vehicles",
+   "page": 341,
+   "section": true
+  },
   "Red Fox": {
    "heading": "rEVOlution Arms Red Fox",
    "page": 44,
@@ -564,6 +619,11 @@
    "heading": "Fragmentation",
    "page": 263,
    "section": false
+  },
+  "Samopal vz/88V": {
+   "heading": "Basic Gear",
+   "page": 340,
+   "section": true
   },
   "Shadowland BBS Basic (per month)": {
    "heading": "Shadowland BBS",
@@ -613,6 +673,16 @@
   "SmartCam Internal": {
    "heading": "ProCams and SmartCams",
    "page": 159,
+   "section": true
+  },
+  "Sorokin G9": {
+   "heading": "Basic Gear",
+   "page": 340,
+   "section": true
+  },
+  "Sorokin Predator I": {
+   "heading": "Basic Gear",
+   "page": 340,
    "section": true
   },
   "Spell formula: Detection": {
@@ -689,6 +759,11 @@
    "heading": "Transport Rigger",
    "page": 55,
    "section": false
+  },
+  "Tuk-Tuk": {
+   "heading": "Drek Vehicles",
+   "page": 341,
+   "section": true
   },
   "Vat Job Bioware-Augmented Combat Specialist PACK": {
    "heading": "Vat Job Bioware-Augmented",

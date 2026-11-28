@@ -373,6 +373,36 @@ _HAND_GEAR = [
     _hg("Shoot Straight", 115, "Purification Straw", "Misc", "Survival gear", 250, 3, stats="Power of non-Awakened liquid toxins –3 when drunk through it"),
 ]
 _have = {g_[0].lower() for g_ in GEAR}
+# Core Rulebook, City Edition: Berlin: identical to the Hong Kong edition except the city chapter (printed p.321-344),
+# whose gear is here (p.340 "Basic Gear" weapons, p.341 "Berlin drek cars" table, the vehicles on p.341-344).
+# Vehicle Pilot / Sensor "—" (no autopilot) as printed; Availability "(Berlin)" is the city's.
+_BER = "Core (Berlin)"
+_HAND_GEAR += [
+    _hg(_BER, 340, "Sorokin Predator I", "Ranged", "Heavy Pistol", 200, 2, "L", "DV 3P, SA, AR 10/9/8/—/—, Ammo 15(c)"),
+    _hg(_BER, 340, "Altmayr White Star", "Ranged", "Heavy Pistol", 250, 5, "L", "DV 3P, SA, AR 10/8/6/—/—, Ammo 12(c)"),
+    _hg(_BER, 340, "HaKa Skorpion", "Ranged", "Machine Pistol", 220, 4, "L", "DV 2P, SA/BF, AR 10/9/8/—/—, Ammo 30(c)"),
+    _hg(_BER, 340, "HaKa MP2", "Ranged", "SMG", 375, 2, "L", "DV 3P, BF, AR 8/8/7/—/—, Ammo 24(c)"),
+    _hg(_BER, 340, "Altmayr SP", "Ranged", "Shotgun", 200, 2, "L", "DV 5P(f), SA/BF, AR 7/10/4/—/—, Ammo 8(c)"),
+    _hg(_BER, 340, "Barzani AK-47M1", "Ranged", "Assault Rifle", 1800, 2, "L", "DV 5P, SA/BF/FA, AR 5/11/7/5/1, Ammo 30(c)"),
+    _hg(_BER, 340, "Samopal vz/88V", "Ranged", "Assault Rifle", 3000, 4, "L", "DV 4P, SA/BF/FA, AR 4/9/8/8/4, Ammo 30(c)"),
+    _hg(_BER, 340, "Sorokin G9", "Ranged", "Assault Rifle", 2500, 3, "L", "DV 4P, SA/BF/FA, AR 4/10/9/7/1, Ammo 30(c)"),
+    _hg(_BER, 341, "BÆR E-Sperber", "Vehicle", "Scooter (bike)", 500, 2, "", "Hand 5/7, Accel 3, Spd Int 10, Top Spd 80, Body 3, Armor 0, Pilot —, Sensor —, Seats 2"),
+    _hg(_BER, 341, "Rat Bike", "Vehicle", "Bike", 1000, 2, "", "Hand 4/3, Accel 10, Spd Int 20, Top Spd 17, Body 4, Armor 2, Pilot —, Sensor —, Seats 2"),   # Top Spd 17 as printed
+    _hg(_BER, 341, "E-Rickshaw", "Vehicle", "Bike (e-rickshaw)", 400, 2, "", "Hand 5/7, Accel 3, Spd Int 12, Top Spd 50, Body 1, Armor 0, Pilot —, Sensor —, Seats 3"),
+    _hg(_BER, 341, "Tuk-Tuk", "Vehicle", "Car (auto rickshaw)", 800, 2, "", "Hand 4/5, Accel 5, Spd Int 10, Top Spd 70, Body 3, Armor 1, Pilot —, Sensor —, Seats 6"),
+    _hg(_BER, 341, "Drek Car", "Vehicle", "Car", 4000, 2, "", "Hand 4/5, Accel 10, Spd Int 15, Top Spd 120, Body 8, Armor 2, Pilot —, Sensor —, Seats 4"),
+    _hg(_BER, 341, "Better Drek Car", "Vehicle", "Car", 8000, 2, "", "Hand 4/4, Accel 12, Spd Int 20, Top Spd 150, Body 10, Armor 4, Pilot —, Sensor —, Seats 4"),
+    _hg(_BER, 341, "Drek Van", "Vehicle", "Van", 10000, 2, "", "Hand 5/6, Accel 8, Spd Int 10, Top Spd 120, Body 14, Armor 8, Pilot —, Sensor —, Seats 2/8"),
+    _hg(_BER, 341, "BÆR Schlachtkreuzer", "Vehicle", "Car (armored)", 32000, 6, "", "Hand 5/5, Accel 10, Spd Int 17, Top Spd 180, Body 15, Armor 12, Pilot 1, Sensor 1, Seats 4; "
+        "Availability 6 in Berlin; standard: roof hatch with weapon mount (heavy, external, turret, manual), multifuel engine, battering ram"),
+    _hg(_BER, 342, "Kuznechik Airbike", "Vehicle", "Rotorcraft (rider drone)", 3000, 6, "", "Hand 3, Accel 25, Spd Int 30, Top Spd 140, Body 6, Armor 2, Pilot 1, Sensor 2, Seats 1; "
+        "Availability 6 in Berlin"),
+    _hg(_BER, 344, "Ruhrmetall Selket Crowd Control Walker", "Vehicle", "Security vehicle (walker)", 130000, 4, "I",
+        "Hand 4/3, Accel 8, Spd Int 10, Top Spd 60, Body 18, Armor 16, Pilot 4, Sensor 4, Seats 5; on wheels: Hand 3/5, Accel 15, Spd Int 15, Top Spd 140; "
+        "standard: 2 RPK HMG (2 x 1,000 gel rounds), MGL-12 (200 smoke / CS grenades), drone rack for 8 MCT Hornets"),
+    _hg(_BER, 344, "Junk Dog", "Drone", "Medium drone", 3500, 4, "", "Hand 3/3, Accel 6, Spd Int 15, Top Spd 40, Body 4, Armor 1, Pilot 3, Sensor 2, Seats —; "
+        "bite DV 3P, AR 6/—/—/—/—; standard: olfactory scanner 5, weapon mount (small); similar models: Saab-Thyssen Bloodhound, Shiawase Inu"),
+]
 GEAR += [g_ for g_, _p in _HAND_GEAR if g_[0].lower() not in _have]
 # attribute bonuses the parsers missed: name -> (attribute, base, per rating, init dice base, per rating)
 _BONUS_FIX = {

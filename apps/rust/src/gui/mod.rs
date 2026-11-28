@@ -515,7 +515,7 @@ impl App {
                 let dd = &rules::data().data;
                 let t = format!("{APP_NAME}\nVersion {APP_VERSION} (Rust / Tauri with a TypeScript front end)\n\nCharacter creation and career tracking for Shadowrun, Sixth World, using the \
                     same rules and data as the spreadsheet builder.\n\nData: {} gear items, {} qualities, {} spells, {} adept powers, {} complex forms, {} metatypes, \
-                    extracted from the rulebook PDFs (Core City Edition: Hong Kong and supplements).\n\nCharacter files (.sr6) are plain JSON.\n\n\
+                    extracted from the rulebook PDFs (Core Rulebook City Editions: Hong Kong and Berlin, and supplements).\n\nCharacter files (.sr6) are plain JSON.\n\n\
                     Vehicles designed from scratch use ShadowrunBAV's rules (bav-core, github.com/reverend0/ShadowrunBAV), \
                     MIT License, Copyright (c) 2026 reverend0.",
                     dd["gear"].len(), dd["qualities"].len(), dd["spells"].len(), dd["powers"].len(), dd["forms"].len(), dd["metatypes"].len());

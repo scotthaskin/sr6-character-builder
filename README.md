@@ -22,7 +22,7 @@ This project contains **no rulebook text**. The data holds facts only: names, nu
 
 To play, you need your own copies of the rulebooks: buy them from Catalyst Game Labs or DriveThruRPG.
 
-If you put your PDFs of the books in the same folder as the program, the app recognises them (by what's inside, whatever the file names) and shows an item's own text from your copy when you look at it (qualities, gear, spells, adept powers, complex forms, martial arts styles); File > Rulebook PDFs… lists the books it found, and File > Reacquire PDFs looks again. Nothing from your PDFs is saved or shared.
+Either city edition of the Core Rulebook (Hong Kong or Berlin) works; their rules pages are the same. If you put your PDFs of the books in the same folder as the program, the app recognises them (by what's inside, whatever the file names) and shows an item's own text from your copy when you look at it (qualities, gear, spells, adept powers, complex forms, martial arts styles); File > Rulebook PDFs… lists the books it found, and File > Reacquire PDFs looks again. Nothing from your PDFs is saved or shared.
 
 Contributors: never copy text from a book into this repository; write it in your own words. `builder/check_book_text.py` compares the repository with your own PDFs (placed in the top folder, which git ignores) and must print "No rulebook text found."
 

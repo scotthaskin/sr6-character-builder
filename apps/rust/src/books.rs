@@ -8,12 +8,18 @@ use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
+/// printed pages of the Core Rulebook's city chapter, which differs between the Hong Kong and Berlin editions
+pub const CITY_CHAPTER: (u32, u32) = (321, 344);
+
 /// A rulebook: its short name in our data (`src`), words that identify it (in its stored title or on its first pages,
 /// lower case, all of them must appear), and the PDF page of printed page 1 minus 1 (the cover page shifts the numbers).
 pub struct Book { pub src: &'static str, pub title: &'static str, pub words: &'static [&'static str], pub offset: u32 }
 
 pub const BOOKS: &[Book] = &[
     Book { src: "Core (HK)", title: "Core Rulebook (City Edition: Hong Kong)", words: &["core rulebook", "hong kong"], offset: 1 },
+    // the Berlin edition: the same pages as Hong Kong except the city chapter (printed p.321-344), whose gear is its own
+    // ("Core (Berlin)" in the data); it also stands in for the Hong Kong edition outside that chapter (book_for)
+    Book { src: "Core (Berlin)", title: "Core Rulebook (City Edition: Berlin)", words: &["core rulebook", "berlin"], offset: 1 },
     Book { src: "Companion", title: "Sixth World Companion", words: &["sixth world companion"], offset: 1 },
     Book { src: "Body Shop", title: "Body Shop", words: &["body shop"], offset: 1 },
     Book { src: "Firing Squad", title: "Firing Squad", words: &["firing squad"], offset: 1 },
@@ -346,7 +352,11 @@ fn entry_near(doc: &mut Document, first: u32, before: u32, after: u32, name: &st
     let mut cands: Vec<(usize, usize)> = vec![];          // heading line, first line after the heading
     for big in [true, false] {
         for &p in &order {
-            for i in 0..lines.len() {
+            // on one page, bigger headings first: a stat table's title can repeat the entry's name in smaller print
+            // (Berlin's "BÆR Schlachtkreuzer" table title before its 21 pt heading)
+            let mut idx: Vec<usize> = (0..lines.len()).filter(|&i| on[i] == p).collect();
+            if big { idx.sort_by(|&a, &b| lines[b].size.total_cmp(&lines[a].size)); }
+            for i in idx {
                 if on[i] != p || (big && lines[i].size <= body + 0.3) || (!big && lines[i].size > body + 0.3) { continue; }
                 let (t, after_h) = if big && starts_block(i) { block(i) } else { (lines[i].text.clone(), i + 1) };
                 if (forms.iter().any(|f| is_name(&t, f)) || forms.iter().any(|f| is_name(&lines[i].text, f))) && !cands.iter().any(|c| c.0 == i) {
@@ -428,19 +438,29 @@ pub struct Library { pub found: Vec<Found>, pub dir: PathBuf, open: Option<(Path
 impl Library {
     pub fn scan_dir(dir: PathBuf) -> Library { Library { found: scan(&dir), dir, open: None, cache: HashMap::new(), stops: HashMap::new() } }
     pub fn book(&self, src: &str) -> Option<&Found> { self.found.iter().find(|f| f.src == src) }
+    /// the PDF to read an entry of `src` on printed `page` from: the book's own, or for the Core Rulebook (Hong Kong) the
+    /// Berlin edition outside the city chapter (the two editions' other pages are the same)
+    pub fn book_for(&self, src: &str, page: &str) -> Option<&Found> {
+        self.book(src).or_else(|| {
+            let p: u32 = page.trim().parse().ok()?;
+            if src == "Core (HK)" && !(CITY_CHAPTER.0..=CITY_CHAPTER.1).contains(&p) { self.book("Core (Berlin)") } else { None }
+        })
+    }
     /// an entry's text from the user's PDF of `src`, or None (no PDF, or the entry wasn't found on that page)
     pub fn entry(&mut self, src: &str, page: &str, name: &str) -> Option<Entry> {
         let key = format!("{src}|{page}|{name}");
         if let Some(v) = self.cache.get(&key) { return v.clone(); }
-        let f = self.book(src)?.path.clone();
+        let f = self.book_for(src, page)?.path.clone();
         let p: u32 = page.trim().parse().ok()?;
-        let offset = BOOKS.iter().find(|b| b.src == src).map(|b| b.offset).unwrap_or(1);
+        let read_src = self.book_for(src, page).map(|b| b.src).unwrap_or(src);
+        let offset = BOOKS.iter().find(|b| b.src == read_src).map(|b| b.offset).unwrap_or(1);
         if self.open.as_ref().map(|o| o.0 != f).unwrap_or(true) { self.open = Document::load(&f).ok().map(|d| (f.clone(), d)); }
         let stops = self.stops.entry(src.to_string()).or_insert_with(|| book_names(src));
         let mut v = self.open.as_mut().and_then(|(_, d)| entry_in(d, offset, p, name, stops));
-        // not found under our name: the book's own heading for it, if there's one (builder/item_aliases.json, reviewed);
-        // a broader heading ("Expanded Cybersenses" for "Cybereyes 5 (expanded)") is shown as that section's text
-        if v.as_ref().map(|e| e.section.is_some()).unwrap_or(true) {
+        // the book's own heading for it, if there's one (builder/item_aliases.json, reviewed by hand, so it comes before
+        // what the reader finds by itself: a table row can look like a heading, as in Berlin's drek cars table); a broader
+        // heading ("Expanded Cybersenses" for "Cybereyes 5 (expanded)") is shown as that section's text
+        {
             if let Some((heading, hp, section)) = alias_of(src, name) {
                 let a = self.open.as_mut().and_then(|(_, d)| entry_in(d, offset, hp, &heading, stops))
                     .filter(|e| e.section.is_none())
@@ -508,7 +528,7 @@ pub fn rescan() { let lib = Library::scan_dir(books_dir()); if let Ok(mut l) = L
 /// an entry's text from the user's PDF, if they have that book next to the program
 pub fn entry(src: &str, page: &str, name: &str) -> Option<Entry> { LIB.lock().ok()?.as_mut()?.entry(src, page, name) }
 /// whether the user's PDF of a book was found
-pub fn have(src: &str) -> Option<&'static str> { LIB.lock().ok()?.as_ref()?.book(src).map(|f| f.title) }
+pub fn have(src: &str, page: &str) -> Option<&'static str> { LIB.lock().ok()?.as_ref()?.book_for(src, page).map(|f| f.title) }
 /// the list shown by File > Rulebook PDFs…
 pub fn report() -> String {
     let g = LIB.lock();
@@ -594,5 +614,19 @@ mod tests {
         assert!(w.text.starts_with("Widgets come in many colours"), "{}", w.text);
         assert_eq!(lib.entry("Core (HK)", "1", "Night Owl"), None, "no PDF of that book");
         let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
+#[cfg(test)]
+mod berlin_tests {
+    use super::*;
+    #[test]
+    fn berlin_stands_in_for_hong_kong_outside_the_city_chapter() {
+        let berlin = Found { path: PathBuf::from("berlin.pdf"), src: "Core (Berlin)", title: "Core Rulebook (City Edition: Berlin)", pages: 349 };
+        let lib = Library { found: vec![berlin], dir: PathBuf::new(), open: None, cache: HashMap::new(), stops: HashMap::new() };
+        assert_eq!(lib.book_for("Core (HK)", "71").map(|f| f.src), Some("Core (Berlin)"), "rules pages are the same in both editions");
+        assert!(lib.book_for("Core (HK)", "338").is_none(), "the city chapter differs: Hong Kong's gear needs the Hong Kong PDF");
+        assert_eq!(lib.book_for("Core (Berlin)", "340").map(|f| f.src), Some("Core (Berlin)"));
+        assert!(lib.book_for("Body Shop", "40").is_none());
     }
 }
