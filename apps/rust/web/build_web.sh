@@ -13,4 +13,5 @@ CARGO_TARGET_DIR="$HERE/target/wasm" cargo build --lib --release --target wasm32
 wasm-bindgen --target web --no-typescript --out-dir "$OUT/pkg" "$HERE/target/wasm/wasm32-unknown-unknown/release/sr6.wasm"
 (cd web && { [ -d node_modules ] || npm ci --no-audit --no-fund; } && npm run build-web --silent)
 cp "$HERE/../../shared/sr6data.json" "$OUT/"
+cp "$HERE/resources/icon.png" "$OUT/favicon.png"          # the tab icon
 echo "Built the web app in $OUT ($(du -sh "$OUT" | cut -f1))"
