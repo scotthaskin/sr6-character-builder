@@ -183,17 +183,24 @@ pub fn show(app: &mut App, ui: &mut Ui, d: &mut V, career: bool) -> Done {
     ui.horizontal(|ui| {
         if ui.button_e(named, "Save design").tip("Keep this design in the character file").clicked() { super::vehicle::save_pub(app, d); }
         if ui.button("Import .bav…").tip("Open a design made in ShadowrunBAV").clicked() {
-            if let Some(p) = app.files.as_ref().and_then(|f| f.open_kind(&app.start_dir_pub(), "ShadowrunBAV design", "bav")) {
-                match std::fs::read_to_string(&p).map_err(|e| e.to_string()).and_then(|t| bav_core::files::from_text(&t)) {
-                    Ok(x) => { if !x.name.is_empty() { d.set("name", x.name.as_str()); } d.set("scratch", to_v(&x)); app.msg(&format!("Imported {p}")); }
-                    Err(e) => app.info("Import .bav", &format!("Couldn't read {p}:\n{e}")),
+            app.pick_file("ShadowrunBAV design", "bav", |app, p| {
+                let name = p.rsplit(['/', '\\']).next().unwrap_or(&p).to_string();
+                match crate::fsx::read_to_string(&p).map_err(|e| e.to_string()).and_then(|t| bav_core::files::from_text(&t)) {
+                    Ok(x) => {
+                        if let Some(super::Dlg::Vehicle { d }) = app.dialogs.last_mut() {
+                            if !x.name.is_empty() { d.set("name", x.name.as_str()); }
+                            d.set("scratch", to_v(&x));
+                        }
+                        app.msg(&format!("Imported {name}"));
+                    }
+                    Err(e) => app.info("Import .bav", &format!("Couldn't read {name}:\n{e}")),
                 }
-            }
+            });
         }
         if ui.button_e(named, "Export .bav…").tip("Save this design as a ShadowrunBAV file").clicked() {
             let base = des.name.replace(['/', '\\'], "-");
             if let Some(p) = app.files.as_ref().and_then(|f| f.save(&app.start_dir_pub(), &format!("{base}.bav"), "ShadowrunBAV design", "bav")) {
-                match std::fs::write(&p, bav_core::files::to_text(&des)) {
+                match crate::fsx::write(&p, bav_core::files::to_text(&des)) {
                     Ok(()) => app.msg(&format!("Exported {p}")),
                     Err(e) => app.info("Export .bav", &format!("Couldn't save {p}:\n{e}")),
                 }

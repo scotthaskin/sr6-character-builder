@@ -30,13 +30,65 @@ type Ev = { t: "Edit"; a: [number, string] } | { t: "Click"; a: number } | { t: 
         | { t: "List"; a: [number, number, boolean] } | { t: "ListDbl"; a: [number, number] };
 
 // ---------------------------------------------------------------------------------------------- talking to Rust
+// Two hosts: the desktop window (Tauri: invoke) or a browser (the web app: the engine as WebAssembly, src/web.rs, with
+// `call(cmd, arg)` answering {view, web}: what only the browser does, files, downloads, local storage, the clipboard)
+const WEB = !("__TAURI_INTERNALS__" in window);
+interface Wasm { call(cmd: string, arg: string): string; stage(path: string, data: Uint8Array): void; start(data: string): void }
+let wasm: Wasm | null = null;
+interface WebOut { action: string; name: string; b64: string }
+interface WebInfo { pick: { kind: string; ext: string } | null; out: WebOut[]; clipboard: string | null; dirty: boolean }
+let dirty = false;
+
 let chain: Promise<void> = Promise.resolve();
 /** commands run one after another, so the answers come back in order */
 function send(cmd: string, args: Record<string, unknown> = {}): void {
   chain = chain.then(async () => {
-    try { render(await invoke<View>(cmd, args)); }
+    try {
+      if (WEB) {
+        const arg = cmd === "event" ? JSON.stringify(args.ev) : cmd === "menu" ? String(args.m) : cmd === "picked" ? String(args.p) : "";
+        const r = JSON.parse(wasm!.call(cmd, arg)) as { view: View; web: WebInfo };
+        render(r.view);
+        webAfter(r.web);
+      } else render(await invoke<View>(cmd, args));
+    }
     catch (e) { console.error(cmd, e); document.getElementById("statusbar")!.textContent = `Error: ${e}`; }
   });
+}
+
+// ---------------------------------------------------------------------------------------------- the browser's part
+const bytesOf = (b64: string) => Uint8Array.from(atob(b64), c => c.charCodeAt(0));
+const MIME: Record<string, string> = { pdf: "application/pdf", html: "text/html", json: "application/json", sr6: "application/json", bav: "text/plain" };
+function webAfter(w: WebInfo): void {
+  dirty = w.dirty;
+  for (const o of w.out) {
+    const ext = o.name.split(".").pop()!.toLowerCase();
+    if (o.action === "store") { try { localStorage.setItem("sr6:" + o.name, new TextDecoder().decode(bytesOf(o.b64))); } catch { /* private window */ } continue; }
+    const url = URL.createObjectURL(new Blob([bytesOf(o.b64)], { type: MIME[ext] ?? "application/octet-stream" }));
+    if (o.action === "open") window.open(url, "_blank");
+    else { const a = document.createElement("a"); a.href = url; a.download = o.name; document.body.append(a); a.click(); a.remove(); }
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+  }
+  if (w.clipboard !== null) navigator.clipboard?.writeText(w.clipboard).catch(() => { /* no permission: the file was saved */ });
+  if (w.pick) pickFile(w.pick.kind, w.pick.ext);
+}
+/** the app asked for a file: a small dialog with the browser's file picker (it needs a click of its own) */
+function pickFile(kind: string, ext: string): void {
+  const box = document.createElement("div");
+  box.id = "pickbox";
+  box.innerHTML = `<div class="pick"><div class="pick-title"></div><input type="file"><div><button>Cancel</button></div></div>`;
+  (box.querySelector(".pick-title") as HTMLElement).textContent = `Open a ${kind.toLowerCase()} (.${ext})`;
+  const input = box.querySelector("input") as HTMLInputElement;
+  input.accept = ext === "sr6" ? ".sr6,.json" : `.${ext}`;
+  const close = () => box.remove();
+  input.onchange = async () => {
+    const f = input.files?.[0];
+    close();
+    if (!f) { send("unpicked"); return; }
+    wasm!.stage(`/upload/${f.name}`, new Uint8Array(await f.arrayBuffer()));
+    send("picked", { p: `/upload/${f.name}` });
+  };
+  (box.querySelector("button") as HTMLButtonElement).onclick = () => { close(); send("unpicked"); };
+  document.body.append(box);
 }
 const ev = (e: Ev) => send("event", { ev: e });
 const edit = (id: number, v: string) => ev({ t: "Edit", a: [id, v] });
@@ -285,6 +337,16 @@ function blocksNode(blocks: Block[], which: number): VNode[] {
 interface MItem { label: string; cmd?: string; key?: string; off?: boolean; sub?: MItem[]; sep?: boolean }
 const PAGE_KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9"];
 function menus(v: View): { title: string; items: MItem[] }[] {
+  const all = menusAll(v);
+  if (!WEB) return all;
+  const skip = new Set(["recent", "quit", "books", "rebooks"]);
+  for (const m of all) {
+    m.items = m.items.filter(i => !(i.cmd && skip.has(i.cmd)) && !(i.label === "Open recent"));
+    m.items = m.items.filter((i, k, a) => !(i.sep && (k === 0 || a[k - 1].sep || k === a.length - 1)));
+  }
+  return all;
+}
+function menusAll(v: View): { title: string; items: MItem[] }[] {
   return [
     { title: "File", items: [
       { label: "New character", cmd: "new", key: "Ctrl+N" }, { label: "Open…", cmd: "open", key: "Ctrl+O" },
@@ -380,9 +442,31 @@ document.addEventListener("keydown", e => {
   const map: Record<string, string> = { n: "new", o: "open", s: "save", z: e.shiftKey ? "redo" : "undo", y: "redo" };
   if (PAGE_KEYS.includes(k) && !e.shiftKey) { e.preventDefault(); send("menu", { m: `page:${+k - 1}` }); return; }
   if (map[k] && !(inText && (k === "z" || k === "y"))) { e.preventDefault(); send("menu", { m: map[k] }); }
-  if (k === "r" || k === "p") e.preventDefault();          // no web view reload / print
+  if (!WEB && (k === "r" || k === "p")) e.preventDefault();          // no web view reload / print (a browser keeps them)
 });
 document.addEventListener("contextmenu", e => { if (!(e.target as HTMLElement).matches?.("input[type=text], textarea")) e.preventDefault(); });
 
-listen("refresh", () => send("view"));          // e.g. closing the window asked about saving first
-send("view");
+// ---------------------------------------------------------------------------------------------- start
+async function boot(): Promise<void> {
+  if (!WEB) {
+    listen("refresh", () => send("view"));          // e.g. closing the window asked about saving first
+    send("view");
+    return;
+  }
+  const status = document.getElementById("statusbar")!;
+  status.textContent = "Loading…";
+  // the engine (wasm-bindgen's module, next to this page in pkg/) and the rules data
+  const pkg = "./pkg/sr6.js";          // made by wasm-bindgen when the site is built (web/build_web.sh), not bundled
+  const mod = await import(pkg) as unknown as Wasm & { default: () => Promise<unknown> };
+  await mod.default();
+  wasm = mod;
+  for (let k = 0; k < localStorage.length; k++) {          // settings kept from earlier visits
+    const key = localStorage.key(k)!;
+    if (key.startsWith("sr6:")) wasm.stage(key.slice(4), new TextEncoder().encode(localStorage.getItem(key) ?? ""));
+  }
+  wasm.start(await (await fetch("sr6data.json")).text());
+  status.textContent = "";
+  window.addEventListener("beforeunload", e => { if (dirty) { e.preventDefault(); e.returnValue = ""; } });
+  send("view");
+}
+boot().catch(e => { console.error(e); document.getElementById("statusbar")!.textContent = `Couldn't start: ${e}`; });

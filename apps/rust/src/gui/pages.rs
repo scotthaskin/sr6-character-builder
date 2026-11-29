@@ -1556,11 +1556,6 @@ fn sheet_page(app: &mut App, ui: &mut Ui) {
 }
 
 fn base_name(app: &App) -> String { if app.ch["name"].truthy() { app.ch["name"].py() } else { "character".into() }.trim().replace('/', "-") }
-fn open_in_browser(path: &str) -> std::io::Result<()> {
-    #[cfg(windows)] { std::process::Command::new("cmd").args(["/C", "start", "", path]).spawn().map(|_| ()) }
-    #[cfg(not(windows))] { std::process::Command::new("xdg-open").arg(path).spawn().map(|_| ()) }
-}
-
 /// The sheet / export menu items and buttons
 pub fn export(app: &mut App, what: &str) {
     let html = crate::sheet::html_sheet(&app.ch, &app.r, APP_VERSION);
@@ -1571,14 +1566,14 @@ pub fn export(app: &mut App, what: &str) {
     match what {
         "pdf" => if let Some(p) = save("pdf", "PDF", "") {
             let title = if app.ch["name"].truthy() { app.ch["name"].py() } else { "Character".into() };
-            match std::fs::write(&p, crate::pdf::sheet_pdf(&html, &title, &format!("{APP_NAME} {APP_VERSION}"))) { Ok(()) => app.msg(&format!("Wrote {p}")), Err(e) => app.info(APP_NAME, &e.to_string()) }
+            match crate::fsx::write(&p, crate::pdf::sheet_pdf(&html, &title, &format!("{APP_NAME} {APP_VERSION}"))) { Ok(()) => app.msg(&format!("Wrote {p}")), Err(e) => app.info(APP_NAME, &e.to_string()) }
         },
         "html" => if let Some(p) = save("html", "HTML", "") {
-            match std::fs::write(&p, &html) { Ok(()) => app.msg(&format!("Wrote {p}")), Err(e) => app.info(APP_NAME, &e.to_string()) }
+            match crate::fsx::write(&p, &html) { Ok(()) => app.msg(&format!("Wrote {p}")), Err(e) => app.info(APP_NAME, &e.to_string()) }
         },
         "roll20" => if let Some(p) = save("json", "JSON", "-roll20") {          // Genesis JSON for the Roll20 "Shadowrun, Sixth World" sheet's importer
             let text = crate::roll20::export_text(&app.ch, &app.r);
-            match std::fs::write(&p, &text) {
+            match crate::fsx::write(&p, &text) {
                 Ok(()) => {
                     app.clipboard = Some(text);
                     app.info("Export for Roll20", &format!("Saved {p} and copied it to the clipboard.\n\nIn Roll20, open a character that uses the \"Shadowrun, Sixth World\" sheet, go \
@@ -1589,9 +1584,10 @@ pub fn export(app: &mut App, what: &str) {
             }
         },
         "print" => {          // the sheet opens in the browser, which prints it
-            let p = std::env::temp_dir().join(format!("{}-sheet.html", base_name(app)));
-            let ps = p.to_string_lossy().to_string();
-            match std::fs::write(&p, &html).and_then(|_| open_in_browser(&ps)) {
+            // (in a browser: a new tab)
+            let ps = if cfg!(target_arch = "wasm32") { format!("/open/{}-sheet.html", base_name(app)) }
+                     else { std::env::temp_dir().join(format!("{}-sheet.html", base_name(app))).to_string_lossy().to_string() };
+            match crate::fsx::write(&ps, &html).and_then(|_| crate::fsx::open_external(&ps)) {
                 Ok(()) => app.msg("The sheet opened in your browser: print it from there"),
                 Err(e) => app.info(APP_NAME, &format!("Couldn't open the sheet in a browser ({e}). It was saved as {ps}.")),
             }

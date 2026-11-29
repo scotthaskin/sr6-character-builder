@@ -1966,7 +1966,7 @@ fn career(ch: &V, r: &V) -> V {
 
 // ---------------------------------------------------------------- files
 pub fn load(path: &str) -> Result<V, String> {
-    let text = std::fs::read_to_string(path).map_err(|e| e.to_string())?;
+    let text = crate::fsx::read_to_string(path).map_err(|e| e.to_string())?;
     let mut ch = V::parse(&text)?;
     if !ch.is_dict() { return Err("not a character file".into()); }
     ch.remove_key("app_version");
@@ -1976,8 +1976,8 @@ pub fn save(ch: &V, path: &str, version: &str) -> Result<(), String> {
     let mut out = ch.clone();
     out.set("app_version", version);          // records the app version that saved it
     let tmp = format!("{path}.tmp");
-    std::fs::write(&tmp, out.to_json(Some(1))).map_err(|e| e.to_string())?;
-    std::fs::rename(&tmp, path).map_err(|e| e.to_string())
+    crate::fsx::write(&tmp, out.to_json(Some(1))).map_err(|e| e.to_string())?;
+    crate::fsx::rename(&tmp, path).map_err(|e| e.to_string())
 }
 
 /// The spreadsheet's example character (build.py, if EXAMPLE:): Razor, ork street samurai.

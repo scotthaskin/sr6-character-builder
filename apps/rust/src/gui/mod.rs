@@ -2,6 +2,7 @@
 //! App class and dialogs in apps/python-qt/sr6/gui.py. The pages are drawn by plain functions through `ui::Ui` from the
 //! character (`ch`); after a change `r = rules::compute(ch)` runs once, and in career mode a pause of COMMIT_DELAY
 //! (timed by the front end) checks the spending. The window is Tauri with a TypeScript front end (desktop.rs, web/).
+#[cfg(not(target_arch = "wasm32"))]
 pub mod desktop;
 pub mod pages;
 pub mod ui;
@@ -16,7 +17,8 @@ mod tests;
 use crate::d;
 use crate::rules;
 use crate::value::*;
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use web_time::Instant;          // std's Instant doesn't run in a browser (WebAssembly); web_time's is the same on the desktop
 use ui::{Ev, Ui};
 use widgets::*;
 
@@ -77,22 +79,22 @@ pub struct Settings { pub recent: Vec<String>, pub lastdir: String,
                       /// Gear page: the user's order of the gear tables, and the collapsed ones (by title)
                       pub gear_order: Vec<String>, pub gear_closed: Vec<String> }
 fn settings_path() -> std::path::PathBuf {
+    if cfg!(target_arch = "wasm32") { return "/local/rust-app.json".into(); }          // the browser's local storage
     let base = std::env::var("APPDATA").or_else(|_| std::env::var("XDG_CONFIG_HOME")).unwrap_or_else(|_| format!("{}/.config", std::env::var("HOME").unwrap_or_default()));
     std::path::Path::new(&base).join("SR6Builder").join("rust-app.json")
 }
 impl Settings {
     fn load() -> Settings {
-        let v = std::fs::read_to_string(settings_path()).ok().and_then(|t| V::parse(&t).ok()).unwrap_or(V::None);
+        let v = crate::fsx::read_to_string(&settings_path().to_string_lossy()).ok().and_then(|t| V::parse(&t).ok()).unwrap_or(V::None);
         let strs = |k: &str| v[k].l().iter().map(|x| x.py()).collect::<Vec<String>>();
         Settings { recent: strs("recent"), lastdir: v["lastdir"].s().to_string(), gear_order: strs("gear_order"), gear_closed: strs("gear_closed") }
     }
     pub(crate) fn save(&self) {
         if cfg!(test) { return; }          // tests don't touch the user's settings
         let p = settings_path();
-        let _ = std::fs::create_dir_all(p.parent().unwrap());
         let l = |x: &Vec<String>| V::List(x.iter().map(V::from).collect());
         let v = d! {"recent" => l(&self.recent), "lastdir" => self.lastdir.as_str(), "gear_order" => l(&self.gear_order), "gear_closed" => l(&self.gear_closed)};
-        let _ = std::fs::write(p, v.to_json(Some(1)));
+        let _ = crate::fsx::write(&p.to_string_lossy(), v.to_json(Some(1)));
     }
 }
 
@@ -141,6 +143,8 @@ pub struct App {
     pub allow_close: bool,
     pub clipboard: Option<String>,
     pub files: Option<Box<dyn Files>>,
+    /// a file to open (what kind: description, extension) and what to do with it once picked (`pick_file`)
+    pub pending_open: Option<(String, String, Box<dyn FnOnce(&mut App, String) + Send>)>,
     /// set when the program should end (Quit, or closing after the save question)
     pub quit: bool,
 }
@@ -158,7 +162,7 @@ impl App {
         let r = rules::compute(&ch);
         let mut app = App { last_ch: ch.clone(), ch, r, path: None, dirty: false, page: 0, dialogs: vec![], st: PageState::default(), book_orders,
             settings: Settings::load(), status_msg: String::new(), status_at: None, changed_at: None, history: vec![], hist_pos: 0, accepted: String::new(), accepted_r: V::None,
-            saved_snap: String::new(), preconfirmed: false, pending_id: None, allow_close: false, clipboard: None, files: None, quit: false };
+            saved_snap: String::new(), preconfirmed: false, pending_id: None, allow_close: false, clipboard: None, files: None, pending_open: None, quit: false };
         app.mark_saved();
         if let Some(p) = path { app.open_path(&p); }
         app
@@ -349,7 +353,7 @@ impl App {
         match rules::load(p) {
             Ok(ch) => {
                 self.ch = ch;
-                self.path = Some(p.to_string());
+                self.path = Some(crate::fsx::save_path(p));          // in a browser: Save downloads it again
                 self.dirty = false;
                 self.add_recent(p);
                 self.recompute();
@@ -379,9 +383,7 @@ impl App {
         match next {
             Next::New => { self.ch = rules::new_character(); self.path = None; self.dirty = false; self.recompute(); self.mark_saved(); }
             Next::Example => { self.ch = rules::example_character(); self.path = None; self.dirty = true; self.recompute(); self.reset_history(); }
-            Next::Open => {
-                if let Some(p) = self.files.as_ref().and_then(|f| f.open(&self.start_dir())) { self.open_path(&p); }
-            }
+            Next::Open => self.pick_file("Shadowrun 6E character", "sr6", |a, p| a.open_path(&p)),
             Next::OpenPath(p) => self.open_path(&p),
             Next::Quit => { self.allow_close = true; self.quit = true; }
         }
@@ -567,7 +569,23 @@ impl App {
         k1 > k0 || n1 > n0
     }
     /// after a change: recompute, then (career mode) check the spending once typing pauses
+    /// Open a file of one kind, then `then(app, path)`. Picking it happens after the current event (a dialog being drawn
+    /// is off the dialog stack until then): on the desktop the file dialog opens at once (`after_change`); in a browser
+    /// the page shows its file picker and calls back (`web.rs`).
+    pub fn pick_file(&mut self, kind: &str, ext: &str, then: impl FnOnce(&mut App, String) + Send + 'static) {
+        self.pending_open = Some((kind.to_string(), ext.to_string(), Box::new(then)));
+    }
+    /// the file was picked (`path`): carry on with what asked for it
+    pub fn file_picked(&mut self, path: String) {
+        if let Some((_, _, then)) = self.pending_open.take() { then(self, path); }
+    }
     pub fn after_change(&mut self) {
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Some((kind, ext, then)) = self.pending_open.take() {
+            let dir = self.start_dir();
+            let picked = self.files.as_ref().and_then(|f| if ext == "sr6" { f.open(&dir) } else { f.open_kind(&dir, &kind, &ext) });
+            if let Some(p) = picked { then(self, p); }
+        }
         if self.ch != self.last_ch {
             self.recompute();
             self.dirty = true;

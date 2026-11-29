@@ -4,6 +4,8 @@ use std::path::Path;
 use std::process::Command;
 
 fn main() {
+    // the web app (WebAssembly) has no window to embed into: its page is built by web/build_web.sh
+    if std::env::var("CARGO_CFG_TARGET_ARCH").as_deref() == Ok("wasm32") { return; }
     for p in ["web/src", "web/index.html", "web/style.css", "web/package.json", "web/tsconfig.json", "tauri.conf.json", "capabilities"] {
         println!("cargo:rerun-if-changed={p}");
     }

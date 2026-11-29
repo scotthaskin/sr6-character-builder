@@ -8,6 +8,7 @@ build = "build.rs"
 
 [lib]
 path = "src/lib.rs"
+crate-type = ["rlib", "cdylib"]          # cdylib: the web app's WebAssembly module (src/web.rs)
 
 [[bin]]
 name = "SR6CharacterBuilder"
@@ -17,16 +18,25 @@ path = "src/main.rs"
 serde_json = { version = "1", features = ["preserve_order"] }
 indexmap = "2"
 regex = "1"
+web-time = "1"          # Instant that also runs in a browser
 serde = { version = "1", features = ["derive", "rc"] }
-tauri = { version = "=2.12.7", default-features = false, features = ["wry", "compression", "common-controls-v6", "dynamic-acl", "x11", "custom-protocol"] }
-tauri-plugin-dialog = "=2.8.4"
-tauri-plugin-clipboard-manager = "=2.5.0"
 # ShadowrunBAV's rules (MIT, by reverend0): vehicles designed from scratch by Double Clutch "Build Your Dream" (p.147-157)
 # and the mods on them; pinned to a commit, updated on purpose
 # reading the user's own rulebook PDFs (src/books.rs); pure Rust, so the Windows build stays one file
 lopdf = { version = "0.42", default-features = false }
 pdf-extract = "0.12"
 bav-core = { git = "https://github.com/reverend0/ShadowrunBAV", rev = "105e3ca33fd185e161bcf3214b0b9f814f64cb43" }
+
+# the desktop window (Tauri); not in the web app (WebAssembly in a browser: src/web.rs, web/)
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+tauri = { version = "=2.12.7", default-features = false, features = ["wry", "compression", "common-controls-v6", "dynamic-acl", "x11", "custom-protocol"] }
+tauri-plugin-dialog = "=2.8.4"
+tauri-plugin-clipboard-manager = "=2.5.0"
+
+# the web app: the engine as WebAssembly, called from the page (src/web.rs)
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+wasm-bindgen = "0.2"
+js-sys = "0.3"
 
 [profile.release]
 opt-level = 3

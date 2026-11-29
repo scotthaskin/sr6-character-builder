@@ -148,3 +148,9 @@ iframe.sheet { width: 100%; min-width: 900px; border: 1px solid var(--line); bac
   max-height: 88vh; display: flex; flex-direction: column; }
 #dialog-title { font-size: 15px; font-weight: 700; padding: 12px 14px 6px; }
 #dialog-body { padding: 4px 14px 14px; overflow: auto; }
+
+/* the web app's file picker (a browser opens its file dialog only from a click on it) */
+#pickbox { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.35); display: flex; align-items: flex-start; justify-content: center; z-index: 50; }
+#pickbox .pick { margin-top: 12vh; background: var(--panel, #fff); color: inherit; padding: 16px 20px; border-radius: 8px; box-shadow: 0 8px 30px rgba(0, 0, 0, 0.3);
+                 display: flex; flex-direction: column; gap: 12px; min-width: 320px; }
+#pickbox .pick-title { font-weight: 600; }

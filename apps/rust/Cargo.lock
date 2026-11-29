@@ -3524,6 +3524,7 @@ version = "0.4.4"
 dependencies = [
  "bav-core",
  "indexmap 2.14.2",
+ "js-sys",
  "lopdf",
  "pdf-extract",
  "regex",
@@ -3533,6 +3534,8 @@ dependencies = [
  "tauri-build",
  "tauri-plugin-clipboard-manager",
  "tauri-plugin-dialog",
+ "wasm-bindgen",
+ "web-time",
 ]
 
 [[package]]
