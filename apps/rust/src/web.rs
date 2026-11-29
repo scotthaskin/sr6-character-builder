@@ -34,6 +34,13 @@ impl Files for Browser {
 #[wasm_bindgen]
 pub fn stage(path: &str, data: &[u8]) { crate::fsx::stage(path, data.to_vec()); }
 
+/// the user's rulebook PDFs: forget the ones chosen before
+#[wasm_bindgen]
+pub fn pdfs_clear() { crate::books::clear(); }
+/// a rulebook PDF the user chose, its bytes staged at `path` (/pdf/<name>): the book's title, or "" if it isn't one
+#[wasm_bindgen]
+pub fn pdf_add(path: &str) -> String { crate::books::add_pdf(path).unwrap_or("").to_string() }
+
 /// start the app with the rules data (shared/sr6data.json)
 #[wasm_bindgen]
 pub fn start(data: &str) -> Result<(), JsValue> {
@@ -45,7 +52,8 @@ pub fn start(data: &str) -> Result<(), JsValue> {
     Ok(())
 }
 
-/// one command (view / event / menu / commit / picked / unpicked) and its answer: {view, web: {pick, out, clipboard, dirty}}
+/// one command (view / event / menu / commit / picked / unpicked) and its answer: {view, web: {pick, out, clipboard, dirty,
+/// need_pdf}} (need_pdf: a rulebook PDF to hand over with `stage` before drawing again)
 #[wasm_bindgen]
 pub fn call(cmd: &str, arg: &str) -> String {
     APP.with(|cell| {
@@ -64,7 +72,8 @@ pub fn call(cmd: &str, arg: &str) -> String {
         let out: Vec<serde_json::Value> = crate::fsx::take_outbox().into_iter()
             .map(|(action, name, data)| json!({"action": action, "name": name, "b64": base64(&data)})).collect();
         let clipboard = CLIP.with(|c| c.borrow_mut().take());
-        json!({"view": view, "web": {"pick": pick, "out": out, "clipboard": clipboard, "dirty": app.dirty}}).to_string()
+        let need_pdf = crate::books::take_need();
+        json!({"view": view, "web": {"pick": pick, "out": out, "clipboard": clipboard, "dirty": app.dirty, "need_pdf": need_pdf}}).to_string()
     })
 }
 

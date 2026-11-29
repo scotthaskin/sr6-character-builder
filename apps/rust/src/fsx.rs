@@ -15,6 +15,8 @@ mod imp {
         std::fs::write(p, data)
     }
     pub fn rename(from: &str, to: &str) -> std::io::Result<()> { std::fs::rename(from, to) }
+    /// let go of a file read into memory (web app only)
+    pub fn remove(_p: &str) {}
     /// where a file that was opened is saved again
     pub fn save_path(opened: &str) -> String { opened.to_string() }
     /// open a file with the system's browser / viewer
@@ -59,6 +61,7 @@ mod imp {
         }
         Ok(())
     }
+    pub fn remove(p: &str) { with(|s| { s.remove(p); }); }
     pub fn rename(from: &str, to: &str) -> std::io::Result<()> {
         let data = with(|s| s.remove(from)).ok_or_else(|| Error::new(ErrorKind::NotFound, from.to_string()))?;
         write(to, data)

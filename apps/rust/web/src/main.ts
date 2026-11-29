@@ -33,15 +33,20 @@ type Ev = { t: "Edit"; a: [number, string] } | { t: "Click"; a: number } | { t: 
 // Two hosts: the desktop window (Tauri: invoke) or a browser (the web app: the engine as WebAssembly, src/web.rs, with
 // `call(cmd, arg)` answering {view, web}: what only the browser does, files, downloads, local storage, the clipboard)
 const WEB = !("__TAURI_INTERNALS__" in window);
-interface Wasm { call(cmd: string, arg: string): string; stage(path: string, data: Uint8Array): void; start(data: string): void }
+interface Wasm { call(cmd: string, arg: string): string; stage(path: string, data: Uint8Array): void; start(data: string): void;
+                pdfs_clear(): void; pdf_add(path: string): string }
 let wasm: Wasm | null = null;
 interface WebOut { action: string; name: string; b64: string }
-interface WebInfo { pick: { kind: string; ext: string } | null; out: WebOut[]; clipboard: string | null; dirty: boolean }
+interface WebInfo { pick: { kind: string; ext: string } | null; out: WebOut[]; clipboard: string | null; dirty: boolean; need_pdf: string | null }
+/** the rulebook PDFs the user chose this visit (by their /pdf/ path): read again whenever the engine asks for one */
+const pdfFiles = new Map<string, File>();
+let lastNeed: string | null = null;
 let dirty = false;
 
 let chain: Promise<void> = Promise.resolve();
 /** commands run one after another, so the answers come back in order */
 function send(cmd: string, args: Record<string, unknown> = {}): void {
+  if (WEB && cmd === "menu" && args.m === "rebooks") { choosePdfs(); return; }          // the browser picks the PDFs
   chain = chain.then(async () => {
     try {
       if (WEB) {
@@ -70,6 +75,52 @@ function webAfter(w: WebInfo): void {
   }
   if (w.clipboard !== null) navigator.clipboard?.writeText(w.clipboard).catch(() => { /* no permission: the file was saved */ });
   if (w.pick) pickFile(w.pick.kind, w.pick.ext);
+  // the engine wants a rulebook PDF it was given earlier (one is held at a time): hand it over and draw again (once per
+  // book in a row, so a file that can't be read doesn't loop)
+  if (w.need_pdf && w.need_pdf !== lastNeed && pdfFiles.has(w.need_pdf)) {
+    const path = w.need_pdf;
+    lastNeed = path;
+    chain = chain.then(async () => {
+      document.getElementById("statusbar")!.textContent = `Reading ${pdfFiles.get(path)!.name}…`;
+      wasm!.stage(path, new Uint8Array(await pdfFiles.get(path)!.arrayBuffer()));
+    });
+    send("view");
+  } else if (!w.need_pdf) lastNeed = null;
+}
+/** File > Choose rulebook PDFs… in a browser: PDF files or a folder; each is recognised by what's inside */
+function choosePdfs(): void {
+  const box = document.createElement("div");
+  box.id = "pickbox";
+  box.innerHTML = `<div class="pick"><div class="pick-title">Choose your rulebook PDFs</div>
+    <div>Pick the PDF files (or the folder they're in). They're read on your computer: nothing is uploaded or kept, so choose them again after reloading the page.</div>
+    <label>PDF files: <input type="file" accept=".pdf" multiple></label>
+    <label>Or a folder: <input type="file" webkitdirectory></label>
+    <div><button>Cancel</button></div></div>`;
+  const close = () => box.remove();
+  for (const input of box.querySelectorAll("input")) {
+    input.onchange = async () => {
+      const files = [...(input.files ?? [])].filter(f => f.name.toLowerCase().endsWith(".pdf"));
+      close();
+      if (!files.length) return;
+      const status = document.getElementById("statusbar")!;
+      chain = chain.then(async () => {
+        wasm!.pdfs_clear();
+        pdfFiles.clear();
+        lastNeed = null;
+        for (const [k, f] of files.entries()) {
+          status.textContent = `Reading ${f.name} (${k + 1} of ${files.length})…`;
+          await new Promise(r => setTimeout(r, 0));          // let the status show
+          const path = `/pdf/${f.name}`;
+          wasm!.stage(path, new Uint8Array(await f.arrayBuffer()));
+          if (wasm!.pdf_add(path)) pdfFiles.set(path, f);
+        }
+        status.textContent = "";
+      });
+      send("menu", { m: "books" });
+    };
+  }
+  (box.querySelector("button") as HTMLButtonElement).onclick = close;
+  document.body.append(box);
 }
 /** the app asked for a file: a small dialog with the browser's file picker (it needs a click of its own) */
 function pickFile(kind: string, ext: string): void {
@@ -339,9 +390,10 @@ const PAGE_KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9"];
 function menus(v: View): { title: string; items: MItem[] }[] {
   const all = menusAll(v);
   if (!WEB) return all;
-  const skip = new Set(["recent", "quit", "books", "rebooks"]);
+  const skip = new Set(["recent", "quit"]);
   for (const m of all) {
     m.items = m.items.filter(i => !(i.cmd && skip.has(i.cmd)) && !(i.label === "Open recent"));
+    for (const i of m.items) if (i.cmd === "rebooks") i.label = "Choose rulebook PDFs…";
     m.items = m.items.filter((i, k, a) => !(i.sep && (k === 0 || a[k - 1].sep || k === a.length - 1)));
   }
   return all;

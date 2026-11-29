@@ -57,7 +57,7 @@ fn match_books(text: &str) -> Vec<&'static Book> {
 /// Which book a PDF could be: by the title stored in the file (`by_title` true), else by the words on its first three
 /// pages (all books named there, best first: an introduction often names other books too).
 pub fn candidates(path: &Path) -> Option<(Vec<&'static Book>, bool, usize)> {
-    let mut doc = Document::load(path).ok()?;
+    let mut doc = open_doc(path)?;
     let pages = doc.get_pages().len();
     let title = doc.trailer.get(b"Info").ok().and_then(|i| i.as_reference().ok()).and_then(|r| doc.get_object(r).ok())
         .and_then(|o| o.as_dict().ok()).and_then(|d| d.get(b"Title").ok()).and_then(|t| t.as_str().ok())
@@ -70,6 +70,25 @@ pub fn candidates(path: &Path) -> Option<(Vec<&'static Book>, bool, usize)> {
     c.sort_by_key(|b| b.words.iter().filter_map(|w| low.find(w)).min().unwrap_or(usize::MAX));   // the book named first
     if c.is_empty() { None } else { Some((c, false, pages)) }
 }
+
+/// A PDF: from the file system on the desktop; in the web app from the bytes the page handed over (`/pdf/<name>`,
+/// fsx's store), which are let go once read, so only one book is held at a time
+fn open_doc(path: &Path) -> Option<Document> {
+    #[cfg(not(target_arch = "wasm32"))]
+    { Document::load(path).ok() }
+    #[cfg(target_arch = "wasm32")]
+    {
+        let p = path.to_string_lossy();
+        let bytes = crate::fsx::read(&p).ok()?;
+        crate::fsx::remove(&p);
+        Document::load_mem(&bytes).ok()
+    }
+}
+
+/// web app: a book whose PDF the page has to hand over before its entry can be read (the page reads the file the user
+/// chose, stages it and draws again)
+static NEED: Mutex<Option<String>> = Mutex::new(None);
+pub fn take_need() -> Option<String> { NEED.lock().ok()?.take() }
 
 /// Every rulebook PDF in the folder (the first one found for each book), in BOOKS order.
 pub fn scan(dir: &Path) -> Vec<Found> {
@@ -454,7 +473,15 @@ impl Library {
         let p: u32 = page.trim().parse().ok()?;
         let read_src = self.book_for(src, page).map(|b| b.src).unwrap_or(src);
         let offset = BOOKS.iter().find(|b| b.src == read_src).map(|b| b.offset).unwrap_or(1);
-        if self.open.as_ref().map(|o| o.0 != f).unwrap_or(true) { self.open = Document::load(&f).ok().map(|d| (f.clone(), d)); }
+        if self.open.as_ref().map(|o| o.0 != f).unwrap_or(true) {
+            // in a browser the PDF's bytes may not be here yet: ask the page for them, and don't record a miss
+            if cfg!(target_arch = "wasm32") && crate::fsx::read(&f.to_string_lossy()).is_err() {
+                self.open = None;
+                if let Ok(mut n) = NEED.lock() { *n = Some(f.to_string_lossy().to_string()); }
+                return None;
+            }
+            self.open = open_doc(&f).map(|d| (f.clone(), d));
+        }
         let stops = self.stops.entry(src.to_string()).or_insert_with(|| book_names(src));
         let mut v = self.open.as_mut().and_then(|(_, d)| entry_in(d, offset, p, name, stops));
         // the book's own heading for it, if there's one (builder/item_aliases.json, reviewed by hand, so it comes before
@@ -523,6 +550,23 @@ pub fn book_names(src: &str) -> HashSet<String> {
 
 static LIB: Mutex<Option<Library>> = Mutex::new(None);
 
+/// web app: forget the PDFs chosen so far (File > Choose rulebook PDFs… starts again)
+pub fn clear() { if let Ok(mut l) = LIB.lock() { *l = Some(Library { found: vec![], dir: PathBuf::new(), open: None, cache: HashMap::new(), stops: HashMap::new() }); } }
+/// web app: a PDF the user chose (its bytes staged at `path`): which book it is, if any, added to the books found (a
+/// book already there keeps its first PDF; known by its stored title before one known only by its first pages)
+pub fn add_pdf(path: &str) -> Option<&'static str> {
+    let c = candidates(Path::new(path));
+    crate::fsx::remove(path);
+    let (books, _, pages) = c?;
+    let mut g = LIB.lock().ok()?;
+    let lib = g.get_or_insert_with(|| Library { found: vec![], dir: PathBuf::new(), open: None, cache: HashMap::new(), stops: HashMap::new() });
+    let b = books.into_iter().find(|b| lib.book(b.src).is_none())?;
+    lib.found.push(Found { path: PathBuf::from(path), src: b.src, title: b.title, pages });
+    lib.found.sort_by_key(|f| BOOKS.iter().position(|x| x.src == f.src));
+    lib.cache.clear();
+    Some(b.title)
+}
+
 /// look for the books again (at start, and File > Reacquire PDFs)
 pub fn rescan() { let lib = Library::scan_dir(books_dir()); if let Ok(mut l) = LIB.lock() { *l = Some(lib); } }
 /// an entry's text from the user's PDF, if they have that book next to the program
@@ -533,7 +577,9 @@ pub fn have(src: &str, page: &str) -> Option<&'static str> { LIB.lock().ok()?.as
 pub fn report() -> String {
     let g = LIB.lock();
     let Some(lib) = g.as_ref().ok().and_then(|l| l.as_ref()) else { return "The folder hasn't been searched yet.".into() };
-    let mut t = format!("Folder searched (the program's folder):\n{}\n\n", lib.dir.display());
+    let web = cfg!(target_arch = "wasm32");
+    let mut t = if web { "Rulebook PDFs chosen in this browser (they stay on your computer: nothing is uploaded or kept):\n\n".to_string() }
+                else { format!("Folder searched (the program's folder):\n{}\n\n", lib.dir.display()) };
     if lib.found.is_empty() { t += "No rulebook PDFs found.\n"; }
     else {
         t += &format!("Found {} rulebook PDF{}:\n", lib.found.len(), if lib.found.len() == 1 { "" } else { "s" });
@@ -541,9 +587,12 @@ pub fn report() -> String {
     }
     let missing: Vec<&str> = BOOKS.iter().filter(|b| lib.book(b.src).is_none()).map(|b| b.title).collect();
     if !missing.is_empty() { t += &format!("\nNot found: {}.\n", missing.join(", ")); }
-    t += "\nPut your own PDFs of the books in this folder (any file name: each is recognised by what's inside) and use \
-          File > Reacquire PDFs. The text of a quality is then read from your copy when you look at it; nothing from \
-          the books is stored.";
+    t += if web { "\nChoose your own PDFs of the books with File > Choose rulebook PDFs… (any file names: each is recognised by \
+                   what's inside). An item's text is then read from your copy when you look at it. The browser forgets them \
+                   when the page is closed or reloaded: choose them again then." }
+         else { "\nPut your own PDFs of the books in this folder (any file name: each is recognised by what's inside) and use \
+                 File > Reacquire PDFs. The text of a quality is then read from your copy when you look at it; nothing from \
+                 the books is stored." };
     t
 }
 
