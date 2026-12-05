@@ -1043,3 +1043,23 @@ fn rulebook_pdfs_menu() {
     assert!(super::pages::book_html("Core (HK)", "132", "Acid Stream").contains("See Core (HK) p.132."));
     assert!(super::pages::book_html("Firing Squad", "", "Aikido").contains("See Firing Squad."));
 }
+
+
+#[test]
+fn magic_priority_e_makes_mundane() {
+    // choosing E for the Magic / Resonance priority sets the Magic / Resonance type to Mundane (it can be changed after)
+    setup();
+    let mut app = App::new(None);
+    app.ch.set("magic_type", "Adept");
+    app.after_change();
+    app.page = 0;
+    let ui = shown(&mut app);
+    let cells: Vec<_> = ui.cells().into_iter().cloned().collect();
+    let at = cells.iter().position(|c| c.text == "Magic / Resonance (rating)").expect("magic priority row");
+    let id = cells[at + 1..].iter().find(|c| c.id != 0).unwrap().id;
+    app.event(Ev::Edit(id, "C".into())); app.view();
+    assert_eq!(app.ch["magic_type"].py(), "Adept", "another letter leaves the type alone");
+    app.event(Ev::Edit(id, "E".into())); app.view();
+    assert_eq!(app.ch["priorities"]["magic"].py(), "E");
+    assert_eq!(app.ch["magic_type"].py(), "Mundane");
+}

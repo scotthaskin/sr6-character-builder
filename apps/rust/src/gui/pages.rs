@@ -132,7 +132,10 @@ fn identity(app: &mut App, ui: &mut Ui) {
                 ui.strong(label);
                 if pb {
                     if let Some((_, mx)) = rules::PB_MAX.iter().find(|(x, _)| *x == k) { int(ui, &mut app.ch["pointbuy"][k], 0, 40, false); let _ = mx; } else { ui.label("auto"); }
-                } else { combo(ui, ("prio", k), &mut app.ch["priorities"][k], &strs(&["", "A", "B", "C", "D", "E"]), 60.0); }
+                } else if combo(ui, ("prio", k), &mut app.ch["priorities"][k], &strs(&["", "A", "B", "C", "D", "E"]), 60.0)
+                    && k == "magic" && app.ch["priorities"][k].s() == "E" {
+                    app.ch.set("magic_type", "Mundane");          // Magic / Resonance priority E: no magic (Core p.62), so Mundane
+                }
                 let g = &r["gives"][k];
                 ui.strong(if g.is_none() { rules::DASH.to_string() } else if k == "resources" { money(g) } else { num(g) });
                 if manual { ui.muted("Manual creation"); } else { ui.status(r["prio_status"][k].s()); }
