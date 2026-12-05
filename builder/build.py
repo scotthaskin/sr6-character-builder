@@ -403,6 +403,12 @@ _HAND_GEAR += [
     _hg(_BER, 344, "Junk Dog", "Drone", "Medium drone", 3500, 4, "", "Hand 3/3, Accel 6, Spd Int 15, Top Spd 40, Body 4, Armor 1, Pilot 3, Sensor 2, Seats —; "
         "bite DV 3P, AR 6/—/—/—/—; standard: olfactory scanner 5, weapon mount (small); similar models: Saab-Thyssen Bloodhound, Shiawase Inu"),
 ]
+# Body Shop p.95 Increased Myelination (a genotype enhancement): described, but missing from the Augmentic Geneware
+# table (p.97), so the parser never saw it; its numbers come from the Missions Guide v2.4 FAQ (p.67): treatment
+# 2 weeks, Essence 0.1, Avail 4(L), 14,000¥
+_mye = _hg("Body Shop", 95, "Increased Myelination", "Geneware", "Geneware", 14000, 4, "L",
+           "Treatment Time 2 weeks; can't get the Zapped status; +1 Edge on Damage Resistance tests against electrical damage")
+_HAND_GEAR.append((_mye[0][:10] + (0.1,) + _mye[0][11:], _mye[1]))          # its Essence (_hg sets none)
 GEAR += [g_ for g_, _p in _HAND_GEAR if g_[0].lower() not in _have]
 # attribute bonuses the parsers missed: name -> (attribute, base, per rating, init dice base, per rating)
 _BONUS_FIX = {
