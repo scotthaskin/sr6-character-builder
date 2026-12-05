@@ -169,6 +169,7 @@ def rand_char():
         gear.append({"name": n, "rating": rating, "qty": pick(["", "", 1, 2, 3]),
                      "grade": pick([""] * 3 + [x["name"] for x in D["grades"]]) if (gi["cat"] in rules.WARE_CATS or rnd.random() < 0.05) else "",
                      "capacity": rnd.random() < 0.15, "contents": cont, "in_play": rnd.random() < 0.1})
+        if rnd.random() < 0.3: gear[-1]["worn"] = False          # armor / clothing owned but not worn (only worn armor counts)
     ch["gear"] = gear
     ch["lifestyle"] = pick([l["name"] for l in D["lifestyles"]] + [""]); ch["months"] = pick([0, 1, 3, 12])
     cr = ch["career"]
@@ -222,13 +223,14 @@ def write(ch, path):
     for i, f in enumerate(mg["forms"]): M[f"A{64+i}"] = f
     nxt = {}
     locs = []
+    pick_yes = lambda r: "Yes" if r % 2 else None          # worn: written as Yes or left blank (both mean worn)
     for it in ch["gear"]:
         area = rules.GEAR[it["name"]]["area"]
         sh, a, b = SHEET_OF[area]
         r = nxt.get(area, a); nxt[area] = r + 1
         ws = wb[sh]
         ws[f"A{r}"] = it["name"]; ws[f"B{r}"] = blank(it["rating"]); ws[f"C{r}"] = blank(it["qty"]); ws[f"D{r}"] = blank(it["grade"])
-        ws[f"E{r}"] = "Yes" if it["capacity"] else None; ws[f"W{r}"] = blank(rules.sin_name(it) if it["name"] == "Fake SIN" else it["contents"]); ws[f"Z{r}"] = "Yes" if it["in_play"] else None
+        ws[f"E{r}"] = ("No" if it.get("worn") is False else pick_yes(r)) if sh == "Gear - Armor" else "Yes" if it["capacity"] else None; ws[f"W{r}"] = blank(rules.sin_name(it) if it["name"] == "Fake SIN" else it["contents"]); ws[f"Z{r}"] = "Yes" if it["in_play"] else None          # Armor tab: E = worn
         locs.append((sh, r))
     G = wb["Gear - Summary"]
     G["C5"] = blank(ch["lifestyle"]); G["C6"] = ch["months"]

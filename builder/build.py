@@ -1960,7 +1960,7 @@ for ws, _AR, F0, L0, T0 in ((ARM, AREA_ROWS_AR, ARF, ARLR, ART), (WP, AREA_ROWS_
         # column headings repeated under each section bar
         for j, lab in enumerate(GEAR_COLS, 1):
             if lab in ("#", "wpn#", "aug#", "play", "wkey", "mount") or lab.startswith(("ar", "vm", "vs", "cf", "cp")): continue           # hidden helper columns stay blank
-            c = ws.cell(row=hr + 1, column=j, value=lab)
+            c = ws.cell(row=hr + 1, column=j, value="Worn? (No = not worn)" if ws is ARM and lab.startswith("In capacity") else lab)
             c.font = F(bold=True, color="FFFFFF"); c.fill = HDR_FILL; c.border = BOX
             c.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
         ws.row_dimensions[hr + 1].height = 48
@@ -2160,7 +2160,9 @@ for ws, _AR, F0, L0, T0 in ((ARM, AREA_ROWS_AR, ARF, ARLR, ART), (WP, AREA_ROWS_
                              f'IFERROR(VALUE(MID(M{r},2,LEN(M{r})-2)),IFERROR(VALUE(MID(M{r},2,FIND("-",M{r})-2)),0)))))*{qty},0)')
             fx(ws[f"CC{r}"], f'=IF(AND(S{r}>0,OR(F{r}="Armor",F{r}="Armor Accessory"),IFERROR(VALUE(M{r})&""=M{r},FALSE())),VALUE(M{r}),"")')
             fx(ws[f"CD{r}"], f'=IF(CC{r}="","",SUMIFS($CA${F0}:$CA${L0},$W${F0}:$W${L0},A{r}))')
-            for c_ in ("CA", "CC", "CD"):
+            # CB: worn (Yes / No): column E (blank = worn), for a mod fitted to armor the armor's (user's request, Dec 2026)
+            fx(ws[f"CB{r}"], f'=IF(IF(AND({cap_item},W{r}<>"",{_cap_host}),INDEX($E${F0}:$E${L0},{_hm}),E{r})="No","No","Yes")')
+            for c_ in ("CA", "CB", "CC", "CD"):
                 ws[f"{c_}{r}"].font = F(size=8, color="999999")
         if ws is AU:          # CA: Capacity this row uses in its host; CB: Capacity it adds (+Rating); CC: a host's Capacity; CD: used in it
             fx(ws[f"CA{r}"], f'=IF(AND({cap_item},W{r}<>"",LEFT(M{r},1)="["),IF(M{r}="[Rating]",{rating},IF(M{r}="[Rating x 2]",2*{rating},IF(M{r}="[Rating x 3]",3*{rating},IFERROR(VALUE(MID(M{r},2,LEN(M{r})-2)),IFERROR(VALUE(MID(M{r},2,FIND("-",M{r})-2)),0)))))*{qty},0)')
@@ -2330,7 +2332,11 @@ for ws, _AR, F0, L0, T0 in ((ARM, AREA_ROWS_AR, ARF, ARLR, ART), (WP, AREA_ROWS_
         ws[f"AC{r}"].font = F(size=8, color="999999")
     ws[f"T{F0-1}"] = 0; ws[f"U{F0-1}"] = 0      # hidden seeds for the weapon/augmentation counters (columns T, U are hidden)
     dv_list(ws, f"D{F0}:D{L0}", "=" + LR["Grade"])
-    dv_list(ws, f"E{F0}:E{L0}", "=" + LR["Yes/No"])
+    if ws is ARM:          # Armor tab: column E = worn (user's request, Dec 2026); armor costs no Essence, so "In capacity" isn't needed here
+        dv_list(ws, f"E{F0}:E{L0}", "=" + LR["Yes/No"], prompt="Worn? Blank or Yes = worn, No = owned but not worn. Only what's worn counts "
+                "toward Defense Rating (the best body armor, plus helmets, shields and accessories, Core p.266). An armor mod goes with the armor it's fitted to.")
+    else:
+        dv_list(ws, f"E{F0}:E{L0}", "=" + LR["Yes/No"])
     for _name, _hr, _a, _b in _AR:
         if _name == "Vehicle & Drone Mods":     # free text: the vehicle / drone it is fitted to
             dv_ = DataValidation(allow_blank=True, showInputMessage=True, prompt="Type the name of the vehicle or drone (on this tab) this mod is fitted to, e.g. Ford Americar.")
@@ -2376,12 +2382,14 @@ for ws, _AR, F0, L0, T0 in ((ARM, AREA_ROWS_AR, ARF, ARLR, ART), (WP, AREA_ROWS_
     fx(ws[f"P{T0}"], f"=SUM(P{F0}:P{L0})", bold=True)
     # Cumulative armor (Firing Squad p.49-50) adds its DR on top of the best body armor
     _cum = ("Securetech AAS", "SecureTech Invisi-Shield Armor")
-    fx(ws[f"Q{T0}"], f'=IFERROR(_xlfn.MAXIFS(Q{F0}:Q{L0},F{F0}:F{L0},"Armor",' + ",".join(f'A{F0}:A{L0},"<>{c_}"' for c_ in _cum) + ')' + ",0)"
-                     + "".join(f'+SUMIF(A{F0}:A{L0},"{c_}",Q{F0}:Q{L0})' for c_ in _cum)
-                     + f'+SUMIF(F{F0}:F{L0},"Armor Accessory",Q{F0}:Q{L0})+SUMIF(F{F0}:F{L0},"Melee",Q{F0}:Q{L0})'
+    # only what's worn (column CB, user's request Dec 2026: on the Armor tab; shields on the Weapons tab always count)
+    _w = f',CB{F0}:CB{L0},"Yes"' if ws is ARM else ""
+    fx(ws[f"Q{T0}"], f'=IFERROR(_xlfn.MAXIFS(Q{F0}:Q{L0},F{F0}:F{L0},"Armor"{_w},' + ",".join(f'A{F0}:A{L0},"<>{c_}"' for c_ in _cum) + ')' + ",0)"
+                     + "".join(f'+SUMIFS(Q{F0}:Q{L0},A{F0}:A{L0},"{c_}"{_w})' for c_ in _cum)
+                     + f'+SUMIFS(Q{F0}:Q{L0},F{F0}:F{L0},"Armor Accessory"{_w})+SUMIFS(Q{F0}:Q{L0},F{F0}:F{L0},"Melee"{_w})'
                      # dermal plating / orthoskin add their Rating (Core p.287, 293)
                      + "".join(f'+SUMIF(A{F0}:A{L0},"{d_}",B{F0}:B{L0})' for d_ in ("Dermal plating", "Orthoskin")), bold=True)
-    ws[f"Q{T0}"].comment = Comment("Defense from armor = best body armor + helmets/shields/accessories. Armor doesn't stack (Core p.266), except Cumulative armor (Securetech AAS, SecureTech Invisi-Shield; Firing Squad p.49-50). Dermal plating and orthoskin add their Rating (Core p.287, 293).", "Builder")
+    ws[f"Q{T0}"].comment = Comment("Defense from armor = best body armor + helmets/shields/accessories, counting only what's worn (column E: No = not worn). Armor doesn't stack (Core p.266), except Cumulative armor (Securetech AAS, SecureTech Invisi-Shield; Firing Squad p.49-50). Dermal plating and orthoskin add their Rating (Core p.287, 293).", "Builder")
     ws.freeze_panes = f"B{F0}"
 
 

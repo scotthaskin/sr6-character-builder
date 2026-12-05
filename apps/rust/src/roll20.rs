@@ -85,7 +85,7 @@ pub fn export(ch: &V, r: &V) -> V {
         (V::list(), V::list(), V::list(), V::list(), V::list(), V::list(), V::list(), V::list(), V::list(), V::list());
     let mut primary: Option<usize> = None;
     for (i, x) in gear.iter().enumerate() {
-        if x["found"].truthy() && x["cat"].s() == "Armor" && x["defense"] > 0 && !rules::CUMULATIVE_ARMOR.contains(&x["name"].s()) {
+        if x["found"].truthy() && x["worn"].truthy() && x["cat"].s() == "Armor" && x["defense"] > 0 && !rules::CUMULATIVE_ARMOR.contains(&x["name"].s()) {
             if primary.map(|p| x["defense"] > gear[p]["defense"]).unwrap_or(true) { primary = Some(i); }
         }
     }
@@ -116,7 +116,7 @@ pub fn export(ch: &V, r: &V) -> V {
             }
         } else if cat == "Armor" || cat == "Armor Accessory" {
             armors.push(with(&base, d! {"rating" => x["defense"].clone(), "socialrating" => social(&stats), "primary" => Some(i) == primary,
-                "isIgnored" => (cat == "Armor" && Some(i) != primary && !rules::CUMULATIVE_ARMOR.contains(&x["name"].s())) || x["defense"] == 0}));
+                "isIgnored" => (cat == "Armor" && Some(i) != primary && !rules::CUMULATIVE_ARMOR.contains(&x["name"].s())) || x["defense"] == 0 || !x["worn"].truthy()}));
         } else if rules::AUG_CATS.contains(&cat) {
             augs.push(with(&base, d! {"level" => if x["rating"].truthy() { x["rating"].clone() } else { V::from("-") }, "quality" => look(&GRADES, x["grade"].s(), "STANDARD"),
                 "essence" => x["ess"].clone(), "accessories" => acc(i)}));

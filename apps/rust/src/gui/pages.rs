@@ -1005,6 +1005,8 @@ fn gear(app: &mut App, ui: &mut Ui) {
             let limbs = gi == 0;          // the Cyberlimbs table: each full limb's own Strength and Agility (Core p.289)
             for h in ["Item", "Rating", "Qty", "Grade", "In capacity", "Capacity"] { ui.strong(h); }
             if limbs { ui.strong("Strength"); ui.strong("Agility"); }
+            let armor_t = GEAR_GROUPS[gi] == "Armor";          // the Armor table: what's worn (only that counts toward Defense Rating)
+            if armor_t { ui.strong("Worn"); }
             for h in ["Skill / contents", "Status", "Avail", "Total", "Essence", "Unit cost", "DV", "AR", "Bought in play", "Area", "Book / page", "Notes", ""] { ui.strong(h); }
             ui.end_row();
             for i in 0..app.ch["gear"].len() {
@@ -1058,6 +1060,27 @@ fn gear(app: &mut App, ui: &mut Ui) {
                     ui.label(if rr_["limb_agi"].is_none() { String::new() } else { num(&rr_["limb_agi"]) }).tip(tip);
                 }
                 let gcat = g["cat"].py();
+                if armor_t {
+                    if !["Armor", "Armor Accessory", "Melee"].contains(&gcat.as_str()) { ui.label(""); }
+                    else if let Some(h) = on {          // an armor mod: worn with the armor it's in
+                        ui.enabled(false, |ui| { let mut b = rules::is_worn(&app.ch["gear"][h]); ui.checkbox(&mut b, ""); });
+                        ui.tip_last("Goes with the armor it's fitted to");
+                    } else {
+                        let mut b = rules::is_worn(&x);
+                        let mut changed = false;
+                        ui.horizontal(|ui| {
+                            changed = ui.checkbox(&mut b, "");
+                            ui.tip_last("Worn (or carried, for a shield): only what's worn counts toward Defense Rating; the best body armor counts, plus helmets, shields and accessories (Core p.266)");
+                            // two worn body armors don't stack: say quietly which one sets Defense Rating
+                            match rr_["dr_used"] {
+                                V::Bool(true) => { ui.hint("used for DR"); ui.tip_last("The best body armor worn: this one counts toward Defense Rating (armor doesn't stack, Core p.266)"); }
+                                V::Bool(false) => { ui.hint("not counted"); ui.tip_last("Another body armor worn is better; armor doesn't stack, so this one doesn't add to Defense Rating (Core p.266)"); }
+                                _ => {}
+                            }
+                        });
+                        if changed { app.ch["gear"][i].set("worn", b); }
+                    }
+                }
                 if rules::is_sided(&nm) { combo(ui, ("side", i), &mut app.ch["gear"][i]["contents"], &strs(&["", "Left", "Right"]), 110.0); ui.tip_last("Which side this limb is on"); }
                 else if nm == "Skill hardwires" || nm == "Reflex recorder (Skill)" || nm == rules::GO_SKILL { combo(ui, ("cont", i), &mut app.ch["gear"][i]["contents"], &skills, 190.0); }
                 else if nm == rules::GO_ATTR { combo(ui, ("cont", i), &mut app.ch["gear"][i]["contents"], &[vec![String::new()], dt.attrs.clone()].concat(), 190.0); }
@@ -1271,8 +1294,8 @@ pub fn split_one(ch: &mut V, i: usize) -> (usize, usize) {
 fn row_key(ch: &V, on: &BTreeMap<usize, usize>, i: usize) -> String {
     let x = &ch["gear"][i];
     let num_s = |v: &V| if n(v).truthy() { num(&n(v)) } else { String::new() };
-    let one = |x: &V| format!("{}|{}|{}|{}|{}|{}", x["name"].py(), num_s(&x["rating"]), x["grade"].py().replace("None", ""), x["label"].s().trim(),
-                              x["capacity"].truthy(), x["in_play"].truthy());
+    let one = |x: &V| format!("{}|{}|{}|{}|{}|{}|{}", x["name"].py(), num_s(&x["rating"]), x["grade"].py().replace("None", ""), x["label"].s().trim(),
+                              x["capacity"].truthy(), x["in_play"].truthy(), rules::is_worn(x));
     let mut fitted: Vec<String> = on.iter().filter(|(_, &h)| h == i).map(|(&a, _)| format!("{}x{}", one(&ch["gear"][a]), qty_of(&ch["gear"][a]))).collect();
     fitted.sort();
     let place = match on.get(&i) { Some(h) => format!("on#{h}"), None => x["contents"].s().trim().to_lowercase() };

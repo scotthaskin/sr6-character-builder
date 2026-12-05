@@ -91,6 +91,8 @@ pub const WARE_CATS: [&str; 4] = ["Cyberware", "Bioware", "Cyberlimb", "Implant 
 const CYBER_CATS: [&str; 3] = ["Cyberware", "Cyberlimb", "Implant Weapon"];                       // Body Shop p.92
 pub const AUG_CATS: [&str; 6] = ["Cyberware", "Bioware", "Cyberlimb", "Implant Weapon", "Geneware", "Nanotech"];
 const DR_BY_RATING: [&str; 2] = ["Dermal plating", "Orthoskin"];                                 // Core p.287, 293
+/// a gear row is worn unless it says it isn't (older files and new rows: worn)
+pub fn is_worn(item: &V) -> bool { !matches!(item["worn"], V::Bool(false)) }
 pub const CUMULATIVE_ARMOR: [&str; 2] = ["Securetech AAS", "SecureTech Invisi-Shield Armor"];    // Firing Squad p.49-50
 pub const KNOWLEDGE_TYPES: [&str; 5] = ["Knowledge", "Language", "Language (Specialist)", "Language (Expert)", "Native Language"];
 const KNOWLEDGE_PICKS: [(&str, i64); 4] = [("Knowledge", 1), ("Language", 1), ("Language (Specialist)", 2), ("Language (Expert)", 3)];
@@ -809,6 +811,10 @@ fn gear_row(item: &V, ch: &V, ctx: &Ctx, i: usize) -> V {
     let qv = &item["qty"];
     let qty = if qv.blank() || (qv.is_num() && qv.num() == 0.0) { V::Int(1) } else { n(qv) };
     // fitted to a stack (user's choice, Dec 2026: "on all of them"): on each of the host's items, so bought once per host item
+    // worn (user's request, Dec 2026): armor / clothing / helmets / shields count toward Defense Rating only while worn; a row
+    // without the choice is worn; something fitted to armor goes with it
+    // (the Armor tab's gear; shields on the Weapons tab always count, as in the spreadsheet)
+    let worn = dt.area_tab.get_or(g["area"].s(), V::from("Misc")).s() != "Armor" || is_worn(ctx.on.get(&i).map(|&h| &ch["gear"][h]).unwrap_or(item));
     let host_qty = ctx.on.get(&i).map(|&h| { let hv = &ch["gear"][h]["qty"]; if hv.blank() || (hv.is_num() && hv.num() == 0.0) { V::Int(1) } else { n(hv) } }).unwrap_or(V::Int(1));
     let gcat = g["cat"].s().to_string();
     let ware = has(&WARE_CATS, &gcat);
@@ -939,7 +945,7 @@ fn gear_row(item: &V, ch: &V, ctx: &Ctx, i: usize) -> V {
     let page = if g["src"].truthy() { format!("{}{}", g["src"].py(), if g["page"].py() != "" { format!(" p.{}", g["page"].py()) } else { String::new() }) } else { String::new() };
     out.update(&d! {"cat" => gcat.as_str(), "area" => g["area"].clone(), "tab" => dt.area_tab.get_or(g["area"].s(), V::from("Misc")),
         "avail" => avail, "legal" => match &design_legal { Some(l) => V::from(l.as_str()), None => if g["legal"].truthy() { g["legal"].clone() } else { V::from("") } },
-        "unit" => unit.clone(), "total" => &(&unit * &qty) * &host_qty,
+        "unit" => unit.clone(), "total" => &(&unit * &qty) * &host_qty, "worn" => worn,
         "ess" => ess, "bonus_attr" => bonus_attr, "bonus" => bonus, "init" => init, "defense" => n(&g["def"]), "notes" => notes,
         "dv" => rated(&opt_str(&g["dv"]), &rating), "ar" => rated(&opt_str(&g["ar"]), &rating), "page" => page, "play" => play, "status" => st,
         "cap" => opt_str(&g["cap"]),
@@ -964,7 +970,7 @@ fn derived_how(r: &V, a: &V, neg: &[V], meta: &V, bt: &V, dermal: bool, defectiv
     if r["power_init"].truthy() { dice.push(format!("{}D6 adept powers", fmt_num(&r["power_init"]))); }
     out.set("Initiative", format!("Reaction + Intuition + 1D6 (Core p.67)\n{} + {} = {}\nDice: 1D6 base{}", at("Reaction"), at("Intuition"),
         fmt_num(&(&a["Reaction"]["augmented"] + &a["Intuition"]["augmented"])), dice.iter().map(|d_| format!(" + {d_}")).collect::<String>()));
-    let body: Vec<&V> = found.iter().cloned().filter(|x| x["cat"].s() == "Armor" && !has(&CUMULATIVE_ARMOR, x["name"].s())).collect();
+    let body: Vec<&V> = found.iter().cloned().filter(|x| x["worn"].truthy() && x["cat"].s() == "Armor" && !has(&CUMULATIVE_ARMOR, x["name"].s())).collect();
     let mut best: Option<usize> = None;
     for (k, x) in body.iter().enumerate() { if best.map(|b| x["defense"] > body[b]["defense"]).unwrap_or(true) { best = Some(k); } }
     let mut lines = vec![at("Body")];
@@ -976,7 +982,8 @@ fn derived_how(r: &V, a: &V, neg: &[V], meta: &V, bt: &V, dermal: bool, defectiv
     }
     for x in &found {
         let (nm, c) = (x["name"].s(), x["cat"].s());
-        if has(&CUMULATIVE_ARMOR, nm) && x["defense"].truthy() { lines.push(format!("{nm} +{} (adds to body armor)", fmt_num(&x["defense"]))); }
+        if !x["worn"].truthy() && (c == "Armor" || c == "Armor Accessory" || c == "Melee") && x["defense"].truthy() { lines.push(format!("{nm} +{}: not counted (not worn)", fmt_num(&x["defense"]))); }
+        else if has(&CUMULATIVE_ARMOR, nm) && x["defense"].truthy() { lines.push(format!("{nm} +{} (adds to body armor)", fmt_num(&x["defense"]))); }
         else if (c == "Armor Accessory" || c == "Melee") && x["defense"].truthy() { lines.push(format!("{nm} +{}", fmt_num(&x["defense"]))); }
         else if has(&DR_BY_RATING, nm) && x["rating"].truthy() { lines.push(format!("{nm} +{} (its Rating)", fmt_num(&x["rating"]))); }
     }
@@ -1148,12 +1155,19 @@ pub fn compute(ch0: &V) -> V {
     let ware_ess = pysum(rows.iter().filter(|x| x["found"].truthy() && x["tab"].s() == "Ware").map(|x| &x["ess"]));
     let gear_init = pysum(rows.iter().filter(|x| x["found"].truthy()).map(|x| &x["init"]));
     let mut best: Option<V> = None;
-    for x in rows.iter().filter(|x| x["found"].truthy() && x["cat"].s() == "Armor" && !has(&CUMULATIVE_ARMOR, x["name"].s())) {
+    for x in rows.iter().filter(|x| x["found"].truthy() && x["worn"].truthy() && x["cat"].s() == "Armor" && !has(&CUMULATIVE_ARMOR, x["name"].s())) {
         best = Some(match best { None => x["defense"].clone(), Some(b) => vmax(&b, &x["defense"]) });
     }
+    // two or more worn body armors don't stack (Core p.266): mark which one is used (the first with the best Defense), for the Gear page
+    let body_i: Vec<usize> = (0..rows.len()).filter(|&k| { let x = &rows[k]; x["found"].truthy() && x["worn"].truthy() && x["cat"].s() == "Armor"
+                                                            && !has(&CUMULATIVE_ARMOR, x["name"].s()) }).collect();
+    if body_i.len() > 1 {
+        let used = body_i.iter().copied().find(|&k| Some(&rows[k]["defense"]) == best.as_ref()).unwrap_or(body_i[0]);
+        for &k in &body_i { rows[k].set("dr_used", k == used); }
+    }
     let armor = best.unwrap_or(V::Int(0))
-        + pysum(rows.iter().filter(|x| x["found"].truthy() && has(&CUMULATIVE_ARMOR, x["name"].s())).map(|x| &x["defense"]))
-        + pysum(rows.iter().filter(|x| x["found"].truthy() && (x["cat"].s() == "Armor Accessory" || x["cat"].s() == "Melee")).map(|x| &x["defense"]))
+        + pysum(rows.iter().filter(|x| x["found"].truthy() && x["worn"].truthy() && has(&CUMULATIVE_ARMOR, x["name"].s())).map(|x| &x["defense"]))
+        + pysum(rows.iter().filter(|x| x["found"].truthy() && x["worn"].truthy() && (x["cat"].s() == "Armor Accessory" || x["cat"].s() == "Melee")).map(|x| &x["defense"]))
         + pysum(rows.iter().filter(|x| x["found"].truthy() && has(&DR_BY_RATING, x["name"].s())).map(|x| &x["rating"]));
     r.set("gear", V::List(rows.clone()));
     r.set("adapsin", ctx.adapsin);

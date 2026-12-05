@@ -157,7 +157,7 @@ pub fn html_sheet(ch: &V, r: &V, version: &str) -> String {
     let ga: Vec<&V> = g.iter().filter(|x| found(x) && ["Armor", "Armor Accessory"].contains(&x["cat"].s())).collect();
     if !ga.is_empty() {
         parts += "<h2>Armor</h2>";
-        let rows: Vec<Vec<String>> = ga.iter().map(|x| vec![format!("<b>{}</b>", escv(&x["name"])), if x["defense"].truthy() { format!("+{}", num(&x["defense"])) } else { String::new() },
+        let rows: Vec<Vec<String>> = ga.iter().map(|x| vec![format!("<b>{}</b>{}", escv(&x["name"]), if !x["worn"].truthy() { " <span class='small'>(not worn)</span>" } else if x["dr_used"] == V::Bool(false) { " <span class='small'>(not counted: armor doesn't stack)</span>" } else { "" }), if x["defense"].truthy() { format!("+{}", num(&x["defense"])) } else { String::new() },
                                                             small(&x["notes"]), small(&x["page"])]).collect();
         parts += &table(&["Armor", "Defense", "Stats", "Book / page"], &rows, &["30%", "10%", "", "11%"]);
     }

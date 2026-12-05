@@ -1213,3 +1213,29 @@ fn fit_to_a_stack_and_merge() {
     pages::merge_rows(&mut app.ch, k);
     assert_eq!(app.ch["gear"], before);
 }
+
+#[test]
+fn only_worn_armor_counts() {
+    setup();
+    let mut app = App::new(None);
+    let row = |n: &str| d! {"name" => n, "rating" => "", "qty" => "", "grade" => "", "capacity" => false, "contents" => "", "label" => "", "in_play" => false};
+    for n in ["Armor jacket", "Lined coat", "Helmet"] { app.ch["gear"].push(row(n)); }
+    app.after_change();
+    assert_eq!(app.r["armor_defense"].int(), 5, "no choice saved: worn (jacket 4 + helmet 1)");
+    // jacket and coat both worn: the jacket sets Defense Rating, the coat is marked not counted (and the page says so)
+    assert_eq!(app.r["gear"][0]["dr_used"], V::Bool(true));
+    assert_eq!(app.r["gear"][1]["dr_used"], V::Bool(false));
+    assert!(app.r["gear"][2]["dr_used"].is_none(), "a helmet isn't body armor");
+    // the Armor table has a Worn box per row; unticking the jacket leaves the coat as the best body armor
+    app.page = 6; app.view();
+    let ui = app.page_pass(None);
+    let texts: Vec<String> = ui.cells().iter().map(|c| c.text.clone()).collect();
+    assert!(texts.iter().any(|t| t == "used for DR") && texts.iter().any(|t| t == "not counted"));
+    let boxes: Vec<i32> = ui.cells().iter().filter(|c| c.kind == ui::K_CHECK && c.enabled && c.tip.contains("only what's worn counts")).map(|c| c.id).collect();
+    assert_eq!(boxes.len(), 3);
+    app.event(Ev::Edit(boxes[0], "0".into())); app.view();
+    assert!(!rules::is_worn(&app.ch["gear"][0]));
+    assert_eq!(app.r["armor_defense"].int(), 4, "coat 3 + helmet 1");
+    assert!(app.r["gear"][1]["dr_used"].is_none(), "only one body armor worn: nothing to mark");
+    assert!(app.r["derived_how"]["Defense Rating (Body + armor)"].s().contains("Armor jacket +4: not counted (not worn)"));
+}
