@@ -164,6 +164,11 @@ pub fn limb_group(name: &str) -> String { let g = &data().data["limb_group"][nam
 pub fn is_pair(name: &str) -> bool { let g = limb_group(name); g == "eyes" || g == "ears" }
 /// a row the character can have only one of, with no quantity: a pair of eyes / ears, the torso, the skull
 pub fn is_single(name: &str) -> bool { matches!(limb_group(name).as_str(), "eyes" | "ears" | "torso" | "skull") }
+/// gear whose quantity is always 1 (builder/qty_one.py, user's choice Dec 2026): treatments, implants and services had once
+pub fn is_qty_one(name: &str) -> bool {
+    static SET: std::sync::OnceLock<std::collections::HashSet<String>> = std::sync::OnceLock::new();
+    SET.get_or_init(|| data().data["qty_one"].l().iter().map(|v| v.py()).collect()).contains(name)
+}
 pub const ACC_KINDS: [&str; 7] = ["Weapon Accessory", "Vehicle Mod", CUSTOM_FIT, CAPACITY, ARMOR_CAP, SENSOR_CAP, COMM_MOD];
 
 /// an item's Capacity as the spreadsheet shows it ("15", "[2]", "[Rating]", "+Rating", "" ...)
@@ -868,6 +873,8 @@ fn gear_row(item: &V, ch: &V, ctx: &Ctx, i: usize) -> V {
             "Replaces both legs: no other leg parts".into() }
         // one cybertorso, one cyberskull
         else if (group == "torso" || group == "skull") && (qty > 1 || ctx.groups.get(&group).copied().unwrap_or(0) > 1) { format!("Only one cyber{group}") }
+        // treatments, implants and services had once: one per row (qty_one.py)
+        else if qty > 1 && is_qty_one(&name) { "One per row (no quantity)".into() }
         else if !hw && !inj && !sin_id && acc.is_none() && !go && !gos && !sided && !contents.is_empty() {
             "Skill / contents only for hardwires, recorders, auto-injectors, fake SINs / licenses, weapon accessories, vehicle mods".into() }
         else if hw && !dt.skill.has(&contents) { "Pick a skill".into() }
@@ -2005,7 +2012,7 @@ pub fn example_character() -> V {
     let gear: [(&str, i64, i64, &str, bool); 33] = [("Wired reflexes 2", 0, 0, "Betaware", false), ("Cybereyes 2", 0, 0, "", false), ("Smartlink (eye)", 0, 0, "", true),
         ("Low-light vision (eye)", 0, 0, "", true), ("Muscle toner", 3, 0, "", false), ("Dermal plating", 2, 0, "", false), ("Datajack", 0, 0, "", false),
         ("Ares Predator VI", 0, 0, "", false), ("Ares Alpha", 0, 0, "", false), ("Katana", 0, 0, "", false), ("Armor jacket", 0, 0, "", false),
-        ("Helmet", 0, 0, "", false), ("Erika Elite", 0, 0, "", false), ("Fake SIN", 4, 0, "", false), ("Fake license", 4, 2, "", false),
+        ("Helmet", 0, 0, "", false), ("Erika Elite", 0, 0, "", false), ("Fake SIN", 4, 0, "", false), ("Fake license", 4, 0, "", false),
         ("Medkit", 3, 0, "", false), ("Trauma patch", 0, 3, "", false), ("Bone lacing (aluminum)", 0, 0, "", false), ("Survival kit", 0, 0, "", false),
         ("Ingram Smartgun XI", 0, 0, "", false), ("Throwing knives", 0, 0, "", false), ("Monofilament whip", 0, 0, "", false), ("Gas mask", 0, 0, "", false),
         ("Subvocal mic", 0, 0, "", false), ("Trodes", 0, 0, "", false), ("Lined coat", 0, 0, "", false), ("Climbing gear", 0, 0, "", false),
@@ -2016,7 +2023,11 @@ pub fn example_character() -> V {
         let mut it = d! {"name" => nm, "rating" => if rt != 0 { V::Int(rt) } else { V::from("") }, "qty" => if q != 0 { V::Int(q) } else { V::from("") },
                          "grade" => gr, "capacity" => cap, "contents" => "", "in_play" => false};
         if nm == "Fake SIN" { it.set("label", "Joe Chummer"); }
-        if nm == "Fake license" { it.set("contents", "Joe Chummer"); it.set("label", "Concealed carry / firearms"); }
+        if nm == "Fake license" {          // one license per row, both on the fake SIN
+            it.set("contents", "Joe Chummer"); it.set("label", "Concealed carry");
+            let mut fw = it.clone(); fw.set("label", "Firearms");
+            gl.push(it); gl.push(fw); continue;
+        }
         gl.push(it);
     }
     let k = gl.iter().position(|x| x["name"].s() == "Ares Predator VI").unwrap_or(0);

@@ -1116,3 +1116,24 @@ fn gear_rating_kept_in_range() {
     app.event(Ev::Edit(id, "0".into())); app.view();
     assert_eq!(app.ch["gear"][0]["rating"].int(), 1, "below the minimum: the minimum");
 }
+
+#[test]
+fn quantity_always_one() {
+    setup();
+    assert!(rules::is_qty_one("Adapsin Therapy") && rules::is_qty_one("Fake SIN") && !rules::is_qty_one("Datajack") && !rules::is_qty_one("Medkit"));
+    let mut app = App::new(None);
+    let row = |n: &str, q: i64| d! {"name" => n, "rating" => 0, "qty" => q, "grade" => "", "capacity" => "", "contents" => "", "label" => "", "in_play" => false};
+    app.ch["gear"].push(row("Adapsin Therapy", 1));
+    app.ch["gear"].push(row("Datajack", 2));
+    app.after_change();
+    assert_eq!(app.r["gear"][0]["status"].s(), "OK");
+    assert_eq!(app.r["gear"][1]["status"].s(), "OK", "a datajack keeps its quantity");
+    // the Gear page draws a quantity box for the datajack only
+    app.page = 6;
+    app.view();
+    let spins = app.page_pass(None).cells().iter().filter(|c| c.kind == ui::K_SPIN && c.hi == 999).count();
+    assert_eq!(spins, 1);
+    app.ch["gear"][0].set("qty", 2);
+    app.after_change();
+    assert_eq!(app.r["gear"][0]["status"].s(), "One per row (no quantity)");
+}

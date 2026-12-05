@@ -1032,7 +1032,7 @@ fn gear(app: &mut App, ui: &mut Ui) {
                     let lo = if nm == rules::CUSTOM_FIT { 2 } else { g["rmin"].int() };
                     num_box(ui, app, "rating", if hi > 0 { lo.min(hi) } else { 0 }, hi);
                 } else { ui.label(""); }
-                if (rules::is_sided(&nm) || rules::is_single(&nm)) && !(n(&x["qty"]) > 1) { ui.label(""); }          // an arm / leg (a side) or a pair of eyes / ears: no quantity
+                if (rules::is_sided(&nm) || rules::is_single(&nm) || rules::is_qty_one(&nm)) && !(n(&x["qty"]) > 1) { ui.label(""); }          // an arm / leg (a side), a pair of eyes / ears, an item had once: no quantity
                 else { num_box(ui, app, "qty", 0, 999); }
                 let ware = g.is_dict() && rules::WARE_CATS.contains(&g["cat"].s());
                 if (ware && nm != rules::CUSTOM_FIT) || x["grade"].truthy() { combo(ui, ("grade", i), &mut app.ch["gear"][i]["grade"], &grades, 100.0); } else { ui.label(""); }

@@ -1,0 +1,92 @@
+"""Gear whose quantity is always 1 (user's choice, Dec 2026): treatments, implants and services you have once, each
+bought on its own row (an item for one attribute / skill / toxin takes a row each). The sheet flags a quantity above 1
+("One per row (no quantity)") and the app shows no quantity box. Already one per row elsewhere: cybereyes / cyberears,
+cybertorso / cyberskull, the sided arm and leg parts (build.py LIMB_SIDED / LIMB_GROUP). Kept with a quantity: doses,
+refills, fuel and batteries, compartments, datajack / datalock, anti-tamper, bulk modification, auto-injectors, implant
+weapons and tools, implanted drones, drone rack, replacement limbs, cosmetic implants, nanotech kits / refills; software
+is left alone."""
+
+QTY_ONE = {
+    # Geneware
+    'Adapsin Therapy', 'Age Rejuvenation: Leónization', 'Aggression pack', 'Allergen Tolerance', 'Alpha Factor', 'Animal olfaction',
+    'Arcane Inhibitor', 'Cancer Prevention', 'Catlike reflexes', 'Cellular Repair', 'Cerebellum Booster Enhancer',
+    'Cerebral Booster Enhancer', 'Claws/talons', 'Cold Adaptation', 'Cosmetic Alteration', 'Cosmetic Body Makeover', 'Daredrenaline II',
+    'Digitigrade legs', 'DNA masking: GeneClear', 'DNA masking: Masque', 'DNA masking: Reprint', 'DNA masking: Shuffle', 'Enhanced Senses',
+    'Expanded Visual Range', 'Fear Response Dampener (basic)', 'Fear Response Dampener (enhanced)', 'Genetic Optimization (attribute)',
+    'Genetic Optimization (skill)', 'Genetic Regeneration', 'Genetic Regeneration (with implants)', 'Heat Adaptation',
+    'High Altitude Adaptation', 'Hyper-Glucagon', 'Increased Myelination', 'Lifespan Extension', 'Metaposer',
+    'Minor transgenic cosmetic infusion', 'Moderate transgenic cosmetic infusion', 'Myostatin Inhibitor', 'Narco', 'NDI', 'NeoElastian',
+    'Optimized Trauma Response', 'Pathogen Resistance (general)', 'Pathogen Resistance (specific)', 'Pentachromacy', 'Physical Vigor',
+    'Print Removal', 'PuSHeD', 'Qualia', 'Radiation Tolerance', 'Reakt', 'Revitalization (follow-up)', 'Revitalization (initial)',
+    'SHADO Cosmetic Body Makeover', 'Skeletal pneumaticity', 'Solus', 'Synaptic Booster Acceleration', 'Synch',
+    'Toxin Resistance (general)', 'Toxin Resistance (specific)',
+    # Bioware
+    'Adrenaline pump', 'Amplified immune system', 'Awareness, basic', 'Awareness, tactical', 'Balance receptor alteration', 'Bark',
+    'Biochromatic tattoos', 'Biolink', 'Biospike, blade', 'Biospike, claws', 'Biosprayer, blind', 'Biosprayer, confused',
+    'Biosprayer, dazed', 'Biosprayer, nauseated', 'Blubber', 'Bone density augmentation', 'Camouflage', 'Camouflage (dynamic)',
+    "Cat's eyes", 'Cerebellum booster', 'Cerebral booster', 'Chameleon skin, basic', 'Chameleon skin, dynamic', 'Chemical gland',
+    'Chemical gland: exhalation spray', 'Chemical gland: expanded reservoir', 'Chemical gland: mimic option', 'Chemical gland: spit',
+    'Chemical gland: weapon reservoir', 'Chemical repulsion', 'Chloroplast', 'Clean metabolism', 'Climate adaptation', 'Cognitive shield',
+    'Corrosive spit', 'Damage compensator', 'Defensive secretion', 'Dietware', 'Dragon hide', 'Echolocation', 'Electrosense organs',
+    'Endosymbiont: booster', 'Endosymbiont: diagester', 'Endosymbiont: electrocore', 'Endosymbiont: electroreceptor', 'Endosymbiont: gain',
+    'Endosymbiont: halcyon', 'Endosymbiont: mender', 'Endosymbiont: slimworm', 'Endosymbiont: stalwart', 'Enhanced articulation',
+    'Exhalation spray', 'Expanded volume', 'False front', 'Fangs (bioware), non-retractable', 'Fangs (bioware), retractable', 'Frog Tongue',
+    'Gender/ethnicity modification', 'Gills (freshwater, saltwater, air)', 'Granite', 'Greasy skin', 'Hair growth',
+    'Hair growth, full body', 'Hair growth, head or small area', 'Hand and foot webbing', 'Hearing enhancement', 'Hearing expansion',
+    'Horns (bioware)', 'Insulation coat', 'Knowledge infusion', 'Leech symbiont: carapace', 'Leech symbiont: cleaner',
+    'Leech symbiont: cypher', 'Leech symbiont: glow', 'Leech symbiont: sac', 'Magnetosense organ', 'Manasense', 'Metabolic arrester',
+    'Metahuman glamor', 'Metatype change', 'Mimic option', 'Minor modification', 'Mnemonic enhancer', 'Moderate modification',
+    'Muscle augmentation', 'Muscle toner', 'Myonuclear permanence', 'Natural venom', 'Nephritic screen', 'Neuro-retention amplification',
+    'Nictitating membrane', 'Orthoskin', 'Pain editor', 'Perfect eyes', 'Platelet factories', 'Pulmonary arcane',
+    'Pulmonary arcane arrester', 'Quadmod', 'Quills', 'Range expander', 'Reception enhancer', 'Reflex recorder (Skill)',
+    'Reproductive replacement', 'Rhino', 'Severe modification', 'Skin pigmentation', 'Skin pigmentation, permanent',
+    'Skin pigmentation, temporary', 'Sleep regulator', 'Spidersilk gland', 'Spinal realignment', 'Spit', 'Stinger, large',
+    'Stinger, medium', 'Stinger, tiny', 'Striking callus', 'Suprathyroid gland', 'Symbiotes', 'Synaptic booster', 'Synthacardium',
+    'Tactile sensitivity', 'Tail, balance', 'Tail, paddle', 'Tail, prehensile', 'Tail, thagomizer', 'Tail, whip',
+    'Tailored critter pheromones', 'Tailored pheromones', 'Technosense', 'Thermosense organs', 'Thorns', 'Tough gut', 'Toxin extractor',
+    'Tracheal filter', 'Tremor reducer', 'Troll eyes', 'Troll/ork reduction', 'Tusk, large', 'Tusk, medium', 'Tusk, small',
+    'Vocal Expansion (1-3)', 'Vocal modification, banshee', 'Vocal modification, growler', 'Vocal modification, range enhancer',
+    'Vocal modification, range expander', 'Vomeronasal gland', 'Weapon reservoir', 'Wings',
+    # Cyberware
+    'Accepted', 'Attention coprocessor', 'Biomonitor (cyberware)', 'Biowaste storage', 'Bone lacing (aluminum)', 'Bone lacing (plastic)',
+    'Bone lacing (titanium)', 'Built-in medkit', 'Built-in utility kit', 'Chameleon processor', 'Commlink implant', 'Control rig',
+    'Cortex area bomb', 'Cortex bomb, area', 'Cortex bomb, kink', 'Cortex bomb, micro', 'Cortex kink bomb', 'Cortex microbomb',
+    'Cranial sculpting', 'Cyberdeck implant', 'Cyberfins', 'Cybergills', 'Cyberjack 1', 'Cyberjack 2', 'Cyberjack 3', 'Cyberjack 4',
+    'Cyberjack 5', 'Cyberjack 6', 'Cyberwings', 'Dermal plating', 'Dream link', 'Electrochromic hair', 'False face', 'Fangs', 'Flex hands',
+    'Gastric pulverizer', 'Gecko tips', 'Goring horns', 'Grey Mana armor', 'Headjammers', 'Increased spectrum nor Action',
+    'Infrasound emitter', 'Internal air tank', 'Internal router', 'Keypad sequencing fingers', 'Kill switch', 'Magnetic system', 'Math SPU',
+    'Matrix visualizer', 'Medullan Parallel', 'Morphing fingerprints', 'Move-by-wire system 1', 'Move-by-wire system 2',
+    'Muscle replacement', 'Nutrition storage system', 'Olfactory booster', 'Oral slasher', 'Radar sensor', 'Reaction enhancers',
+    'Retractable skates', 'Sensor dazzler', 'Simian modification', 'Simrig implant', 'Simsense Interface', 'Sinister/dexter coprocessor',
+    'Skill hardwires', 'Skilljack', 'Skillwires', 'Skin toner', 'Snake fingers', 'Speed Booster', 'Taste booster', 'Touchlink',
+    'Ultrasound sensor', 'Voice modulator', 'Wired reflexes 1', 'Wired reflexes 2', 'Wired reflexes 3', 'Wired reflexes 4',
+    # Cyber Eyeware
+    'Flare compensation', 'Image link', 'Light emitters', 'Low-light vision (eye)', 'Microscopic lenses', 'Retinal duplication',
+    'Rolling video recorder', 'Smartlink (eye)', 'Spider eyes', 'Thermographic vision (eye)', 'Vision Enhancement (4-6)',
+    'Vision enhancement (eye)', 'Vision magnification (eye)',
+    # Cyber Earware
+    'Antennae', 'Audio Enhancement (4-6)', 'Audio enhancement (ear)', 'AudioTune (1-6)', 'AudioTune, hacked (1-6)', 'Balance augmenter',
+    'Damper', 'Increased spectrum hearing', 'Orientation system', 'Perfect pitch', 'Rolling audio recorder', 'Select sound filter',
+    'Sound link', 'Spatial recognizer (ear)', 'Translation ear', 'Vestibular stabilizer',
+    # Nanotech
+    'Anti-Rad', 'Anti-Rad (pre-built)', 'Augmented Neural Network', 'Augmented Neural Network (pre-built)', 'Bio-Response Override',
+    'Bio-Response Override (pre-built)', 'Control Rig Booster', 'Control Rig Booster (pre-built)', 'Demolishers', 'Demolishers (pre-built)',
+    'Dynamic Features', 'Dynamic Features (pre-built)', 'Dynamic Handprints', 'Dynamic Handprints (pre-built)',
+    'Extracellular Reinforcement', 'Extracellular Reinforcement (pre-built)', 'Gastrocutter', 'Gastrocutter (pre-built)', 'Implant Medic',
+    'Implant Medic (pre-built)', 'Limbic Neural Amplifier', 'Limbic Neural Amplifier (pre-built)', 'Nanite Hunter',
+    'Nanite Hunter (pre-built)', 'Nanite pilot program', 'Nano Health Suites', 'Nano Health Suites (pre-built)', 'Nanohive', 'Nanotattoos',
+    'Nanotattoos (pre-built)', 'Neocortical Neural Amplifier', 'Neocortical Neural Amplifier (pre-built)', 'Neural Pattern Reinforcement',
+    'Neural Pattern Reinforcement (pre-built)', 'Neurochemical Regulator', 'Neurochemical Regulator (pre-built)', 'Neuromuscular Amplifier',
+    'Neuromuscular Amplifier (pre-built)', 'Oxyrush', 'Oxyrush (pre-built)', 'Savior System', 'Savior System (pre-built)', 'Tech Blast',
+    'Tech Blast (pre-built)', 'Tech Infestation', 'Tech Infestation (pre-built)', 'Toughskin', 'Toughskin (pre-built)',
+    # Cyberlimbs (accessories, tails)
+    'Custom fitted cyberlimb', 'Cyber Canines', 'Cyberlimb armor', 'Cyberlimb attribute increase (Agility)',
+    'Cyberlimb attribute increase (Strength)', 'Cyberlimb gyromount', 'Cyberlimb hydraulic jacks', 'Cybertail, balance',
+    'Cybertail, prehensile', 'Cybertail, swimming', 'Cybertail, thagomizer',
+    # Misc: yearly contracts, monthly memberships
+    'DocWagon contract: Basic (1 year)', 'DocWagon contract: Gold (1 year)', 'DocWagon contract: Platinum (1 year)',
+    'DocWagon contract: Super-platinum (1 year)', 'Shadowland BBS Basic (per month)', 'Shadowland BBS Premium (per month)',
+    'Shadowland BBS VIP (per month)',
+    # ID: each row is one identity / one license
+    'Fake SIN', 'Fake license',
+}

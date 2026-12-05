@@ -39,6 +39,7 @@ import weapon_stats as WS
 import incompat as INC_
 from cap_parts import CAP_KIND, HOST_ACCEPTS, CAP_KIND_LABEL
 LIMB_INC = {a_: f"Cyberlimb attribute increase ({a_})" for a_ in ("Strength", "Agility")}          # Core p.289          # which ware fits which Capacity host (Body Shop p.46)
+from qty_one import QTY_ONE      # gear whose quantity is always 1 (user's choice, Dec 2026)
 from mounts import MOUNTS        # weapon accessory mounts (Core p.260-262, Deadly Arts p.64)
 from vmods import (VMOD_SLOTS, VMOD_HARDPOINTS, VEHICLES_ONLY, EXTRA_HARDPOINTS, NO_EXTRA_HARDPOINTS, SMALL_HARDPOINT_ONLY, BODY_RATED,
                    RATING_MAX_HALF_BODY, RATING_MAX_2X_BODY, VMOD_EXCLUSIVE, STAT_MAX_9, DRONE_AREAS_ALLOWED, HOST_PRICED,
@@ -765,6 +766,7 @@ LIMB_GROUP = {**{n_: "arm" for n_ in ["Cyberlimb: Arm (obvious)", "Cyberlimb: Ar
               **{f"Cybereyes {n_}": "eyes" for n_ in ("1", "2", "3", "4", "5", "5 (expanded)", "6 (expanded)")},
               **{f"Cyberears {n_}": "ears" for n_ in ("1", "2", "3", "4", "5", "5 (expanded)", "6 (expanded)")}}
 assert all(any(g_[0] == n_ for g_ in GEAR) for n_ in LIMB_GROUP)
+assert all(any(g_[0] == n_ for g_ in GEAR) for n_ in QTY_ONE), [n_ for n_ in QTY_ONE if not any(g_[0] == n_ for g_ in GEAR)]
 # every ware with a Capacity cost has a body-part kind, every ware with Capacity a list of kinds it accepts (cap_parts.py)
 _ware_ = [g_ for g_ in GEAR if g_[1] in ("Cyberware", "Bioware", "Cyberlimb", "Implant Weapon")]
 _capt_ = lambda g_: "" if g_[12] is None else str(g_[12])
@@ -1131,6 +1133,12 @@ LS["BH3"], LS["BI3"] = "Limb / pair", "Group"
 for i, (k_, v_) in enumerate(sorted(LIMB_GROUP.items())):
     LS[f"BH{4+i}"], LS[f"BI{4+i}"] = k_, v_
 LIMBGRP_T = f"Lists!$BH$4:$BI${3+len(LIMB_GROUP)}"
+# BK: gear whose quantity is always 1 (qty_one.py)
+LS["BK3"] = "Quantity always 1"
+for i, v in enumerate(sorted(QTY_ONE)):
+    LS[f"BK{4+i}"] = v
+LS.column_dimensions["BK"].width = 30
+QTY1_RNG = f"Lists!$BK$4:$BK${3+len(QTY_ONE)}"
 INJ_DOSES = {"Auto-injector": 1, "Expanded reservoir (auto-injector)": 5, "Killswitch (1 dose)": 1}   # Body Shop p.39
 def GLC(col):  # column range in GearList
     return f"GearList!${col}$4:${col}${NG}"
@@ -2082,6 +2090,8 @@ for ws, _AR, F0, L0, T0 in ((ARM, AREA_ROWS_AR, ARF, ARLR, ART), (WP, AREA_ROWS_
                         # an arm / leg / part: one per row, Left or Right in column W
                         f'IF(AND({sided},W{r}=""),"Choose Left or Right",IF(AND({sided},W{r}<>"Left",W{r}<>"Right"),"Left or Right",IF(AND({sided},{qty}>1),"One limb per row (no quantity)",'
                         + limb_ifs +
+                        # treatments, implants and services had once: one per row (qty_one.py)
+                        f'IF(AND(COUNTIF({QTY1_RNG},A{r})>0,{qty}>1),"One per row (no quantity)",'
                         f'IF(AND(A{r}<>"Skill hardwires",A{r}<>"Reflex recorder (Skill)",A{r}<>"Fake SIN",A{r}<>"Fake license",F{r}<>"Weapon Accessory",F{r}<>"Vehicle Mod",A{r}<>"{CUSTOM_FIT}",NOT({cap_item}),NOT({comm}),NOT({sided}),A{r}<>"{GO_ATTR}",A{r}<>"{GO_SKILL}",NOT({inj}),W{r}<>""),"Column W only for hardwires, recorders, auto-injectors, fake SINs / licenses, weapon accessories, vehicle mods",'
                         f'IF(AND(OR(A{r}="Skill hardwires",A{r}="Reflex recorder (Skill)"),ISNA(MATCH(W{r},Skills!$A$4:$A$22,0))),"Pick a skill in column W",'
                         # Genetic Optimization (attribute): one Physical or Mental attribute, each only once (Body Shop p.95)
@@ -2113,7 +2123,7 @@ for ws, _AR, F0, L0, T0 in ((ARM, AREA_ROWS_AR, ARF, ARLR, ART), (WP, AREA_ROWS_
                         f'IF(AND(F{r}="Weapon Accessory",AC{r}="Top or Under",COUNTIFS($F${F0}:$F${L0},"Weapon Accessory",$W${F0}:$W${L0},W{r},$AC${F0}:$AC${L0},"Top or Under")>'
                         f'(COUNTIFS($F${F0}:$F${L0},"Weapon Accessory",$W${F0}:$W${L0},W{r},$AC${F0}:$AC${L0},"Top")=0)+(COUNTIFS($F${F0}:$F${L0},"Weapon Accessory",$W${F0}:$W${L0},W{r},$AC${F0}:$AC${L0},"Under")=0)),"No free top or under mount on "&W{r},'
                         f'IF({gl("V")}<>"{AREA}","Belongs in "&{gl("V")},IF(AND({rmax}>0,OR({rating}<{rmin},{rating}>{rmax})),"Rating "&{rmin}&"-"&{rmax},'
-                        f'IF(AND({rmax}=0,{rating}>0),"No rating",IF(AND(D{r}<>"",NOT({ware})),"Grade only for ware",IF(AND(G{r}>6,AA{r}=0),"Avail "&G{r}&" > 6","OK")))))))))))))))))))))))))))))))))))))))))' + cap_close))
+                        f'IF(AND({rmax}=0,{rating}>0),"No rating",IF(AND(D{r}<>"",NOT({ware})),"Grade only for ware",IF(AND(G{r}>6,AA{r}=0),"Avail "&G{r}&" > 6","OK")))))))))))))))))))))))))))))))))))))))))' + cap_close + ")"))
         if ws is CML:          # Commlinks tab: CL Device Rating, CM Data Processing, CN Firewall, from the stats text
             st_ = gl("T")
             fx(ws[f"CL{r}"], f'=IF(S{r}=0,"",IFERROR(VALUE(MID({st_},SEARCH("Device Rating ",{st_})+14,1)),""))')
@@ -2596,7 +2606,7 @@ if EXAMPLE:
             ("Muscle toner", 3, None, None, None), ("Dermal plating", 2, None, None, None), ("Datajack", None, None, None, None),
             ("Ares Predator VI", None, None, None, None), ("Ares Alpha", None, None, None, None), ("Katana", None, None, None, None),
             ("Armor jacket", None, None, None, None), ("Helmet", None, None, None, None), ("Erika Elite", None, None, None, None),
-            ("Fake SIN", 4, None, None, None), ("Fake license", 4, 2, None, None), ("Medkit", 3, None, None, None),
+            ("Fake SIN", 4, None, None, None), ("Fake license", 4, None, None, None), ("Fake license", 4, None, None, None), ("Medkit", 3, None, None, None),
             ("Trauma patch", None, 3, None, None), ("Bone lacing (aluminum)", None, None, None, None), ("Survival kit", None, None, None, None),
             ("Ingram Smartgun XI", None, None, None, None), ("Throwing knives", None, None, None, None), ("Monofilament whip", None, None, None, None),
             ("Gas mask", None, None, None, None), ("Subvocal mic", None, None, None, None), ("Trodes", None, None, None, None),

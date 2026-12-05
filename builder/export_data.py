@@ -95,6 +95,7 @@ data = {
     "knowledge_suggestions": g["KNOWLEDGE_SUGGESTIONS"], "language_suggestions": g["LANGUAGE_SUGGESTIONS"],     # Core p.99
     "mounts": g["MOUNTS"],
     "limb_group": g["LIMB_GROUP"],          # one per side / one pair (build.py)
+    "qty_one": sorted(g["QTY_ONE"]),          # quantity always 1 (qty_one.py)
     "cap_kind": g["CAP_KIND"], "host_accepts": g["HOST_ACCEPTS"], "cap_kind_label": g["CAP_KIND_LABEL"],          # cap_parts.py
     "vmod_slots": {k: list(v) for k, v in g["VMOD_SLOTS"].items()},     # vehicle mod -> [category, slots, slots per Rating]
     "vmod_hardpoints": g["VMOD_HARDPOINTS"],                            # vehicle mod -> standard hardpoints used
