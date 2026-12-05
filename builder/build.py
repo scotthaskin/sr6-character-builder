@@ -409,7 +409,32 @@ _HAND_GEAR += [
 _mye = _hg("Body Shop", 95, "Increased Myelination", "Geneware", "Geneware", 14000, 4, "L",
            "Treatment Time 2 weeks; can't get the Zapped status; +1 Edge on Damage Resistance tests against electrical damage")
 _HAND_GEAR.append((_mye[0][:10] + (0.1,) + _mye[0][11:], _mye[1]))          # its Essence (_hg sets none)
+# Items the books describe but leave out of their tables (so the parser never saw them), with the figures the
+# Shadowrun Missions Guide v2.4 FAQ gives for them (p.67-68, p.73); notes in our own words
+def _ess(t, e): return (t[0][:10] + (e,) + t[0][11:], t[1])          # an Essence cost (_hg sets none)
+_HAND_GEAR += [
+    _ess(_hg("Body Shop", 65, "Frog Tongue", "Bioware", "Cultured", 8000, 4, "",
+             "A long sticky tongue that shoots out to 1 m: Exotic Weapons (Tongue) melee attack; snatches objects up to 0.25 kg; "
+             "with the Natural Venom quality it delivers the venom (AR 8/—/—/—/—)"), 0.1),
+    _ess(_hg("Body Shop", 94, "DNA masking: GeneClear", "Geneware", "Geneware", 35000, 6, "I",
+             "Treatment Time 2 months; shed hair and skin cells decay within minutes, useless for genetic profiling or ritual samples"), 0.1),
+    _ess(_hg("Body Shop", 94, "DNA masking: Masque", "Geneware", "Geneware", 28000, 4, "I",
+             "Treatment Time 2 weeks; gene scans find no match in ID databases (a Device Rating 6+ scanner reports tampering)"), 0.2),
+    _ess(_hg("Body Shop", 94, "DNA masking: Reprint", "Geneware", "Geneware", 23000, 5, "I",
+             "Treatment Time 1 month; a new, unique genetic fingerprint replaces the old one for good"), 0.1),
+    _ess(_hg("Body Shop", 95, "DNA masking: Shuffle", "Geneware", "Geneware", 18000, 4, "I",
+             "Treatment Time 2 weeks; hides geneware: +1 threshold to detect genetic modification, +2 to tell what it is"), 0.2),
+    # Hack & Slash p.56: no Availability given anywhere; 2 like the other everyday apps (Personal Assistant)
+    _hg(_HS, 56, "Mannequin", "Software", "Software", 100, 2, "", "App; makes a device look like it's running an active persona (needs a personal assistant app running)"),
+    _hg(_HS, 56, "eParkour", "Software", "Software", 100, 2, "", "App; with a DNI or image link, a point of Edge on an Athletics test (not attack or defense tests)"),
+    _hg(_HS, 56, "SimShare", "Software", "Software", 100, 2, "", "App; others subscribe to your simsense feed (sharing its biofeedback); not into Foundations or Resonance realms"),
+]
 GEAR += [g_ for g_, _p in _HAND_GEAR if g_[0].lower() not in _have]
+# Hack & Slash p.57 table: Personal Assistant costs Rating x 100¥ (the parser read no cost); its Rating is at most the
+# commlink's Device Rating (Missions Guide v2.4 FAQ p.68)
+GEAR = [g_[:3] + (1, 6) + g_[5:8] + (0, 100) + g_[10:19] + ("App; Rating at most the commlink's Device Rating",) + g_[20:]
+        if g_[0] == "Personal Assistant" and g_[20] == "Hack & Slash" else g_ for g_ in GEAR]
+
 # attribute bonuses the parsers missed: name -> (attribute, base, per rating, init dice base, per rating)
 _BONUS_FIX = {
     "Alpha Factor": ("Charisma", 1, 0, 0, 0),                        # Body Shop p.95: +1 Charisma (and -1 to dice pools with Magic)
