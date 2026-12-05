@@ -26,6 +26,10 @@ Either city edition of the Core Rulebook (Hong Kong or Berlin) works; their rule
 
 Contributors: never copy text from a book into this repository; write it in your own words. `builder/check_book_text.py` compares the repository with your own PDFs (placed in the top folder, which git ignores) and must print "No rulebook text found."
 
+## Updates
+
+The desktop app checks GitHub for a newer release when it starts and offers to install it (nothing is installed without asking; the download is checked against the release's checksums). This contacts github.com at each start: switch it off with Help > "Check for updates at start", and check by hand with Help > "Check for updates now". Your characters and settings aren't touched by an update.
+
 ## Building
 
 **Spreadsheet** (needs Python 3 and LibreOffice):

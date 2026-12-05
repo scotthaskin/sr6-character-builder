@@ -64,7 +64,16 @@ pub fn run(path: Option<String>) {
         .manage(Shared(Mutex::new(app)))
         .setup(|a| {
             let h = a.handle().clone();
-            a.state::<Shared>().0.lock().unwrap().files = Some(Box::new(Host { h }));
+            let st = a.state::<Shared>();
+            let mut app = st.0.lock().unwrap();
+            app.files = Some(Box::new(Host { h: h.clone() }));
+            // updates (src/update.rs): tidy up after one, then look for a newer release in the background
+            crate::update::clean_up();
+            let hh = h.clone();
+            crate::update::set_notify(move || { let _ = hh.emit("refresh", ()); });
+            if app.settings.check_updates && !cfg!(debug_assertions) && std::env::var("SR6_NO_UPDATE_CHECK").is_err() {
+                crate::update::start_check(APP_VERSION, false);
+            }
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![view, event, menu, commit])

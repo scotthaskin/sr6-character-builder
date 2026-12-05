@@ -1,6 +1,6 @@
 [package]
 name = "sr6"
-version = "0.4.7"
+version = "0.4.8"
 license = "MIT"
 edition = "2021"
 description = "Shadowrun 6E Character Builder (Tauri window, TypeScript front end)"
@@ -32,6 +32,18 @@ bav-core = { git = "https://github.com/reverend0/ShadowrunBAV", rev = "105e3ca33
 tauri = { version = "=2.12.7", default-features = false, features = ["wry", "compression", "common-controls-v6", "dynamic-acl", "x11", "custom-protocol"] }
 tauri-plugin-dialog = "=2.8.4"
 tauri-plugin-clipboard-manager = "=2.5.0"
+# updating from the GitHub releases (src/update.rs): the checksum, the Linux .tar.gz; HTTPS below
+sha2 = "0.10"
+flate2 = "1"
+tar = "0.4"
+
+# HTTPS for the updater: Windows' own TLS (schannel: nothing to compile, which the cross build can't for rustls' ring);
+# on Linux rustls with built-in root certificates (no system libraries)
+[target.'cfg(windows)'.dependencies]
+ureq = { version = "2", default-features = false, features = ["native-tls"] }
+native-tls = "0.2"
+[target.'cfg(all(not(windows), not(target_arch = "wasm32")))'.dependencies]
+ureq = { version = "2", default-features = false, features = ["tls"] }
 
 # the web app: the engine as WebAssembly, called from the page (src/web.rs)
 [target.'cfg(target_arch = "wasm32")'.dependencies]

@@ -23,7 +23,7 @@ interface Dialog { title: string; width: number; blocks: Block[]; list: Row[] }
 interface View {
   title: string; name: string; right: string[]; legal: boolean; status: string; msg: string;
   nav: { text: string; bad: boolean }[]; page: number; blocks: Block[]; list: Row[]; dialog: Dialog | null;
-  opts: string[][]; recent: string[]; canUndo: boolean; canRedo: boolean; pending: boolean; commitMs: number;
+  opts: string[][]; recent: string[]; canUndo: boolean; canRedo: boolean; pending: boolean; commitMs: number; checkUpdates?: boolean;
 }
 // (the JSON shape serde reads for Rust's ui::Ev: one-value variants take the value, the others an array)
 type Ev = { t: "Edit"; a: [number, string] } | { t: "Click"; a: number } | { t: "Dbl"; a: number }
@@ -390,7 +390,7 @@ const PAGE_KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9"];
 function menus(v: View): { title: string; items: MItem[] }[] {
   const all = menusAll(v);
   if (!WEB) return all;
-  const skip = new Set(["recent", "quit"]);
+  const skip = new Set(["recent", "quit", "update_check", "update_toggle"]);          // the browser's version is always current
   for (const m of all) {
     m.items = m.items.filter(i => !(i.cmd && skip.has(i.cmd)) && !(i.label === "Open recent"));
     for (const i of m.items) if (i.cmd === "rebooks") i.label = "Choose rulebook PDFs…";
@@ -414,7 +414,10 @@ function menusAll(v: View): { title: string; items: MItem[] }[] {
       { label: "Undo", cmd: "undo", key: "Ctrl+Z", off: !v.canUndo }, { label: "Redo", cmd: "redo", key: "Ctrl+Y", off: !v.canRedo },
     ] },
     { title: "Go", items: v.nav.map((n, i) => ({ label: n.text, cmd: `page:${i}`, key: i < 9 ? `Ctrl+${PAGE_KEYS[i]}` : undefined })) },
-    { title: "Help", items: [{ label: "Rules built in", cmd: "rules" }, { label: "About", cmd: "about" }] },
+    { title: "Help", items: [{ label: "Rules built in", cmd: "rules" }, { label: "", sep: true },
+      { label: "Check for updates now", cmd: "update_check" },
+      { label: `Check for updates at start: ${v.checkUpdates ? "on" : "off"}`, cmd: "update_toggle" }, { label: "", sep: true },
+      { label: "About", cmd: "about" }] },
   ];
 }
 let openMenu = -1;

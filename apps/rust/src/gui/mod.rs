@@ -44,7 +44,7 @@ pub fn snapshot(v: &V) -> String {
 }
 
 #[derive(Clone)]
-pub enum Next { New, Open, OpenPath(String), Example, Quit }
+pub enum Next { New, Open, OpenPath(String), Example, Quit, Restart }
 
 /// What a dialog button does
 #[derive(Clone)]
@@ -57,6 +57,10 @@ pub enum Act {
     GearRemove { i: usize, with_fitted: Option<bool> },
     SaveThen(Next),
     DiscardThen(Next),
+    /// the updater (desktop): download and install this version / open a web page / restart into the new version
+    UpdateNow(String),
+    OpenUrl(String),
+    Restart,
 }
 
 pub enum PriceThen { Buy { name: String, host: Option<usize> }, Sell { gone: Vec<usize>, paid: V, name: String } }
@@ -77,7 +81,9 @@ pub enum Dlg {
 #[derive(Default)]
 pub struct Settings { pub recent: Vec<String>, pub lastdir: String,
                       /// Gear page: the user's order of the gear tables, and the collapsed ones (by title)
-                      pub gear_order: Vec<String>, pub gear_closed: Vec<String> }
+                      pub gear_order: Vec<String>, pub gear_closed: Vec<String>,
+                      /// look for a newer release when the program starts (Help menu; on unless switched off)
+                      pub check_updates: bool }
 fn settings_path() -> std::path::PathBuf {
     if cfg!(target_arch = "wasm32") { return "/local/rust-app.json".into(); }          // the browser's local storage
     let base = std::env::var("APPDATA").or_else(|_| std::env::var("XDG_CONFIG_HOME")).unwrap_or_else(|_| format!("{}/.config", std::env::var("HOME").unwrap_or_default()));
@@ -87,13 +93,14 @@ impl Settings {
     fn load() -> Settings {
         let v = crate::fsx::read_to_string(&settings_path().to_string_lossy()).ok().and_then(|t| V::parse(&t).ok()).unwrap_or(V::None);
         let strs = |k: &str| v[k].l().iter().map(|x| x.py()).collect::<Vec<String>>();
-        Settings { recent: strs("recent"), lastdir: v["lastdir"].s().to_string(), gear_order: strs("gear_order"), gear_closed: strs("gear_closed") }
+        Settings { recent: strs("recent"), lastdir: v["lastdir"].s().to_string(), gear_order: strs("gear_order"), gear_closed: strs("gear_closed"),
+                   check_updates: v["check_updates"].is_none() || v["check_updates"].truthy() }
     }
     pub(crate) fn save(&self) {
         if cfg!(test) { return; }          // tests don't touch the user's settings
         let p = settings_path();
         let l = |x: &Vec<String>| V::List(x.iter().map(V::from).collect());
-        let v = d! {"recent" => l(&self.recent), "lastdir" => self.lastdir.as_str(), "gear_order" => l(&self.gear_order), "gear_closed" => l(&self.gear_closed)};
+        let v = d! {"recent" => l(&self.recent), "lastdir" => self.lastdir.as_str(), "gear_order" => l(&self.gear_order), "gear_closed" => l(&self.gear_closed), "check_updates" => self.check_updates};
         let _ = crate::fsx::write(&p.to_string_lossy(), v.to_json(Some(1)));
     }
 }
@@ -386,6 +393,13 @@ impl App {
             Next::Open => self.pick_file("Shadowrun 6E character", "sr6", |a, p| a.open_path(&p)),
             Next::OpenPath(p) => self.open_path(&p),
             Next::Quit => { self.allow_close = true; self.quit = true; }
+            Next::Restart => {
+                #[cfg(not(target_arch = "wasm32"))]
+                match crate::update::restart() {
+                    Ok(()) => { self.allow_close = true; self.quit = true; }
+                    Err(e) => self.info(APP_NAME, &format!("Couldn't start the new version ({e}). Close this window and start it again.")),
+                }
+            }
         }
         self.st.o_sel = None;
         self.st.q_sel = None;
@@ -407,6 +421,12 @@ impl App {
             Act::GearRemove { i, with_fitted } => pages::gear_remove_price(self, i, with_fitted),
             Act::SaveThen(next) => { if self.save() { self.go(next); } }
             Act::DiscardThen(next) => self.go(next),
+            #[cfg(not(target_arch = "wasm32"))]
+            Act::UpdateNow(v) => { crate::update::start_install(v.clone()); self.msg(&format!("Downloading version {v}…")); }
+            Act::OpenUrl(u) => { let _ = crate::fsx::open_external(&u); }
+            Act::Restart => self.maybe_save_then(Next::Restart),
+            #[allow(unreachable_patterns)]
+            _ => {}
         }
     }
 
@@ -513,6 +533,13 @@ impl App {
             "quit" => self.maybe_save_then(Next::Quit),
             "undo" => self.undo(),
             "redo" => self.redo(),
+            #[cfg(not(target_arch = "wasm32"))]
+            "update_check" => { crate::update::start_check(APP_VERSION, true); self.msg("Checking for updates…"); }
+            "update_toggle" => {
+                self.settings.check_updates = !self.settings.check_updates;
+                self.settings.save();
+                self.msg(if self.settings.check_updates { "The program will check for updates when it starts" } else { "The program won't check for updates when it starts" });
+            }
             "about" => {
                 let dd = &rules::data().data;
                 let t = format!("{APP_NAME}\nVersion {APP_VERSION} (Rust / Tauri with a TypeScript front end)\n\nCharacter creation and career tracking for Shadowrun, Sixth World, using the \
@@ -569,6 +596,26 @@ impl App {
         k1 > k0 || n1 > n0
     }
     /// after a change: recompute, then (career mode) check the spending once typing pauses
+    /// what the updater has come to (src/update.rs), as a dialog
+    #[cfg(not(target_arch = "wasm32"))]
+    fn update_news(&mut self) {
+        use crate::update::Event;
+        let Some(e) = crate::update::take_event() else { return };
+        let (title, text, buttons) = match e {
+            Event::Available { version, page } => ("Update available".to_string(),
+                format!("Version {version} is available (you have {APP_VERSION}).\n\nUpdate now downloads it from GitHub, checks it against the \
+                         release's checksums and puts it in place of this program; then restart to use it. Your characters aren't touched."),
+                vec![("Update now".to_string(), Act::UpdateNow(version)), ("Release notes".into(), Act::OpenUrl(page)), ("Later".into(), Act::Nothing)]),
+            Event::UpToDate => ("Check for updates".into(), format!("You have the newest version ({APP_VERSION})."), vec![("OK".into(), Act::Nothing)]),
+            Event::Installed { version } => ("Update installed".into(),
+                format!("Version {version} is in place. Restart now to use it (you're asked to save first if there are unsaved changes)."),
+                vec![("Restart now".into(), Act::Restart), ("Later".into(), Act::Nothing)]),
+            Event::Failed { what, page } => ("Update".into(), what, vec![("Release page".into(), Act::OpenUrl(page)), ("OK".into(), Act::Nothing)]),
+        };
+        self.msg("");
+        self.dialogs.push(Dlg::Ask { title, text, buttons });
+    }
+
     /// Open a file of one kind, then `then(app, path)`. Picking it happens after the current event (a dialog being drawn
     /// is off the dialog stack until then): on the desktop the file dialog opens at once (`after_change`); in a browser
     /// the page shows its file picker and calls back (`web.rs`).
@@ -597,6 +644,8 @@ impl App {
     /// everything the window shows, as JSON for the front end
     pub fn view(&mut self) -> serde_json::Value {
         use serde_json::json;
+        #[cfg(not(target_arch = "wasm32"))]
+        self.update_news();
         let mut page = self.page_pass(None);
         if self.ch != self.last_ch { self.after_change(); page = self.page_pass(None); }          // a page that filled in a default
         let mut dlg = self.dialog_pass(None);
@@ -621,7 +670,7 @@ impl App {
             "nav": nav, "page": self.page, "blocks": page.blocks, "list": page.lists[0],
             "dialog": dlg.as_ref().map(|d| json!({"title": d.title, "width": d.width, "blocks": d.blocks, "list": d.lists[1]})),
             "opts": table.iter().map(|o| o.as_ref().clone()).collect::<Vec<_>>(),
-            "recent": self.settings.recent, "canUndo": self.can_undo(), "canRedo": self.can_redo(),
+            "recent": self.settings.recent, "canUndo": self.can_undo(), "checkUpdates": self.settings.check_updates, "canRedo": self.can_redo(),
             "pending": self.pending(), "commitMs": COMMIT_DELAY.as_millis() as u64,
         })
     }
