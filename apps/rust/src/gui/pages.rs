@@ -962,6 +962,7 @@ fn gear(app: &mut App, ui: &mut Ui) {
     let hosts: BTreeMap<&str, Vec<(String, usize)>> = rules::ACC_KINDS.iter().map(|k| (*k, rules::host_choices(&app.ch, k))).collect();
     let sins = rules::sin_names(&app.ch);
     let mut remove: Option<usize> = None;
+    let mut split: Option<usize> = None;
     let mut attach: Option<(usize, usize)> = None;
     // one table per kind of gear; an accessory / fitted item goes in its host's table, under the host
     let shown: Vec<bool> = (0..app.ch["gear"].len()).map(|i| {
@@ -1099,7 +1100,10 @@ fn gear(app: &mut App, ui: &mut Ui) {
                 ui.label(rr["page"].py());
                 let notes = rr["notes"].py();
                 ui.label(notes.chars().take(60).collect::<String>()).tip(&notes);
-                if ui.button(X).tip("Remove").clicked() { remove = Some(i); }
+                ui.horizontal(|ui| {
+                    if ival(&x["qty"]) > 1 && ui.button("⇲").tip("Split one off: move one of these to a row of its own, to fit accessories to it, label it or change it on its own").clicked() { split = Some(i); }
+                    if ui.button(X).tip("Remove").clicked() { remove = Some(i); }
+                });
                 ui.end_row();
             }
         });
@@ -1117,6 +1121,7 @@ fn gear(app: &mut App, ui: &mut Ui) {
     }
     if let Some((i, j)) = attach { let k = rules::attach_accessory(&mut app.ch, i, j); app.st.o_sel = Some(k); }
     if let Some(i) = remove { gear_remove(app, i); }
+    if let Some(i) = split { app.st.o_sel = Some(split_one(&mut app.ch, i)); }
     let by = &r["gear_cost_by_tab"];
     let parts: Vec<String> = TAB_ORDER.iter().filter(|t| by[**t].truthy()).map(|t| format!("{t}: {}", money(&by[*t]))).collect();
     ui.strong(format!("Gear total {}", money(&r["gear_cost"])));
@@ -1184,6 +1189,29 @@ fn buy(app: &mut App, name: &str, host: Option<usize>, paid: Option<i64>) {
     let t = GEAR_GROUPS[gear_group(&host_area)].to_string();
     if app.settings.gear_closed.contains(&t) { app.settings.gear_closed.retain(|x| *x != t); app.settings.save(); }
     app.st.o_jump = true;
+}
+
+/// one of a stack (quantity above 1) moved to a row of its own, to be customized on its own (user's request, Dec 2026): the
+/// copy has quantity 1 and the row's label, grade, Rating and contents; it goes after the row's fitted accessories (which
+/// stay on the original: an accessory sits on the nearest host of that name above it). What was paid in play is shared out,
+/// so the total doesn't change. Returns the new row.
+pub fn split_one(ch: &mut V, i: usize) -> usize {
+    let q = ival(&ch["gear"][i]["qty"]);
+    if q < 2 { return i; }
+    let mut one = ch["gear"][i].clone();
+    one.set("qty", 1);
+    ch["gear"][i].set("qty", q - 1);
+    let paid = ch["gear"][i]["paid"].clone();
+    if !paid.blank() {
+        let share = match &paid { V::Int(p) => V::Int(p / q), _ => V::Float(n(&paid).num() / q as f64) };
+        ch["gear"][i].set("paid", &paid - &share);
+        one.set("paid", share);
+    }
+    let on = rules::mounted_on(ch);
+    let mut k = i + 1;
+    while k < ch["gear"].len() && on.get(&k) == Some(&i) { k += 1; }
+    ch["gear"].lm().insert(k, one);
+    k
 }
 
 fn gear_remove(app: &mut App, i: usize) {

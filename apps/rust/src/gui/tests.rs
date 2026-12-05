@@ -1137,3 +1137,29 @@ fn quantity_always_one() {
     app.after_change();
     assert_eq!(app.r["gear"][0]["status"].s(), "One per row (no quantity)");
 }
+
+#[test]
+fn split_one_off_a_stack() {
+    setup();
+    let mut app = App::new(None);
+    let row = |n: &str, q: i64, c: &str| d! {"name" => n, "rating" => "", "qty" => q, "grade" => "", "capacity" => "", "contents" => c, "label" => "", "in_play" => false};
+    app.ch["gear"].push(row("Ares Predator VI", 3, ""));
+    app.ch["gear"].push(row("Laser sight", 1, "Ares Predator VI"));
+    app.after_change();
+    let total = app.r["gear_cost"].clone();
+    // the button shows on the stack only
+    app.page = 6;
+    app.view();
+    let id = find(&mut app, "⇲");
+    app.event(Ev::Click(id)); app.view();
+    let names: Vec<String> = app.ch["gear"].l().iter().map(|x| format!("{} x{}", x["name"].py(), x["qty"].py())).collect();
+    assert_eq!(names, ["Ares Predator VI x2", "Laser sight x1", "Ares Predator VI x1"], "the copy goes after the original's accessories");
+    assert_eq!(rules::mounted_on(&app.ch).get(&1), Some(&0), "the laser sight stays on the original");
+    assert_eq!(app.st.o_sel, Some(2), "the new row is selected");
+    assert_eq!(app.r["gear_cost"], total, "same total");
+    // what was paid in play is shared out
+    let mut ch = app.ch.clone();
+    ch["gear"][0].set("paid", 1001);
+    let k = pages::split_one(&mut ch, 0);
+    assert_eq!((ch["gear"][0]["qty"].int(), ch["gear"][0]["paid"].int(), ch["gear"][k]["paid"].int()), (1, 501, 500));
+}
