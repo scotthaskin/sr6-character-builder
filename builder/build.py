@@ -1960,7 +1960,7 @@ for ws, _AR, F0, L0, T0 in ((ARM, AREA_ROWS_AR, ARF, ARLR, ART), (WP, AREA_ROWS_
         # column headings repeated under each section bar
         for j, lab in enumerate(GEAR_COLS, 1):
             if lab in ("#", "wpn#", "aug#", "play", "wkey", "mount") or lab.startswith(("ar", "vm", "vs", "cf", "cp")): continue           # hidden helper columns stay blank
-            c = ws.cell(row=hr + 1, column=j, value="Worn? (No = not worn)" if ws is ARM and lab.startswith("In capacity") else lab)
+            c = ws.cell(row=hr + 1, column=j, value="Worn? (No = not worn)" if ws is ARM and lab.startswith("In capacity") else "In use? (No = not in use)" if ws is WP and lab.startswith("In capacity") else lab)
             c.font = F(bold=True, color="FFFFFF"); c.fill = HDR_FILL; c.border = BOX
             c.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
         ws.row_dimensions[hr + 1].height = 48
@@ -2035,7 +2035,21 @@ for ws, _AR, F0, L0, T0 in ((ARM, AREA_ROWS_AR, ARF, ARLR, ART), (WP, AREA_ROWS_
         # grade multipliers shown on every ware row, e.g. "Alphaware: Essence 70% (Adapsin −10), Cost 120%, Avail +1. "
         grade_note = (f'IF({ware},{grade}&": Essence "&TEXT({gcol(2)}-IF({adapsin},0.1,0),"0%")&IF({adapsin}," (Adapsin −10)","")'
                       f'&", Cost "&TEXT({gcol(3)},"0%")&", Avail "&TEXT({gcol(4)},"+0;-0;+0")&". ","")')
-        fx(ws[f"L{r}"], f'=IF(S{r}=0,"",IF(AND({inj},W{r}<>""),"Loaded: "&W{r}&" x"&({doses})&". ","")&IF(AND(A{r}="Fake license",W{r}<>""),"On SIN: "&W{r}&". ","")&IF(AND({sided},W{r}<>""),W{r}&" side. ","")&IF(AND(OR(F{r}="Weapon Accessory",F{r}="Vehicle Mod",A{r}="{CUSTOM_FIT}",{cap_item},{comm}),W{r}<>""),"On: "&W{r}&". ","")&IF(AND(CC{r}<>"",N(CD{r})>0),"Capacity "&CD{r}&" of "&CC{r}&" used. ",""){limb_note}{comm_note}&IF(AND(Y{r}<>AD{r},AD{r}<>""),"AR includes accessories (base "&AD{r}&"). ","")&IF(BP{r}<>"","With mods: "&BP{r}&". ","")&{grade_note}&{gl("T")}&"")', center=False)
+        # Armor tab: what each worn piece does for Defense Rating (Core p.266; body armor doesn't stack: the first with the best Defense
+        # is used), as the app's Gear page shows it (user's request, Dec 2026)
+        worn_note = ""
+        if ws is ARM:
+            _bc = f'$F${F0}:$F${L0},"Armor",$CB${F0}:$CB${L0},"Yes",' + ",".join(f'$A${F0}:$A${L0},"<>{c_}"' for c_ in ("Securetech AAS", "SecureTech Invisi-Shield Armor"))
+            _bc_up = (f'$F${F0}:F{r},"Armor",$CB${F0}:CB{r},"Yes",' + ",".join(f'$A${F0}:A{r},"<>{c_}"' for c_ in ("Securetech AAS", "SecureTech Invisi-Shield Armor"))
+                      + f',$Q${F0}:Q{r},Q{r}')
+            _isbody = f'AND(F{r}="Armor",CB{r}="Yes",A{r}<>"Securetech AAS",A{r}<>"SecureTech Invisi-Shield Armor")'
+            # every worn piece with a Defense: the best body armor "Used for DR", other body armor "Not counted", the rest (cumulative
+            # armor, helmets / accessories, armor mods) "Adds to DR"
+            worn_note = (f'IF(AND(CB{r}="Yes",N(Q{r})>0),IF({_isbody},IF(AND(Q{r}=_xlfn.MAXIFS($Q${F0}:$Q${L0},{_bc}),COUNTIFS({_bc_up})=1),'
+                         f'"Used for DR. ","Not counted (armor doesn\'t stack). "),IF(OR(F{r}="Armor",F{r}="Armor Accessory",F{r}="Melee"),"Adds to DR. ","")),"")&')
+        if ws is WP:          # a shield in use adds its Defense
+            worn_note = f'IF(AND(CB{r}="Yes",N(Q{r})>0,F{r}="Melee"),"Adds to DR. ","")&'
+        fx(ws[f"L{r}"], f'=IF(S{r}=0,"",{worn_note}IF(AND({inj},W{r}<>""),"Loaded: "&W{r}&" x"&({doses})&". ","")&IF(AND(A{r}="Fake license",W{r}<>""),"On SIN: "&W{r}&". ","")&IF(AND({sided},W{r}<>""),W{r}&" side. ","")&IF(AND(OR(F{r}="Weapon Accessory",F{r}="Vehicle Mod",A{r}="{CUSTOM_FIT}",{cap_item},{comm}),W{r}<>""),"On: "&W{r}&". ","")&IF(AND(CC{r}<>"",N(CD{r})>0),"Capacity "&CD{r}&" of "&CC{r}&" used. ",""){limb_note}{comm_note}&IF(AND(Y{r}<>AD{r},AD{r}<>""),"AR includes accessories (base "&AD{r}&"). ","")&IF(BP{r}<>"","With mods: "&BP{r}&". ","")&{grade_note}&{gl("T")}&"")', center=False)
         ws[f"L{r}"].font = F(size=9)
         fx(ws[f"M{r}"], f'=IF(S{r}=0,"",{gl("M")}&"")')
         fx(ws[f"N{r}"], f'=IF(S{r}=0,"",{gl("O")}&"")')
@@ -2164,6 +2178,9 @@ for ws, _AR, F0, L0, T0 in ((ARM, AREA_ROWS_AR, ARF, ARLR, ART), (WP, AREA_ROWS_
             fx(ws[f"CB{r}"], f'=IF(IF(AND({cap_item},W{r}<>"",{_cap_host}),INDEX($E${F0}:$E${L0},{_hm}),E{r})="No","No","Yes")')
             for c_ in ("CA", "CB", "CC", "CD"):
                 ws[f"{c_}{r}"].font = F(size=8, color="999999")
+        if ws is WP:          # CB: in use (Yes / No): column E (blank = in use), for a weapon accessory its weapon's (user's request, Dec 2026)
+            fx(ws[f"CB{r}"], f'=IF(IF(AND(F{r}="Weapon Accessory",W{r}<>""),IFERROR(INDEX($E${F0}:$E${L0},MATCH(W{r},$A${F0}:$A${L0},0)),E{r}),E{r})="No","No","Yes")')
+            ws[f"CB{r}"].font = F(size=8, color="999999")
         if ws is AU:          # CA: Capacity this row uses in its host; CB: Capacity it adds (+Rating); CC: a host's Capacity; CD: used in it
             fx(ws[f"CA{r}"], f'=IF(AND({cap_item},W{r}<>"",LEFT(M{r},1)="["),IF(M{r}="[Rating]",{rating},IF(M{r}="[Rating x 2]",2*{rating},IF(M{r}="[Rating x 3]",3*{rating},IFERROR(VALUE(MID(M{r},2,LEN(M{r})-2)),IFERROR(VALUE(MID(M{r},2,FIND("-",M{r})-2)),0)))))*{qty},0)')
             fx(ws[f"CB{r}"], f'=IF(AND({cap_item},W{r}<>"",M{r}="+Rating"),{rating}*{qty},0)')
@@ -2335,6 +2352,9 @@ for ws, _AR, F0, L0, T0 in ((ARM, AREA_ROWS_AR, ARF, ARLR, ART), (WP, AREA_ROWS_
     if ws is ARM:          # Armor tab: column E = worn (user's request, Dec 2026); armor costs no Essence, so "In capacity" isn't needed here
         dv_list(ws, f"E{F0}:E{L0}", "=" + LR["Yes/No"], prompt="Worn? Blank or Yes = worn, No = owned but not worn. Only what's worn counts "
                 "toward Defense Rating (the best body armor, plus helmets, shields and accessories, Core p.266). An armor mod goes with the armor it's fitted to.")
+    elif ws is WP:         # Weapons tab: column E = in use (user's request, Dec 2026): a shield not in use doesn't count toward Defense Rating
+        dv_list(ws, f"E{F0}:E{L0}", "=" + LR["Yes/No"], prompt="In use? Blank or Yes = in use, No = owned but not in use. A shield counts toward "
+                "Defense Rating only while in use. A weapon accessory goes with the weapon it's fitted to.")
     else:
         dv_list(ws, f"E{F0}:E{L0}", "=" + LR["Yes/No"])
     for _name, _hr, _a, _b in _AR:
@@ -2382,8 +2402,8 @@ for ws, _AR, F0, L0, T0 in ((ARM, AREA_ROWS_AR, ARF, ARLR, ART), (WP, AREA_ROWS_
     fx(ws[f"P{T0}"], f"=SUM(P{F0}:P{L0})", bold=True)
     # Cumulative armor (Firing Squad p.49-50) adds its DR on top of the best body armor
     _cum = ("Securetech AAS", "SecureTech Invisi-Shield Armor")
-    # only what's worn (column CB, user's request Dec 2026: on the Armor tab; shields on the Weapons tab always count)
-    _w = f',CB{F0}:CB{L0},"Yes"' if ws is ARM else ""
+    # only what's worn (column CB, user's request Dec 2026: on the Armor tab; shields on the Weapons tab while in use)
+    _w = f',CB{F0}:CB{L0},"Yes"' if ws in (ARM, WP) else ""          # Weapons tab: shields in use only
     fx(ws[f"Q{T0}"], f'=IFERROR(_xlfn.MAXIFS(Q{F0}:Q{L0},F{F0}:F{L0},"Armor"{_w},' + ",".join(f'A{F0}:A{L0},"<>{c_}"' for c_ in _cum) + ')' + ",0)"
                      + "".join(f'+SUMIFS(Q{F0}:Q{L0},A{F0}:A{L0},"{c_}"{_w})' for c_ in _cum)
                      + f'+SUMIFS(Q{F0}:Q{L0},F{F0}:F{L0},"Armor Accessory"{_w})+SUMIFS(Q{F0}:Q{L0},F{F0}:F{L0},"Melee"{_w})'

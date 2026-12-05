@@ -1007,6 +1007,8 @@ fn gear(app: &mut App, ui: &mut Ui) {
             if limbs { ui.strong("Strength"); ui.strong("Agility"); }
             let armor_t = GEAR_GROUPS[gi] == "Armor";          // the Armor table: what's worn (only that counts toward Defense Rating)
             if armor_t { ui.strong("Worn"); }
+            let weap_t = GEAR_GROUPS[gi] == "Weapons";          // the Weapons table: what's in use (a shield counts toward Defense Rating only then)
+            if weap_t { ui.strong("In use"); }
             for h in ["Skill / contents", "Status", "Avail", "Total", "Essence", "Unit cost", "DV", "AR", "Bought in play", "Area", "Book / page", "Notes", ""] { ui.strong(h); }
             ui.end_row();
             for i in 0..app.ch["gear"].len() {
@@ -1060,23 +1062,29 @@ fn gear(app: &mut App, ui: &mut Ui) {
                     ui.label(if rr_["limb_agi"].is_none() { String::new() } else { num(&rr_["limb_agi"]) }).tip(tip);
                 }
                 let gcat = g["cat"].py();
-                if armor_t {
-                    if !["Armor", "Armor Accessory", "Melee"].contains(&gcat.as_str()) { ui.label(""); }
-                    else if let Some(h) = on {          // an armor mod: worn with the armor it's in
-                        ui.enabled(false, |ui| { let mut b = rules::is_worn(&app.ch["gear"][h]); ui.checkbox(&mut b, ""); });
-                        ui.tip_last("Goes with the armor it's fitted to");
+                if armor_t || weap_t {
+                    let cats: &[&str] = if armor_t { &["Armor", "Armor Accessory", "Melee"] } else { &["Melee", "Ranged", "Weapon Accessory"] };
+                    let (host_tip, tip) = if armor_t {
+                        ("Goes with the armor it's fitted to",
+                         "Worn: only what's worn counts toward Defense Rating; the best body armor counts, plus helmets and accessories (Core p.266)")
+                    } else {
+                        ("Goes with the weapon it's fitted to",
+                         "In use (in hand, readied): a shield counts toward Defense Rating only while in use; for other weapons it's shown on the character sheet")
+                    };
+                    if !cats.contains(&gcat.as_str()) || (weap_t && gcat == "Weapon Accessory" && on.is_none()) { ui.label(""); }
+                    else if let Some(h) = on {          // an armor mod / weapon accessory: goes with its host
+                        ui.horizontal(|ui| {
+                            ui.enabled(false, |ui| { let mut b = rules::is_worn(&app.ch["gear"][h]); ui.checkbox(&mut b, ""); });
+                            ui.tip_last(host_tip);
+                            dr_hint(ui, &rr_);
+                        });
                     } else {
                         let mut b = rules::is_worn(&x);
                         let mut changed = false;
                         ui.horizontal(|ui| {
                             changed = ui.checkbox(&mut b, "");
-                            ui.tip_last("Worn (or carried, for a shield): only what's worn counts toward Defense Rating; the best body armor counts, plus helmets, shields and accessories (Core p.266)");
-                            // two worn body armors don't stack: say quietly which one sets Defense Rating
-                            match rr_["dr_used"] {
-                                V::Bool(true) => { ui.hint("used for DR"); ui.tip_last("The best body armor worn: this one counts toward Defense Rating (armor doesn't stack, Core p.266)"); }
-                                V::Bool(false) => { ui.hint("not counted"); ui.tip_last("Another body armor worn is better; armor doesn't stack, so this one doesn't add to Defense Rating (Core p.266)"); }
-                                _ => {}
-                            }
+                            ui.tip_last(tip);
+                            dr_hint(ui, &rr_);
                         });
                         if changed { app.ch["gear"][i].set("worn", b); }
                     }
@@ -1250,6 +1258,17 @@ fn buy(app: &mut App, name: &str, host: Option<usize>, paid: Option<i64>) {
 }
 
 /// a row's quantity (blank or 0 = 1)
+/// a quiet note beside the Worn box: what this worn piece does for Defense Rating (rules' `dr_note`)
+fn dr_hint(ui: &mut Ui, r: &V) {
+    let (t, tip) = match r["dr_note"].s() {
+        "used" => ("used for DR", "The best body armor worn: it counts toward Defense Rating (armor doesn't stack, Core p.266)"),
+        "not counted" => ("not counted", "Another body armor worn is better; armor doesn't stack, so this one doesn't add to Defense Rating (Core p.266)"),
+        "adds" => ("adds to DR", "Adds its Defense to the best body armor's (helmets, shields in use, accessories and cumulative armor, Core p.266)"),
+        _ => return,
+    };
+    ui.hint(t); ui.tip_last(tip);
+}
+
 fn qty_of(x: &V) -> i64 { let q = ival(&x["qty"]); if q < 1 { 1 } else { q } }
 /// take one unit's share of what was paid in play out of a row with `q` units (whole numbers stay whole); returns the share
 fn take_share(row: &mut V, q: i64) -> V {

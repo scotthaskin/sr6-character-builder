@@ -147,7 +147,7 @@ pub fn html_sheet(ch: &V, r: &V, version: &str) -> String {
         let mut rows = vec![];
         for (wi, x) in g.iter().enumerate() {
             if !in_list(x, &gw) { continue; }
-            rows.push(vec![format!("<b>{}</b>", escv(&x["name"])), escv(&x["cat"]), num(&x["qty"]), escv(&x["dv"]), escv(&x["ar"]), small(&x["notes"]), small(&x["page"])]);
+            rows.push(vec![format!("<b>{}</b>{}", escv(&x["name"]), if x["worn"].truthy() { "" } else { " <span class='small'>(not in use)</span>" }), escv(&x["cat"]), num(&x["qty"]), escv(&x["dv"]), escv(&x["ar"]), small(&x["notes"]), small(&x["page"])]);
             for acc in fitted.iter().filter(|acc| acc["on"] == wi as i64) {          // its accessories, indented under it
                 rows.push(vec![format!("&nbsp;&nbsp;&nbsp;↳ {}", escv(&acc["name"])), "Accessory".into(), num(&acc["qty"]), String::new(), String::new(), small(&acc["notes"]), small(&acc["page"])]);
             }
@@ -157,7 +157,7 @@ pub fn html_sheet(ch: &V, r: &V, version: &str) -> String {
     let ga: Vec<&V> = g.iter().filter(|x| found(x) && ["Armor", "Armor Accessory"].contains(&x["cat"].s())).collect();
     if !ga.is_empty() {
         parts += "<h2>Armor</h2>";
-        let rows: Vec<Vec<String>> = ga.iter().map(|x| vec![format!("<b>{}</b>{}", escv(&x["name"]), if !x["worn"].truthy() { " <span class='small'>(not worn)</span>" } else if x["dr_used"] == V::Bool(false) { " <span class='small'>(not counted: armor doesn't stack)</span>" } else { "" }), if x["defense"].truthy() { format!("+{}", num(&x["defense"])) } else { String::new() },
+        let rows: Vec<Vec<String>> = ga.iter().map(|x| vec![format!("<b>{}</b>{}", escv(&x["name"]), if !x["worn"].truthy() { " <span class='small'>(not worn)</span>" } else if x["dr_note"].s() == "not counted" { " <span class='small'>(not counted: armor doesn't stack)</span>" } else { "" }), if x["defense"].truthy() { format!("+{}", num(&x["defense"])) } else { String::new() },
                                                             small(&x["notes"]), small(&x["page"])]).collect();
         parts += &table(&["Armor", "Defense", "Stats", "Book / page"], &rows, &["30%", "10%", "", "11%"]);
     }

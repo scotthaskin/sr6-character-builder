@@ -1223,19 +1223,30 @@ fn only_worn_armor_counts() {
     app.after_change();
     assert_eq!(app.r["armor_defense"].int(), 5, "no choice saved: worn (jacket 4 + helmet 1)");
     // jacket and coat both worn: the jacket sets Defense Rating, the coat is marked not counted (and the page says so)
-    assert_eq!(app.r["gear"][0]["dr_used"], V::Bool(true));
-    assert_eq!(app.r["gear"][1]["dr_used"], V::Bool(false));
-    assert!(app.r["gear"][2]["dr_used"].is_none(), "a helmet isn't body armor");
+    assert_eq!(app.r["gear"][0]["dr_note"].s(), "used");
+    assert_eq!(app.r["gear"][1]["dr_note"].s(), "not counted");
+    assert_eq!(app.r["gear"][2]["dr_note"].s(), "adds", "a helmet adds to it");
     // the Armor table has a Worn box per row; unticking the jacket leaves the coat as the best body armor
     app.page = 6; app.view();
     let ui = app.page_pass(None);
     let texts: Vec<String> = ui.cells().iter().map(|c| c.text.clone()).collect();
-    assert!(texts.iter().any(|t| t == "used for DR") && texts.iter().any(|t| t == "not counted"));
+    assert!(texts.iter().any(|t| t == "used for DR") && texts.iter().any(|t| t == "not counted") && texts.iter().any(|t| t == "adds to DR"));
     let boxes: Vec<i32> = ui.cells().iter().filter(|c| c.kind == ui::K_CHECK && c.enabled && c.tip.contains("only what's worn counts")).map(|c| c.id).collect();
     assert_eq!(boxes.len(), 3);
     app.event(Ev::Edit(boxes[0], "0".into())); app.view();
     assert!(!rules::is_worn(&app.ch["gear"][0]));
     assert_eq!(app.r["armor_defense"].int(), 4, "coat 3 + helmet 1");
-    assert!(app.r["gear"][1]["dr_used"].is_none(), "only one body armor worn: nothing to mark");
+    assert!(app.r["gear"][0]["dr_note"].is_none(), "not worn: no note");
+    assert_eq!(app.r["gear"][1]["dr_note"].s(), "used", "the only body armor worn is used");
     assert!(app.r["derived_how"]["Defense Rating (Body + armor)"].s().contains("Armor jacket +4: not counted (not worn)"));
+    // a shield counts only while in use (Weapons table: In use box)
+    app.ch["gear"].push(row("Riot shield")); app.after_change();
+    assert_eq!(app.r["armor_defense"].int(), 6, "coat 3 + helmet 1 + shield 2");
+    assert_eq!(app.r["gear"][3]["dr_note"].s(), "adds");
+    app.view();
+    let ui = app.page_pass(None);
+    let b = ui.cells().iter().find(|c| c.kind == ui::K_CHECK && c.enabled && c.tip.starts_with("In use")).map(|c| c.id).expect("In use box");
+    app.event(Ev::Edit(b, "0".into())); app.view();
+    assert_eq!(app.r["armor_defense"].int(), 4, "shield not in use");
+    assert!(app.r["derived_how"]["Defense Rating (Body + armor)"].s().contains("Riot shield +2: not counted (not in use)"));
 }

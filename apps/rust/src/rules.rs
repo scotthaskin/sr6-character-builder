@@ -814,7 +814,8 @@ fn gear_row(item: &V, ch: &V, ctx: &Ctx, i: usize) -> V {
     // worn (user's request, Dec 2026): armor / clothing / helmets / shields count toward Defense Rating only while worn; a row
     // without the choice is worn; something fitted to armor goes with it
     // (the Armor tab's gear; shields on the Weapons tab always count, as in the spreadsheet)
-    let worn = dt.area_tab.get_or(g["area"].s(), V::from("Misc")).s() != "Armor" || is_worn(ctx.on.get(&i).map(|&h| &ch["gear"][h]).unwrap_or(item));
+    // weapons and shields: in use (same field); only a shield's counts for Defense Rating (Weapons tab, user's request Dec 2026)
+    let worn = !["Armor", "Weapons"].contains(&dt.area_tab.get_or(g["area"].s(), V::from("Misc")).s()) || is_worn(ctx.on.get(&i).map(|&h| &ch["gear"][h]).unwrap_or(item));
     let host_qty = ctx.on.get(&i).map(|&h| { let hv = &ch["gear"][h]["qty"]; if hv.blank() || (hv.is_num() && hv.num() == 0.0) { V::Int(1) } else { n(hv) } }).unwrap_or(V::Int(1));
     let gcat = g["cat"].s().to_string();
     let ware = has(&WARE_CATS, &gcat);
@@ -982,7 +983,7 @@ fn derived_how(r: &V, a: &V, neg: &[V], meta: &V, bt: &V, dermal: bool, defectiv
     }
     for x in &found {
         let (nm, c) = (x["name"].s(), x["cat"].s());
-        if !x["worn"].truthy() && (c == "Armor" || c == "Armor Accessory" || c == "Melee") && x["defense"].truthy() { lines.push(format!("{nm} +{}: not counted (not worn)", fmt_num(&x["defense"]))); }
+        if !x["worn"].truthy() && (c == "Armor" || c == "Armor Accessory" || c == "Melee") && x["defense"].truthy() { lines.push(format!("{nm} +{}: not counted (not {})", fmt_num(&x["defense"]), if c == "Melee" { "in use" } else { "worn" })); }
         else if has(&CUMULATIVE_ARMOR, nm) && x["defense"].truthy() { lines.push(format!("{nm} +{} (adds to body armor)", fmt_num(&x["defense"]))); }
         else if (c == "Armor Accessory" || c == "Melee") && x["defense"].truthy() { lines.push(format!("{nm} +{}", fmt_num(&x["defense"]))); }
         else if has(&DR_BY_RATING, nm) && x["rating"].truthy() { lines.push(format!("{nm} +{} (its Rating)", fmt_num(&x["rating"]))); }
@@ -1158,12 +1159,18 @@ pub fn compute(ch0: &V) -> V {
     for x in rows.iter().filter(|x| x["found"].truthy() && x["worn"].truthy() && x["cat"].s() == "Armor" && !has(&CUMULATIVE_ARMOR, x["name"].s())) {
         best = Some(match best { None => x["defense"].clone(), Some(b) => vmax(&b, &x["defense"]) });
     }
-    // two or more worn body armors don't stack (Core p.266): mark which one is used (the first with the best Defense), for the Gear page
-    let body_i: Vec<usize> = (0..rows.len()).filter(|&k| { let x = &rows[k]; x["found"].truthy() && x["worn"].truthy() && x["cat"].s() == "Armor"
-                                                            && !has(&CUMULATIVE_ARMOR, x["name"].s()) }).collect();
-    if body_i.len() > 1 {
-        let used = body_i.iter().copied().find(|&k| Some(&rows[k]["defense"]) == best.as_ref()).unwrap_or(body_i[0]);
-        for &k in &body_i { rows[k].set("dr_used", k == used); }
+    // what each worn piece on the Armor tab does for Defense Rating (user's request, Dec 2026), for the Gear page and the sheet's notes:
+    // the best body armor (the first with the best Defense) is "used", other body armor isn't counted (armor doesn't stack, Core p.266),
+    // cumulative armor, helmets / accessories and armor mods with a Defense add to it
+    let used = (0..rows.len()).find(|&k| { let x = &rows[k]; x["found"].truthy() && x["worn"].truthy() && x["cat"].s() == "Armor"
+                                          && !has(&CUMULATIVE_ARMOR, x["name"].s()) && Some(&x["defense"]) == best.as_ref() });
+    for k in 0..rows.len() {
+        let x = &rows[k];
+        if !(x["found"].truthy() && x["worn"].truthy() && x["defense"] > 0
+             && (x["tab"].s() == "Armor" || (x["tab"].s() == "Weapons" && x["cat"].s() == "Melee"))) { continue; }
+        let note = if x["cat"].s() == "Armor" && !has(&CUMULATIVE_ARMOR, x["name"].s()) { if Some(k) == used { "used" } else { "not counted" } }
+                   else if ["Armor", "Armor Accessory", "Melee"].contains(&x["cat"].s()) { "adds" } else { continue };
+        rows[k].set("dr_note", note);
     }
     let armor = best.unwrap_or(V::Int(0))
         + pysum(rows.iter().filter(|x| x["found"].truthy() && x["worn"].truthy() && has(&CUMULATIVE_ARMOR, x["name"].s())).map(|x| &x["defense"]))
