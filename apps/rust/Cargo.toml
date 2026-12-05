@@ -1,6 +1,6 @@
 [package]
 name = "sr6"
-version = "0.4.11"
+version = "0.4.12"
 license = "MIT"
 edition = "2021"
 description = "Shadowrun 6E Character Builder (Tauri window, TypeScript front end)"

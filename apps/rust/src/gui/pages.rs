@@ -1015,20 +1015,25 @@ fn gear(app: &mut App, ui: &mut Ui) {
                 if jump { app.st.o_jump = false; }
                 if ui.selectable(app.st.o_sel == Some(i), &label, on.is_none()).tip(&g["stats"].py()).reveal(jump).clicked() { app.st.o_sel = Some(i); app.st.g_sel = None; }
                 let lim = if career && i < r["gear"].len() { rules::career_gear_limits(&app.ch, &r, i) } else { V::None };
-                let num_box = |ui: &mut Ui, app: &mut App, key: &str, hi: i64| {
+                let num_box = |ui: &mut Ui, app: &mut App, key: &str, lo: i64, hi: i64| {
                     let stored = ival(&app.ch["gear"][i][key]);
                     if lim.is_dict() {          // career mode: only up, as far as the nuyen balance allows; creation gear locked
                         let l_ = &lim[key];
                         let top = if l_[1] > l_[0] || stored != 0 { l_[1].int() } else { stored };
                         if let Some(v) = int_value_b(ui, stored, stored, top.max(stored), l_[2].s(), true) { set_gear_num(app, i, key, v); }
                     } else {
-                        let mut v = app.ch["gear"][i][key].clone();
-                        if int(ui, &mut v, 0, hi, true) { set_gear_num(app, i, key, v.int()); }
+                        let stored = ival(&app.ch["gear"][i][key]);       // the item's own range: a value outside it goes back in on the next edit
+                        if let Some(v) = ui.spin_w(stored, lo, hi, true, 84.0) { set_gear_num(app, i, key, v); }
                     }
                 };
-                if g.is_dict() && (g["rmax"].truthy() || n(&x["rating"]).truthy()) { num_box(ui, app, "rating", 99); } else { ui.label(""); }
+                if g.is_dict() && (g["rmax"].truthy() || n(&x["rating"]).truthy()) {
+                    // Rating limited to the item's range (a custom fitted limb: up to the higher of Strength and Agility, Body Shop p.45)
+                    let hi = if nm == rules::CUSTOM_FIT { rules::custom_fit_max(&app.ch, app.ch["manual"].truthy()).int().max(2) } else { g["rmax"].int() };
+                    let lo = if nm == rules::CUSTOM_FIT { 2 } else { g["rmin"].int() };
+                    num_box(ui, app, "rating", if hi > 0 { lo.min(hi) } else { 0 }, hi);
+                } else { ui.label(""); }
                 if (rules::is_sided(&nm) || rules::is_single(&nm)) && !(n(&x["qty"]) > 1) { ui.label(""); }          // an arm / leg (a side) or a pair of eyes / ears: no quantity
-                else { num_box(ui, app, "qty", 999); }
+                else { num_box(ui, app, "qty", 0, 999); }
                 let ware = g.is_dict() && rules::WARE_CATS.contains(&g["cat"].s());
                 if (ware && nm != rules::CUSTOM_FIT) || x["grade"].truthy() { combo(ui, ("grade", i), &mut app.ch["gear"][i]["grade"], &grades, 100.0); } else { ui.label(""); }
                 let in_host = g.is_dict() && rules::is_cap_item(&g) && !rules::is_armor_mod(&g) && !rules::is_sensor_mod(&g) && x["contents"].truthy();

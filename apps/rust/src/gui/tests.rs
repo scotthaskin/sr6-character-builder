@@ -1099,3 +1099,20 @@ fn magic_priority_e_makes_mundane() {
     let ui = shown(&mut app);
     assert!(ui.cells().iter().any(|c| c.id != 0 && c.enabled), "an Adept's page works");
 }
+
+#[test]
+fn gear_rating_kept_in_range() {
+    setup();
+    let mut app = App::new(None);
+    app.ch["gear"].push(d! {"name" => "Medkit, advanced", "rating" => 3, "qty" => 1, "grade" => "", "capacity" => "", "contents" => "", "label" => "", "in_play" => false});
+    app.after_change();
+    app.page = 6;
+    app.view();
+    let spin = |app: &mut App| { let ui = app.page_pass(None); ui.cells().iter().find(|c| c.kind == ui::K_SPIN && c.hi == 6 && c.lo == 1).map(|c| c.id) };
+    let id = spin(&mut app).expect("a Rating box limited to 1-6");
+    app.event(Ev::Edit(id, "9".into())); app.view();
+    assert_eq!(app.ch["gear"][0]["rating"].int(), 6, "typed above the maximum: the maximum");
+    let id = spin(&mut app).unwrap();
+    app.event(Ev::Edit(id, "0".into())); app.view();
+    assert_eq!(app.ch["gear"][0]["rating"].int(), 1, "below the minimum: the minimum");
+}
