@@ -236,8 +236,9 @@ fn hosts_ok(kind: &str, item: &V) -> bool {
         let fam = if has(&ARMOR_CATS, g["cat"].s()) { ARMOR_CAP } else if g["cat"].s() == "Misc" { SENSOR_CAP } else { CAPACITY };
         return is_cap_host(g) && fam == kind;
     }
-    // a designed vehicle's mods are part of its design (ShadowrunBAV), not ours
-    if kind == "Vehicle Mod" && item["name"].s() == DESIGNED { return false; }
+    // a designed vehicle's mods are part of its design (ShadowrunBAV), not ours; a "Designed vehicle" row without a design
+    // is the spreadsheet's plain placeholder and takes mods as there
+    if kind == "Vehicle Mod" && item["name"].s() == DESIGNED && item["design"].is_dict() { return false; }
     acc_host(kind).map(|h| { let c = cat_of(item); (!c.is_empty() && h.0.contains(&c.as_str())) || h.0.contains(&item["name"].s()) }).unwrap_or(false)
 }
 
@@ -900,8 +901,9 @@ fn gear_row(item: &V, ch: &V, ctx: &Ctx, i: usize) -> V {
             let j = ctx.on[&i];
             format!("Goes in {}, not {}", cap_goes_in(&name), ch["gear"][j]["name"].py())
         }
-        // user's choice (Nov 2026): gear in a piece of ware has the same grade as it (blank = Standard)
-        else if is_cap_item(g) && name != CUSTOM_FIT && !contents.is_empty() && ctx.on.get(&i).map(|&j| grade_of(&ch["gear"][j]) != grade_name).unwrap_or(false) {
+        // user's choice (Nov 2026): gear in a piece of ware has the same grade as it (blank = Standard); ware only, not
+        // armor or optics mods (the sheet checks it on the Ware tab only)
+        else if is_cap_item(g) && !is_armor_mod(g) && !is_sensor_mod(g) && name != CUSTOM_FIT && !contents.is_empty() && ctx.on.get(&i).map(|&j| grade_of(&ch["gear"][j]) != grade_name).unwrap_or(false) {
             let j = ctx.on[&i];
             format!("Must be the same grade as {} ({})", contents, grade_of(&ch["gear"][j]))
         }

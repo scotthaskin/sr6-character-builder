@@ -58,7 +58,9 @@ fn identity(app: &mut App, ui: &mut Ui) {
             let metas = app.az(&[vec![String::new()], dt.metatype.keys()].concat());
             ui.label("Metatype"); combo(ui, "meta", &mut app.ch["metatype"], &metas, 300.0); ui.end_row();
             let mts = app.az(&[vec![String::new()], rules::magic_types()].concat());
-            ui.label("Magic / Resonance type"); combo(ui, "mtype", &mut app.ch["magic_type"], &mts, 300.0); ui.end_row();
+            ui.label("Magic / Resonance type");
+            if combo(ui, "mtype", &mut app.ch["magic_type"], &mts, 300.0) && app.ch["magic_type"].s() == "Mundane" { magic_priority_e(app); }
+            ui.end_row();
             ui.label("Creation method");
             ui.enabled(!manual, |ui| { combo(ui, "method", &mut app.ch["method"], &strs(&rules::METHODS), 300.0); });
             ui.end_row();
@@ -595,11 +597,31 @@ fn form_detail(f: &V) -> String {
 }
 fn cell(v: &V) -> String { if v.is_none() { String::new() } else { v.py() } }
 
+/// a Mundane has Magic / Resonance priority E (Core p.62): set it when Mundane is chosen (Priority / Sum-to-Ten; Point
+/// Buy and manual entry have no letters). With Priority each letter is used once, so a category that had E gets the
+/// magic row's old letter.
+fn magic_priority_e(app: &mut App) {
+    let method = app.ch["method"].s().to_string();
+    if app.ch["manual"].truthy() || method == "Point Buy" { return; }
+    let old = app.ch["priorities"]["magic"].py();
+    if old == "E" { return; }
+    if method != "Sum-to-Ten" {
+        for (k, _) in rules::PRIO_CATS {
+            if k != "magic" && app.ch["priorities"][k].s() == "E" { app.ch["priorities"].set(k, old.as_str()); }
+        }
+    }
+    app.ch["priorities"].set("magic", "E");
+}
+
 fn magic(app: &mut App, ui: &mut Ui) {
     let r = app.r.clone();
     let dt = rules::data();
     ui.heading("Magic & Resonance");
     undo_spend(app, ui, "karma");
+    // a Mundane has no magic or resonance: everything here is greyed out (user's request Dec 2026)
+    let mundane = app.ch["magic_type"].s() == "Mundane";
+    if mundane { ui.hint("Mundane: no magic or resonance, so nothing on this page applies. Choose another Magic / Resonance type on the Identity page to use it."); }
+    ui.enabled(!mundane, |ui| {
     ui.side(|ui| { ui.col(|ui| {
         ui.group(|ui| {
             ui.strong("Overview");
@@ -727,6 +749,7 @@ fn magic(app: &mut App, ui: &mut Ui) {
             columns: [("Complex form", "name"), ("Fade", "fade"), ("Duration", "duration"), ("Source", "src")].iter().map(|(a, b)| (a.to_string(), b.to_string())).collect() },
             target: PickFor::Forms });
     }
+    });
 }
 
 // ============================================================================================== Gear & Lifestyle
