@@ -297,6 +297,16 @@ fn go_count(ch: &V, name: &str) -> V {
     out
 }
 pub fn is_accessory(item: &V) -> bool { acc_kind(item["name"].s()).is_some() }
+/// a row that can be customized one by one (user's request, Dec 2026: what the Gear page's split button is for): it can take
+/// accessories / mods / fitted ware, be fitted itself, has a Rating or a ware grade; also an item that's one per row, so a
+/// stack from an older file can be split up. Ammo, grenades, rockets and throwing weapons aren't (unless they have a Rating).
+pub fn customizable(item: &V) -> bool {
+    let g = &data().gear[item["name"].s()];
+    if !g.is_dict() { return false; }
+    // grenades, rockets / missiles and throwing weapons are used up like ammo: not hosts here
+    let used_up = matches!(g["area"].s(), "Grenades & Explosives" | "Rockets & Missiles" | "Throwing Weapons");
+    is_accessory(item) || (!used_up && ACC_KINDS.iter().any(|k| hosts_ok(k, item))) || g["rmax"].truthy() || WARE_CATS.contains(&g["cat"].s()) || is_qty_one(item["name"].s())
+}
 pub fn is_host_for(acc: &V, item: &V) -> bool { acc_kind(acc["name"].s()).map(|k| hosts_ok(&k, item)).unwrap_or(false) }
 
 /// accessory row -> the host row it's on: the nearest host above with that name, else the first one
@@ -798,6 +808,8 @@ fn gear_row(item: &V, ch: &V, ctx: &Ctx, i: usize) -> V {
     let rating = n(&item["rating"]);
     let qv = &item["qty"];
     let qty = if qv.blank() || (qv.is_num() && qv.num() == 0.0) { V::Int(1) } else { n(qv) };
+    // fitted to a stack (user's choice, Dec 2026: "on all of them"): on each of the host's items, so bought once per host item
+    let host_qty = ctx.on.get(&i).map(|&h| { let hv = &ch["gear"][h]["qty"]; if hv.blank() || (hv.is_num() && hv.num() == 0.0) { V::Int(1) } else { n(hv) } }).unwrap_or(V::Int(1));
     let gcat = g["cat"].s().to_string();
     let ware = has(&WARE_CATS, &gcat);
     let grade_name = if item["grade"].truthy() { item["grade"].py() } else { "Standard".to_string() };
@@ -927,7 +939,7 @@ fn gear_row(item: &V, ch: &V, ctx: &Ctx, i: usize) -> V {
     let page = if g["src"].truthy() { format!("{}{}", g["src"].py(), if g["page"].py() != "" { format!(" p.{}", g["page"].py()) } else { String::new() }) } else { String::new() };
     out.update(&d! {"cat" => gcat.as_str(), "area" => g["area"].clone(), "tab" => dt.area_tab.get_or(g["area"].s(), V::from("Misc")),
         "avail" => avail, "legal" => match &design_legal { Some(l) => V::from(l.as_str()), None => if g["legal"].truthy() { g["legal"].clone() } else { V::from("") } },
-        "unit" => unit.clone(), "total" => &unit * &qty,
+        "unit" => unit.clone(), "total" => &(&unit * &qty) * &host_qty,
         "ess" => ess, "bonus_attr" => bonus_attr, "bonus" => bonus, "init" => init, "defense" => n(&g["def"]), "notes" => notes,
         "dv" => rated(&opt_str(&g["dv"]), &rating), "ar" => rated(&opt_str(&g["ar"]), &rating), "page" => page, "play" => play, "status" => st,
         "cap" => opt_str(&g["cap"]),
@@ -1090,7 +1102,8 @@ pub fn compute(ch0: &V) -> V {
         else { None };
         if let Some(e) = extra {
             let u = &rows[i]["unit"] + &e;
-            let t = &u * &rows[i]["qty"];
+            let hq = j.map(|j| { let hv = &gear_l[j]["qty"]; if hv.blank() || (hv.is_num() && hv.num() == 0.0) { V::Int(1) } else { n(hv) } }).unwrap_or(V::Int(1));
+            let t = &(&u * &rows[i]["qty"]) * &hq;          // on each vehicle of a stack
             rows[i].set("unit", u);
             rows[i].set("total", t);
         }

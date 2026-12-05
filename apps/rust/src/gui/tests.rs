@@ -1145,21 +1145,71 @@ fn split_one_off_a_stack() {
     let row = |n: &str, q: i64, c: &str| d! {"name" => n, "rating" => "", "qty" => q, "grade" => "", "capacity" => "", "contents" => c, "label" => "", "in_play" => false};
     app.ch["gear"].push(row("Ares Predator VI", 3, ""));
     app.ch["gear"].push(row("Laser sight", 1, "Ares Predator VI"));
+    app.ch["gear"].push(row("Ammo: Rifle, APDS (10 rounds)", 5, ""));          // nothing to customize: no split button
     app.after_change();
+    assert!(rules::customizable(&app.ch["gear"][0]) && rules::customizable(&app.ch["gear"][1]) && !rules::customizable(&app.ch["gear"][2]));
     let total = app.r["gear_cost"].clone();
     // the button shows on the stack only
     app.page = 6;
     app.view();
+    assert_eq!(app.page_pass(None).cells().iter().filter(|c| c.text == "⇲").count(), 1, "the pistols only, not the ammo");
     let id = find(&mut app, "⇲");
     app.event(Ev::Click(id)); app.view();
     let names: Vec<String> = app.ch["gear"].l().iter().map(|x| format!("{} x{}", x["name"].py(), x["qty"].py())).collect();
-    assert_eq!(names, ["Ares Predator VI x2", "Laser sight x1", "Ares Predator VI x1"], "the copy goes after the original's accessories");
+    assert_eq!(names, ["Ares Predator VI x2", "Laser sight x1", "Ares Predator VI x1", "Laser sight x1", "Ammo: Rifle, APDS (10 rounds) x5"], "the copy goes after the original's accessories, with its own copy of them");
     assert_eq!(rules::mounted_on(&app.ch).get(&1), Some(&0), "the laser sight stays on the original");
+    assert_eq!(rules::mounted_on(&app.ch).get(&3), Some(&2), "and the copy has its own");
     assert_eq!(app.st.o_sel, Some(2), "the new row is selected");
     assert_eq!(app.r["gear_cost"], total, "same total");
     // what was paid in play is shared out
     let mut ch = app.ch.clone();
     ch["gear"][0].set("paid", 1001);
-    let k = pages::split_one(&mut ch, 0);
+    let k = pages::split_one(&mut ch, 0).0;
     assert_eq!((ch["gear"][0]["qty"].int(), ch["gear"][0]["paid"].int(), ch["gear"][k]["paid"].int()), (1, 501, 500));
+}
+
+#[test]
+fn fit_to_a_stack_and_merge() {
+    setup();
+    let mut app = App::new(None);
+    let row = |n: &str, q: i64, c: &str| d! {"name" => n, "rating" => "", "qty" => q, "grade" => "", "capacity" => "", "contents" => c, "label" => "", "in_play" => false};
+    app.ch["gear"].push(row("Ares Predator VI", 3, ""));
+    app.after_change();
+    let unit = |app: &App, k: usize| app.r["gear"][k]["unit"].num();
+    // buying a silencer with the stack selected asks; "On all 3" fits one on each, priced 3 times
+    app.page = 6; app.view();
+    app.st.o_sel = Some(0); app.st.g_sel = Some("Silencer/suppressor".into());
+    click(&mut app, "Add selected item");
+    assert!(matches!(app.dialogs.last(), Some(Dlg::Ask { title, .. }) if title == "Fit to a stack"));
+    click(&mut app, "On all 3");
+    assert_eq!(rules::mounted_on(&app.ch).get(&1), Some(&0));
+    assert_eq!(app.r["gear"][1]["total"].num(), unit(&app, 1) * 3.0, "one silencer per pistol");
+    // a laser sight with "Split one off": the pistol taken off the stack has the silencer too, and the laser sight
+    app.st.o_sel = Some(0); app.st.g_sel = Some("Laser sight".into());
+    click(&mut app, "Add selected item");
+    click(&mut app, "Split one off");
+    let names: Vec<String> = app.ch["gear"].l().iter().map(|x| format!("{} x{}", x["name"].py(), x["qty"].py())).collect();
+    assert_eq!(names, ["Ares Predator VI x2", "Silencer/suppressor x", "Ares Predator VI x1", "Silencer/suppressor x", "Laser sight x"]);
+    let total = app.r["gear_cost"].clone();
+    // rows that differ (the laser sight) can't be merged; take it off and they're identical again
+    let ui = app.page_pass(None);
+    assert_eq!(ui.cells().iter().filter(|c| c.text == "⇱").count(), 0);
+    app.ch["gear"].lm().remove(4); app.after_change(); app.view();
+    let id = find(&mut app, "⇱");
+    app.event(Ev::Click(id)); app.view();
+    let names: Vec<String> = app.ch["gear"].l().iter().map(|x| format!("{} x{}", x["name"].py(), x["qty"].py())).collect();
+    assert_eq!(names, ["Ares Predator VI x3", "Silencer/suppressor x"], "merged back, with one silencer row");
+    assert!(app.r["gear_cost"] < total, "the laser sight is gone");
+    // split, then merge: the same rows and the same total
+    let before = app.ch["gear"].clone();
+    let (k, _) = pages::split_one(&mut app.ch, 0);
+    assert_eq!(pages::merge_rows(&mut app.ch, k), Some(0));
+    assert_eq!(app.ch["gear"], before);
+    // bought in play: the prices paid are shared out by a split and added up again by a merge
+    for (k, p) in [(0usize, 7001i64), (1, 1502)] { app.ch["gear"][k].set("in_play", true); app.ch["gear"][k].set("paid", p); }
+    let before = app.ch["gear"].clone();
+    let (k, _) = pages::split_one(&mut app.ch, 0);
+    assert_eq!((app.ch["gear"][0]["paid"].int(), app.ch["gear"][1]["paid"].int(), app.ch["gear"][k]["paid"].int(), app.ch["gear"][k + 1]["paid"].int()), (4668, 1002, 2333, 500));
+    pages::merge_rows(&mut app.ch, k);
+    assert_eq!(app.ch["gear"], before);
 }

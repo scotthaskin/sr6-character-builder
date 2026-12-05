@@ -889,7 +889,7 @@ MSC = EXW["Gear - Misc"]
 CML, ELX = EXW["Gear - Commlinks"], EXW["Gear - Electronics"]          # commlinks and the commlink upgrades / hacks (Hack & Slash p.43-44)
 COMM_UPG, COMM_HACK = ("Armorlink", "Securelink", "Stealthlink"), ("Agent Box", "Decoy Pod", "Persona Booster")
 _cml_l, _elx_l = EXTRA["Gear - Commlinks"][2], EXTRA["Gear - Electronics"][2]
-CML_A, CML_DR, CML_DP, CML_FW = (f"'Gear - Commlinks'!${c_}$12:${c_}${_cml_l}" for c_ in ("A", "CL", "CM", "CN"))
+CML_A, CML_DR, CML_DP, CML_FW, CML_C = (f"'Gear - Commlinks'!${c_}$12:${c_}${_cml_l}" for c_ in ("A", "CL", "CM", "CN", "C"))
 ELX_A, ELX_B, ELX_W = (f"'Gear - Electronics'!${c_}$12:${c_}${_elx_l}" for c_ in ("A", "B", "W"))          # worn optics / audio and their enhancements (Capacity, Core p.274-276)
 AU = sheet("Gear - Ware")
 CS = sheet("Character Sheet")
@@ -2018,6 +2018,19 @@ for ws, _AR, F0, L0, T0 in ((ARM, AREA_ROWS_AR, ARF, ARLR, ART), (WP, AREA_ROWS_
                     else f'AND(F{r}="Misc",LEFT(M{r},1)="[")' if ws is MSC          # vision / audio mods in worn optics / audio (Core p.274-276)
                     else f'AND({ware},OR(LEFT(M{r},1)="[",M{r}="+Rating"))')
         sided = f'ISNUMBER(MATCH(A{r},{LR["Sided limbs"]},0))'
+        # fitted to a stack (user's choice, Dec 2026: "on all of them"): an accessory / mod / fitted item is on each of its host's
+        # items, so it's bought once per host item: Total x the host's quantity (the host = the first row with that name, as elsewhere)
+        _rA, _rC, _rF, _rCC = (f"${c_}${F0}:${c_}${L0}" for c_ in ("A", "C", "F", "CC"))
+        _hm = f"MATCH(W{r},{_rA},0)"
+        _hq = lambda rc_, m_: f'IFERROR(IF(INDEX({rc_},{m_})="",1,N(INDEX({rc_},{m_}))),1)'
+        _cap_host = f'IFERROR(INDEX({_rCC},{_hm})<>"",FALSE())'
+        if ws is WP: fitted_, hq_ = f'AND(F{r}="Weapon Accessory",W{r}<>"",COUNTIFS({_rA},W{r},{_rF},"Melee")+COUNTIFS({_rA},W{r},{_rF},"Ranged")>0)', _hq(_rC, _hm)
+        elif ws is VEH: fitted_, hq_ = f'AND(F{r}="Vehicle Mod",W{r}<>"",COUNTIFS({_rA},W{r},{_rF},"Vehicle")+COUNTIFS({_rA},W{r},{_rF},"Drone")>0)', _hq(_rC, _hm)
+        elif ws is AU: fitted_, hq_ = (f'OR(AND({cap_item},W{r}<>"",{_cap_host}),AND(A{r}="{CUSTOM_FIT}",W{r}<>"",ISNUMBER(MATCH(W{r},{{{fit_hosts}}},0)),COUNTIF({_rA},W{r})>0))', _hq(_rC, _hm))
+        elif ws is ARM or ws is MSC: fitted_, hq_ = f'AND({cap_item},W{r}<>"",{_cap_host})', _hq(_rC, _hm)
+        elif ws is ELX: fitted_, hq_ = f'AND({comm},W{r}<>"",COUNTIF({CML_A},W{r})>0)', _hq(CML_C, f"MATCH(W{r},{CML_A},0)")
+        else: fitted_, hq_ = "FALSE()", "1"
+        fx(ws[f"J{r}"], f'=I{r}*{qty}*IF({fitted_},{hq_},1)', '#,##0;-#,##0;""')
         fx(ws[f"K{r}"], f'=IF(OR(S{r}=0,E{r}="Yes",AND({cap_item},W{r}<>"")),0,ROUND({unit_ess},5)*{qty})', '0.00###;-0.00###;""')
         # grade multipliers shown on every ware row, e.g. "Alphaware: Essence 70% (Adapsin −10), Cost 120%, Avail +1. "
         grade_note = (f'IF({ware},{grade}&": Essence "&TEXT({gcol(2)}-IF({adapsin},0.1,0),"0%")&IF({adapsin}," (Adapsin −10)","")'

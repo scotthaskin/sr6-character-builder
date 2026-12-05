@@ -963,6 +963,8 @@ fn gear(app: &mut App, ui: &mut Ui) {
     let sins = rules::sin_names(&app.ch);
     let mut remove: Option<usize> = None;
     let mut split: Option<usize> = None;
+    let mut merge: Option<usize> = None;
+    let keys = row_keys(&app.ch, &mounted);
     let mut attach: Option<(usize, usize)> = None;
     // one table per kind of gear; an accessory / fitted item goes in its host's table, under the host
     let shown: Vec<bool> = (0..app.ch["gear"].len()).map(|i| {
@@ -1101,7 +1103,8 @@ fn gear(app: &mut App, ui: &mut Ui) {
                 let notes = rr["notes"].py();
                 ui.label(notes.chars().take(60).collect::<String>()).tip(&notes);
                 ui.horizontal(|ui| {
-                    if ival(&x["qty"]) > 1 && ui.button("⇲").tip("Split one off: move one of these to a row of its own, to fit accessories to it, label it or change it on its own").clicked() { split = Some(i); }
+                    if merge_target(&app.ch, &mounted, &keys, i).is_some() && ui.button("⇱").tip("Merge: put this row (and what's fitted to it) together with the identical row above it").clicked() { merge = Some(i); }
+                    if ival(&x["qty"]) > 1 && rules::customizable(&x) && ui.button("⇲").tip("Split one off: move one of these to a row of its own, to fit accessories to it, label it or change it on its own").clicked() { split = Some(i); }
                     if ui.button(X).tip("Remove").clicked() { remove = Some(i); }
                 });
                 ui.end_row();
@@ -1119,9 +1122,13 @@ fn gear(app: &mut App, ui: &mut Ui) {
         app.settings.gear_order = o.iter().map(|&k| GEAR_GROUPS[k].to_string()).collect();
         app.settings.save();
     }
-    if let Some((i, j)) = attach { let k = rules::attach_accessory(&mut app.ch, i, j); app.st.o_sel = Some(k); }
+    if let Some((i, j)) = attach {
+        if qty_of(&app.ch["gear"][j]) > 1 { let nm = app.ch["gear"][i]["name"].py(); ask_fit(app, &nm, j, Act::FitRow { i, host: j, split: false }, Act::FitRow { i, host: j, split: true }); }
+        else { fit_row(app, i, j, false); }
+    }
+    if let Some(j) = merge { app.st.o_sel = merge_rows(&mut app.ch, j); }
     if let Some(i) = remove { gear_remove(app, i); }
-    if let Some(i) = split { app.st.o_sel = Some(split_one(&mut app.ch, i)); }
+    if let Some(i) = split { app.st.o_sel = Some(split_one(&mut app.ch, i).0); }
     let by = &r["gear_cost_by_tab"];
     let parts: Vec<String> = TAB_ORDER.iter().filter(|t| by[**t].truthy()).map(|t| format!("{t}: {}", money(&by[*t]))).collect();
     ui.strong(format!("Gear total {}", money(&r["gear_cost"])));
@@ -1147,6 +1154,20 @@ fn set_gear_num(app: &mut App, i: usize, key: &str, v: i64) {
             app.ch["gear"][i]["paid"] = n(&it["paid"]) + extra;
         }
     }
+    // a stack growing in play: what's fitted to it goes on the new items too, at the price paid for it per item
+    if app.career() && key == "qty" {
+        let (old, new) = (qty_of(&it), if v < 1 { 1 } else { v });
+        if new > old {
+            for (a, _) in rules::mounted_on(&app.ch).into_iter().filter(|(_, h)| *h == i) {
+                let acc = &app.ch["gear"][a];
+                if acc["in_play"].truthy() && !acc["paid"].blank() {
+                    let per = match &acc["paid"] { V::Int(p) => V::Int(p / old), x => V::Float(n(x).num() / old as f64) };
+                    let s = n(&acc["paid"]) + &per * &V::Int(new - old);
+                    app.ch["gear"][a].set("paid", s);
+                }
+            }
+        }
+    }
     app.ch["gear"][i][key] = if v != 0 { V::Int(v) } else { V::from("") };
 }
 
@@ -1154,10 +1175,24 @@ fn add_selected(app: &mut App) {
     let Some(name) = app.st.g_sel.clone() else { return; };
     let g = rules::data().gear[name.as_str()].clone();
     let sel = app.st.o_sel.filter(|&i| i < app.ch["gear"].len() && rules::acc_kind(&name).is_some() && rules::cap_fits(&name, app.ch["gear"][i]["name"].s()) && rules::is_host_for(&d! {"name" => name.as_str()}, &app.ch["gear"][i]));
-    if app.career() {          // career mode: what was paid (default: the book price)
+    if let Some(h) = sel { if qty_of(&app.ch["gear"][h]) > 1 {
+        ask_fit(app, &name, h, Act::BuyFitted { name: name.clone(), host: h, split: false }, Act::BuyFitted { name: name.clone(), host: h, split: true });
+        return;
+    } }
+    let _ = g;
+    add_to(app, &name, sel);
+}
+
+/// buy `name` (fitted to `sel`): career mode asks what was paid first
+fn add_to(app: &mut App, name: &str, sel: Option<usize>) {
+    let name = name.to_string();
+    let g = rules::data().gear[name.as_str()].clone();
+    if app.career() {          // career mode: what was paid (default: the book price, on every item of a stack it's fitted to)
         let mut tmp = app.ch.clone();
         tmp["gear"].push(d! {"name" => name.as_str(), "rating" => start_rating(app, &g), "qty" => "", "in_play" => true});
-        let book = rules::compute(&tmp)["gear"].last()["total"].clone();
+        let mut row = tmp["gear"].len() - 1;
+        if let Some(h) = sel { row = rules::attach_accessory(&mut tmp, row, h); }
+        let book = rules::compute(&tmp)["gear"][row]["total"].clone();
         app.dialogs.push(Dlg::Price { title: "Buy in play".into(), text: format!("<p><b>{name}</b></p><p>Book price {}. What was paid?</p>", money(&book)),
             label: "Paid:".into(), amount: book.num().round() as i64, none: false, none_label: "No cost (found, gift, trade)".into(), then: PriceThen::Buy { name, host: sel } });
         return;
@@ -1191,27 +1226,108 @@ fn buy(app: &mut App, name: &str, host: Option<usize>, paid: Option<i64>) {
     app.st.o_jump = true;
 }
 
+/// a row's quantity (blank or 0 = 1)
+fn qty_of(x: &V) -> i64 { let q = ival(&x["qty"]); if q < 1 { 1 } else { q } }
+/// take one unit's share of what was paid in play out of a row with `q` units (whole numbers stay whole); returns the share
+fn take_share(row: &mut V, q: i64) -> V {
+    let paid = row["paid"].clone();
+    if paid.blank() || q < 1 { return V::None; }
+    let share = match &paid { V::Int(p) => V::Int(p / q), _ => V::Float(n(&paid).num() / q as f64) };
+    row.set("paid", &paid - &share);
+    share
+}
+
 /// one of a stack (quantity above 1) moved to a row of its own, to be customized on its own (user's request, Dec 2026): the
-/// copy has quantity 1 and the row's label, grade, Rating and contents; it goes after the row's fitted accessories (which
-/// stay on the original: an accessory sits on the nearest host of that name above it). What was paid in play is shared out,
-/// so the total doesn't change. Returns the new row.
-pub fn split_one(ch: &mut V, i: usize) -> usize {
+/// copy has quantity 1 and the row's label, grade, Rating and contents. What's fitted to the stack is on every item of it
+/// (user's choice, Dec 2026), so the copy takes copies of those accessories / mods, right under it (after the original's
+/// own, which stay on the original: an accessory sits on the nearest host of that name above it). What was paid in play is
+/// shared out, so the totals don't change. Returns (the new row, rows added).
+pub fn split_one(ch: &mut V, i: usize) -> (usize, usize) {
     let q = ival(&ch["gear"][i]["qty"]);
-    if q < 2 { return i; }
+    if q < 2 { return (i, 0); }
     let mut one = ch["gear"][i].clone();
     one.set("qty", 1);
     ch["gear"][i].set("qty", q - 1);
-    let paid = ch["gear"][i]["paid"].clone();
-    if !paid.blank() {
-        let share = match &paid { V::Int(p) => V::Int(p / q), _ => V::Float(n(&paid).num() / q as f64) };
-        ch["gear"][i].set("paid", &paid - &share);
-        one.set("paid", share);
-    }
+    let share = take_share(&mut ch["gear"][i], q);
+    if !share.is_none() { one.set("paid", share); }
     let on = rules::mounted_on(ch);
+    let fitted: Vec<usize> = on.iter().filter(|(_, &h)| h == i).map(|(&a, _)| a).collect();
+    let mut copies = vec![one];
+    for &a in &fitted {
+        let mut c = ch["gear"][a].clone();
+        let s = take_share(&mut ch["gear"][a], q);          // an accessory's price covers every item of the stack
+        if !s.is_none() { c.set("paid", s); }
+        copies.push(c);
+    }
     let mut k = i + 1;
     while k < ch["gear"].len() && on.get(&k) == Some(&i) { k += 1; }
-    ch["gear"].lm().insert(k, one);
-    k
+    let added = copies.len();
+    for (d, c) in copies.into_iter().enumerate() { ch["gear"].lm().insert(k + d, c); }
+    (k, added)
+}
+
+/// what makes two rows the same item: name, Rating, grade, label, contents (an accessory: the row it's on), in Capacity,
+/// bought in play, a design, and the same accessories / mods fitted (each with its Rating, quantity, grade, label)
+fn row_key(ch: &V, on: &BTreeMap<usize, usize>, i: usize) -> String {
+    let x = &ch["gear"][i];
+    let num_s = |v: &V| if n(v).truthy() { num(&n(v)) } else { String::new() };
+    let one = |x: &V| format!("{}|{}|{}|{}|{}|{}", x["name"].py(), num_s(&x["rating"]), x["grade"].py().replace("None", ""), x["label"].s().trim(),
+                              x["capacity"].truthy(), x["in_play"].truthy());
+    let mut fitted: Vec<String> = on.iter().filter(|(_, &h)| h == i).map(|(&a, _)| format!("{}x{}", one(&ch["gear"][a]), qty_of(&ch["gear"][a]))).collect();
+    fitted.sort();
+    let place = match on.get(&i) { Some(h) => format!("on#{h}"), None => x["contents"].s().trim().to_lowercase() };
+    format!("{}|{}|{}|[{}]", one(x), place, x["design"].to_json(None), fitted.join(";"))
+}
+
+/// the earlier row an identical one could be merged into
+pub fn merge_target(ch: &V, on: &BTreeMap<usize, usize>, keys: &[String], j: usize) -> Option<usize> { let _ = (ch, on); (0..j).find(|&i| keys[i] == keys[j]) }
+pub fn row_keys(ch: &V, on: &BTreeMap<usize, usize>) -> Vec<String> { (0..ch["gear"].len()).map(|i| row_key(ch, on, i)).collect() }
+
+/// "unsplit" (user's request, Dec 2026): row j and its fitted accessories go into the identical row above it, whose quantity
+/// grows by j's; what was paid in play is added up. Returns the row merged into.
+pub fn merge_rows(ch: &mut V, j: usize) -> Option<usize> {
+    let on = rules::mounted_on(ch);
+    let keys = row_keys(ch, &on);
+    let i = merge_target(ch, &on, &keys, j)?;
+    let add_paid = |dst: &mut V, src: &V| { if !src["paid"].blank() { let s = if dst["paid"].blank() { n(&src["paid"]) } else { n(&dst["paid"]) + n(&src["paid"]) }; dst.set("paid", s); } };
+    let src = ch["gear"][j].clone();
+    let qi = qty_of(&ch["gear"][i]) + qty_of(&src);
+    ch["gear"][i].set("qty", qi);
+    add_paid(&mut ch["gear"][i], &src);
+    // j's accessories: each matches one of i's (same key apart from the host); their payments join it
+    let mine: Vec<usize> = on.iter().filter(|(_, &h)| h == i).map(|(&a, _)| a).collect();
+    let theirs: Vec<usize> = on.iter().filter(|(_, &h)| h == j).map(|(&a, _)| a).collect();
+    let bare = |k: usize| keys[k].split("|on#").next().unwrap_or("").to_string();
+    let mut used = vec![];
+    for &b in &theirs {
+        if let Some(&a) = mine.iter().find(|&&a| !used.contains(&a) && bare(a) == bare(b)) { used.push(a); let s = ch["gear"][b].clone(); add_paid(&mut ch["gear"][a], &s); }
+    }
+    let mut gone = theirs; gone.push(j); gone.sort_unstable_by(|a, b| b.cmp(a));
+    for k in gone { ch["gear"].lm().remove(k); }
+    Some(i)
+}
+
+/// fitting an accessory to a stack: on all of its items, or split one off and fit it to that one (user's choice, Dec 2026)
+fn ask_fit(app: &mut App, what: &str, host: usize, on_all: Act, split: Act) {
+    let h = &app.ch["gear"][host];
+    let q = qty_of(h);
+    app.dialogs.push(Dlg::Ask { title: "Fit to a stack".into(),
+        text: format!("{} is a stack of {q}. Fit {what} to all {q} (one on each, bought {q} times), or split one off and fit it to that one?", h["name"].py()),
+        buttons: vec![(format!("On all {q}"), on_all), ("Split one off".into(), split), ("Cancel".into(), Act::Nothing)] });
+}
+
+/// a dialog's answer: fit row `i` to host `j` (`split`: split one off the host first)
+pub fn fit_row(app: &mut App, i: usize, j: usize, split: bool) {
+    let (mut i, mut j) = (i, j);
+    if split { let (k, added) = split_one(&mut app.ch, j); if i >= k { i += added; } j = k; }
+    let k = rules::attach_accessory(&mut app.ch, i, j);
+    app.st.o_sel = Some(k);
+}
+
+/// a dialog's answer: buy `name` fitted to host `j` (`split`: split one off the host first)
+pub fn buy_fitted(app: &mut App, name: &str, j: usize, split: bool) {
+    let j = if split { split_one(&mut app.ch, j).0 } else { j };
+    add_to(app, name, Some(j));
 }
 
 fn gear_remove(app: &mut App, i: usize) {

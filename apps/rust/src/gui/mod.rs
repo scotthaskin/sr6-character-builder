@@ -55,6 +55,8 @@ pub enum Act {
     LockPurchases,
     RemoveQuality(String, usize),
     GearRemove { i: usize, with_fitted: Option<bool> },
+    FitRow { i: usize, host: usize, split: bool },
+    BuyFitted { name: String, host: usize, split: bool },
     SaveThen(Next),
     DiscardThen(Next),
     /// the updater (desktop): download and install this version / open a web page / restart into the new version
@@ -419,6 +421,8 @@ impl App {
             Act::PutBack => { let acc = self.accepted.clone(); self.restore(&acc); self.msg("Change put back: nothing was spent"); }
             Act::RemoveQuality(key, i) => { self.ch[key.as_str()].lm().remove(i); }
             Act::GearRemove { i, with_fitted } => pages::gear_remove_price(self, i, with_fitted),
+            Act::FitRow { i, host, split } => pages::fit_row(self, i, host, split),
+            Act::BuyFitted { name, host, split } => pages::buy_fitted(self, &name, host, split),
             Act::SaveThen(next) => { if self.save() { self.go(next); } }
             Act::DiscardThen(next) => self.go(next),
             #[cfg(not(target_arch = "wasm32"))]
