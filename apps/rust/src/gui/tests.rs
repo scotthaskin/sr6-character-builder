@@ -1078,7 +1078,19 @@ fn magic_priority_e_makes_mundane() {
     app.after_change(); app.view();
     app.event(Ev::Edit(tid, "Mundane".into())); app.view();
     assert_eq!(app.ch["priorities"]["magic"].py(), "C");
+    // leaving E blanks a Mundane type; leaving Mundane blanks priority E
+    app.ch.set("method", "Priority"); app.ch.set("magic_type", "Mundane"); app.ch["priorities"].set("magic", "E");
+    app.after_change(); app.page = 0; app.view();
+    app.event(Ev::Edit(id, "B".into())); app.view();
+    assert_eq!((app.ch["priorities"]["magic"].py(), app.ch["magic_type"].py()), ("B".into(), "".into()));
+    app.ch.set("magic_type", "Adept"); app.ch["priorities"].set("magic", "E"); app.after_change(); app.view();
+    app.event(Ev::Edit(id, "C".into())); app.view();
+    assert_eq!(app.ch["magic_type"].py(), "Adept", "a type chosen deliberately stays");
+    app.ch.set("magic_type", "Mundane"); app.ch["priorities"].set("magic", "E"); app.after_change(); app.view();
+    app.event(Ev::Edit(tid, "Adept".into())); app.view();
+    assert_eq!((app.ch["magic_type"].py(), app.ch["priorities"]["magic"].py()), ("Adept".into(), "".into()));
     // a Mundane's Magic & Resonance page is greyed out
+    app.ch.set("method", "Point Buy"); app.ch.set("magic_type", "Mundane"); app.after_change();
     app.page = 5;
     let ui = shown(&mut app);
     assert!(ui.cells().iter().any(|c| c.text.starts_with("Mundane: no magic or resonance")));

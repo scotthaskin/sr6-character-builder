@@ -59,7 +59,14 @@ fn identity(app: &mut App, ui: &mut Ui) {
             ui.label("Metatype"); combo(ui, "meta", &mut app.ch["metatype"], &metas, 300.0); ui.end_row();
             let mts = app.az(&[vec![String::new()], rules::magic_types()].concat());
             ui.label("Magic / Resonance type");
-            if combo(ui, "mtype", &mut app.ch["magic_type"], &mts, 300.0) && app.ch["magic_type"].s() == "Mundane" { magic_priority_e(app); }
+            let was = app.ch["magic_type"].py();
+            if combo(ui, "mtype", &mut app.ch["magic_type"], &mts, 300.0) {
+                if app.ch["magic_type"].s() == "Mundane" { magic_priority_e(app); }
+                // no longer Mundane: the magic priority E no longer fits, so it's blanked to be chosen again
+                else if was == "Mundane" && app.ch["priorities"]["magic"].s() == "E" && !app.ch["manual"].truthy() && app.ch["method"].s() != "Point Buy" {
+                    app.ch["priorities"].set("magic", "");
+                }
+            }
             ui.end_row();
             ui.label("Creation method");
             ui.enabled(!manual, |ui| { combo(ui, "method", &mut app.ch["method"], &strs(&rules::METHODS), 300.0); });
@@ -134,9 +141,13 @@ fn identity(app: &mut App, ui: &mut Ui) {
                 ui.strong(label);
                 if pb {
                     if let Some((_, mx)) = rules::PB_MAX.iter().find(|(x, _)| *x == k) { int(ui, &mut app.ch["pointbuy"][k], 0, 40, false); let _ = mx; } else { ui.label("auto"); }
-                } else if combo(ui, ("prio", k), &mut app.ch["priorities"][k], &strs(&["", "A", "B", "C", "D", "E"]), 60.0)
-                    && k == "magic" && app.ch["priorities"][k].s() == "E" {
-                    app.ch.set("magic_type", "Mundane");          // Magic / Resonance priority E: no magic (Core p.62), so Mundane
+                } else {
+                    let was = app.ch["priorities"][k].py();
+                    if combo(ui, ("prio", k), &mut app.ch["priorities"][k], &strs(&["", "A", "B", "C", "D", "E"]), 60.0) && k == "magic" {
+                        if app.ch["priorities"][k].s() == "E" { app.ch.set("magic_type", "Mundane"); }          // E: no magic (Core p.62), so Mundane
+                        // moved off E: no longer Mundane, so the type is blanked to be chosen (a type chosen deliberately stays)
+                        else if was == "E" && app.ch["magic_type"].s() == "Mundane" { app.ch.set("magic_type", ""); }
+                    }
                 }
                 let g = &r["gives"][k];
                 ui.strong(if g.is_none() { rules::DASH.to_string() } else if k == "resources" { money(g) } else { num(g) });
