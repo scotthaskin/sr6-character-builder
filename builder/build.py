@@ -429,7 +429,20 @@ _HAND_GEAR += [
     _hg(_HS, 56, "eParkour", "Software", "Software", 100, 2, "", "App; with a DNI or image link, a point of Edge on an Athletics test (not attack or defense tests)"),
     _hg(_HS, 56, "SimShare", "Software", "Software", 100, 2, "", "App; others subscribe to your simsense feed (sharing its biofeedback); not into Foundations or Resonance realms"),
 ]
+# Gear the books give stats for but the parsers never read (Core, Body Shop, Firing Squad's accessory chapter,
+# Double Clutch's vehicles, Companion PACKs, Deadly Arts): missing_gear.py, checked page by page (Dec 2026)
+import missing_gear as MG_
+def _mg(e):
+    src_, page_, name_, cat_, sub_, cost_, av_, legal_, notes_, rmin_, rmax_, av_r_, cost_r_, ess_ = e
+    t_ = _hg(src_, page_, name_, cat_, sub_, cost_, av_, legal_, notes_, rmin_, rmax_, av_r_, cost_r_)
+    return _ess(t_, ess_) if ess_ else t_
+_HAND_GEAR += [_mg(e_) for e_ in MG_.MISSING + MG_.VEHICLES + MG_.PACKS + MG_.DEADLY_ARTS]
+assert len({g_[0][0].lower() for g_ in _HAND_GEAR}) == len(_HAND_GEAR), "repeated hand gear name"
 GEAR += [g_ for g_, _p in _HAND_GEAR if g_[0].lower() not in _have]
+for (n_, s_), f_ in MG_.FIXES.items():          # rows the parser got wrong
+    assert any(g_[0] == n_ and g_[20] == s_ for g_ in GEAR), n_
+    GEAR = [g_[:5] + (f_["av"],) + g_[6:7] + (f_["legal"], f_["cost"]) + g_[9:19] + (f_["stats"],) + g_[20:]
+            if g_[0] == n_ and g_[20] == s_ else g_ for g_ in GEAR]
 # Hack & Slash p.57 table: Personal Assistant costs Rating x 100¥ (the parser read no cost); its Rating is at most the
 # commlink's Device Rating (Missions Guide v2.4 FAQ p.68)
 GEAR = [g_[:3] + (1, 6) + g_[5:8] + (0, 100) + g_[10:19] + ("App; Rating at most the commlink's Device Rating",) + g_[20:]
@@ -600,6 +613,7 @@ GEAR = [(g_[0], g_[1], g_[2], 1, 99, 3, 0, "L", 0, 1000) + g_[10:19] + ("Chassis
         if g_[0] == "Electromagnetic Shielding" and g_[1] == "Vehicle Mod" else g_ for g_ in GEAR]
 import json as _json
 _PAGES = _json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "gear_pages.json")))   # made by pages.py
+_PAGES["Cybertail, swimming"] = 40          # gear_pages.json had p.148 (a critter page): the audit dropped it as critter ware
 GEAR = AUDIT.apply(GEAR, _PAGES)          # audit fixes against the PDFs (audit_fix.py)
 # bonus / notes fixes after the audit, which adds items of its own (e.g. the Body Shop transgenics)
 GEAR = [g_[:14] + _BONUS_FIX[g_[0]] + g_[19:] if g_[0] in _BONUS_FIX else g_ for g_ in GEAR]
