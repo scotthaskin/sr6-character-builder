@@ -170,6 +170,12 @@ def rand_char():
                      "grade": pick([""] * 3 + [x["name"] for x in D["grades"]]) if (gi["cat"] in rules.WARE_CATS or rnd.random() < 0.05) else "",
                      "capacity": rnd.random() < 0.15, "contents": cont, "in_play": rnd.random() < 0.1})
         if rnd.random() < 0.3: gear[-1]["worn"] = False          # armor / clothing owned but not worn (only worn armor counts)
+    # hosts sharing a name get the same quantity: the sheet prices a fitted item by the first host with that name, the app by the
+    # nearest one above it (mods on a stack are bought once per item), a known difference (see compare())
+    first_qty = {}
+    for x in gear:
+        if is_cap_host(rules.GEAR[x["name"]]) or rules.GEAR[x["name"]]["cat"] in ("Melee", "Ranged", "Vehicle", "Drone", "Commlink", "Armor"):
+            x["qty"] = first_qty.setdefault(x["name"].lower(), x["qty"])
     ch["gear"] = gear
     ch["lifestyle"] = pick([l["name"] for l in D["lifestyles"]] + [""]); ch["months"] = pick([0, 1, 3, 12])
     cr = ch["career"]
