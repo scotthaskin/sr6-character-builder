@@ -1264,12 +1264,14 @@ fn one_of_each_dr_item_worn() {
     // a deployed wrist shield is a third: all three flagged; retracted it's fine and adds nothing
     app.ch["gear"].push(d! {"name" => "Wrist shield", "rating" => "", "qty" => "", "grade" => "", "capacity" => false, "contents" => "", "label" => "", "in_play" => false});
     app.after_change();
-    let shield_msg = "At most two shields can count toward Defense Rating (Body Shop p.49)";
-    for i in [2, 3, 4] { assert_eq!(st(&app, i), shield_msg); }
+    // only the best two count (Body Shop p.49): the wrist shield (+4) and the first hand shield (+2); no error
+    for i in [2, 3, 4] { assert_eq!(st(&app, i), "OK"); }
+    assert_eq!((app.r["gear"][2]["dr_note"].py(), app.r["gear"][3]["dr_note"].py(), app.r["gear"][4]["dr_note"].py()),
+               ("adds".into(), "not counted".into(), "adds".into()));
     let dr_out = app.r["armor_defense"].int();
     app.ch["gear"][4].set("worn", false); app.after_change();
     assert_eq!(st(&app, 4), "OK");
-    assert_eq!(app.r["armor_defense"].int(), dr_out - 4, "retracted: its +4 doesn't count");
+    assert_eq!(app.r["armor_defense"].int(), dr_out - 2, "retracted: the two hand shields count (+2 +2) instead of +4 +2");
     assert!(app.r["derived_how"]["Defense Rating (Body + armor)"].s().contains("Wrist shield +4: not counted (not deployed)"));
     // owning a spare is fine: take one of each off
     app.ch["gear"][0].set("worn", false); app.ch["gear"][3].set("worn", false); app.after_change();
@@ -1299,7 +1301,11 @@ fn going_mundane_removes_magic() {
     app.ch["skills"]["Astral"].set("pts", 2);
     app.ch["attributes"]["Magic/Resonance"].set("adj", 2);
     app.ch["attributes"]["Body"].set("pts", 3);
+    app.ch["positive"].push(d! {"name" => "Mentor Spirit", "detail" => "", "level" => "", "override" => ""});
+    app.ch["positive"].push(d! {"name" => "Astral Chameleon", "detail" => "", "level" => "", "override" => ""});
+    app.ch["gear"].push(d! {"name" => "Power focus", "rating" => 1, "qty" => "", "grade" => "", "capacity" => false, "contents" => "", "label" => "", "in_play" => false});
     app.after_change();
+    assert_eq!(app.r["gear"][0]["status"].py(), "OK", "a magician may have a focus");
     app.page = 0;
     let ui = shown(&mut app);
     let cells: Vec<_> = ui.cells().into_iter().cloned().collect();
@@ -1307,7 +1313,7 @@ fn going_mundane_removes_magic() {
     let id = cells[at + 1..].iter().find(|c| c.id != 0).unwrap().id;
     app.event(Ev::Edit(id, "E".into())); app.view();
     let asked = match app.dialogs.last() { Some(Dlg::Ask { title, text, .. }) if title == "Make the character Mundane?" => text.clone(), _ => panic!("asked first") };
-    for w in ["1 spell", "Tradition", "Sorcery skill", "Astral skill", "Points / Karma in Magic / Resonance"] { assert!(asked.contains(w), "{w} in {asked}"); }
+    for w in ["1 spell", "Tradition", "Sorcery skill", "Astral skill", "Points / Karma in Magic / Resonance", "Quality: Mentor Spirit"] { assert!(asked.contains(w), "{w} in {asked}"); }
     assert_eq!(app.ch["priorities"]["magic"].py(), "B", "nothing changes until answered");
     click(&mut app, "Cancel");
     assert_eq!((app.ch["priorities"]["magic"].py(), app.ch["magic_type"].py()), ("B".into(), "Full Magician".into()));
@@ -1319,6 +1325,25 @@ fn going_mundane_removes_magic() {
     assert_eq!((app.ch["skills"]["Sorcery"]["pts"].int(), app.ch["skills"]["Astral"]["pts"].int()), (0, 0));
     assert_eq!(app.ch["attributes"]["Magic/Resonance"]["adj"].int(), 0);
     assert_eq!(app.ch["attributes"]["Body"]["pts"].int(), 3, "other things stay");
+    let names: Vec<String> = app.ch["positive"].l().iter().map(|q| q["name"].py()).collect();
+    assert_eq!(names, vec!["Astral Chameleon".to_string()], "the magic-only quality goes, one anyone may take stays");
+    assert_eq!(app.ch["gear"].l().len(), 1, "gear is kept");
+    assert_eq!(app.r["gear"][0]["status"].py(), "Foci only work for the Awakened");
+    // a magic-only quality added back is flagged
+    app.ch["positive"].push(d! {"name" => "Focused Concentration", "detail" => "", "level" => 1, "override" => ""});
+    app.after_change();
+    assert_eq!(app.r["positive"][1]["status"].py(), "Needs Magic or Resonance");
+    // a stack of two shields in use: both count (+2 each)
+    let dr0 = app.r["armor_defense"].int();
+    app.ch["gear"].push(d! {"name" => "Riot shield", "rating" => "", "qty" => 2, "grade" => "", "capacity" => false, "contents" => "", "label" => "", "in_play" => false});
+    app.after_change();
+    assert_eq!(app.r["armor_defense"].int(), dr0 + 4);
+    app.ch["gear"][1].set("qty", 3); app.after_change();
+    assert_eq!(app.r["gear"][1]["status"].py(), "OK", "a third isn't an error");
+    assert_eq!(app.r["armor_defense"].int(), dr0 + 4, "but only two count");
+    assert_eq!(app.r["gear"][1]["dr_note"].py(), "adds (2 of 3 count)");
+    assert!(app.r["derived_how"]["Defense Rating (Body + armor)"].s().contains("Riot shield x3 +4 (2 of 3 count"));
+    app.ch["gear"].lm().truncate(1); app.ch["positive"].lm().truncate(1); app.after_change();
     assert!(rules::magic_to_remove(&app.ch).is_empty());
     // nothing magic: no question; an Astral Explorer keeps the Astral skill and Magic points (Deus ex Arcana p.116)
     app.ch.set("magic_type", "Adept"); app.ch["priorities"].set("magic", "C");

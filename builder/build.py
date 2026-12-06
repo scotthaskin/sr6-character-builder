@@ -44,18 +44,45 @@ from qty_one import QTY_ONE      # gear whose quantity is always 1 (user's choic
 # doesn't stack unless noted, Core p.266). Helmets and the Ballistic Mask are one group: the mask's Cumulative quality excludes helmets
 # (Firing Squad p.47). The two cumulative armors may be worn together (each is cumulative with other worn armor, p.49-50), one of each.
 # Dermal plating and orthoskin are implants (always "worn"), already incompatible with each other (Core p.287, 293).
-# Shields: Defense Rating never benefits from more than two at once, hand-held or wrist shields (Body Shop p.49): max 2.
+# Shields: Defense Rating never benefits from more than two at once, hand-held or wrist shields (Body Shop p.49): the best two count,
+# any more aren't counted (no error: it's a cap, not a ban); the group only counts them (max 99 = never flagged).
 _DR_HEAD = "Only one helmet or ballistic mask can be worn (they don't stack)"
-_DR_SHIELD = "At most two shields can count toward Defense Rating (Body Shop p.49)"
+_DR_SHIELD = ""
 DR_GROUP = {
     "Helmet": ("head", _DR_HEAD), "Full body armor helmet": ("head", _DR_HEAD), "Mil-Spec Helmet": ("head", _DR_HEAD), "Ballistic Mask": ("head", _DR_HEAD),
-    "Ballistic shield": ("shield", _DR_SHIELD, 2), "Riot shield": ("shield", _DR_SHIELD, 2), "Wrist shield": ("shield", _DR_SHIELD, 2),
+    "Ballistic shield": ("shield", _DR_SHIELD, 99), "Riot shield": ("shield", _DR_SHIELD, 99), "Wrist shield": ("shield", _DR_SHIELD, 99),
     "Securetech AAS": ("aas", "Only one Securetech AAS can be worn"),
     "SecureTech Invisi-Shield Armor": ("invisi", "Only one SecureTech Invisi-Shield can be worn"),
     "Dermal plating": ("dermal", "Only one dermal plating or orthoskin"), "Orthoskin": ("dermal", "Only one dermal plating or orthoskin"),
 }
 DR_GROUP = {k_: (v_ + (1,))[:3] for k_, v_ in DR_GROUP.items()}          # (group, message, how many may count)
 WRIST_SHIELD = "Wrist shield"          # Body Shop p.49: +4 Defense Rating while deployed; one per arm
+# Qualities only for magic users / technomancers (user's request, Dec 2026; from the quality texts): flagged on a character who can't
+# use them, removed when the character becomes Mundane. "magician": spellcasting / summoning (Full, Aspected, Mystic Adept);
+# "awakened": any magic type; "emerged": technomancers; "either": Awakened or Emerged. (guess) = the text doesn't say so, but the
+# quality does nothing without it.
+QUAL_NEEDS = {
+    "Arcane Resilience Training (Attribute)": "magician",   # Street Wyrd p.113: magicians' drain
+    "Bad Qi": "magician",                                   # Core p.329: magic users sustaining spells (guess)
+    "Close-Minded Summoner": "magician",                    # Street Wyrd p.23: summoning (guess)
+    "Possession Tradition": "magician",                     # Street Wyrd p.114: only those who qualify for Conjuring
+    "Pusillanimous Summoner": "magician",                   # Street Wyrd p.114: only those who qualify for Conjuring
+    "Rote Alchemist": "magician",                           # Companion p.135: alchemy (Enchanting)
+    "Scholastic Mage": "magician",                          # Street Wyrd p.114: mages
+    "Shamanic Mask": "magician",                            # Street Wyrd p.114: mages
+    "Shinto Summoner": "magician",                          # Power Plays p.146: must be able to summon spirits
+    "Spell Components": "magician",                         # Companion p.135: casting spells
+    "Familiar (Awakened Only)": "awakened",                 # Deus ex Arcana p.129
+    "Mentor Spirit": "awakened",                            # Core p.73: channels your magic
+    "Properly Aligned": "awakened",                         # Core p.329: channelling magic (guess)
+    "Natural Hacker": "emerged",                            # Hack & Slash p.83: uses Resonance
+    "Paragon": "emerged",                                   # Hack & Slash p.129: the technomancers' mentor
+    "Resonance Burn": "emerged",                            # Hack & Slash p.86: Emerged-only
+    "Focused Concentration": "either",                      # Core p.71: sustaining spells or complex forms
+    "Spirit/Sprite Affinity": "either",                     # Core p.73: Conjuring or Tasking
+}
+QUAL_NEEDS_MSG = {"magician": "Magicians only (spellcasting / summoning)", "awakened": "Awakened only (needs Magic)",
+                  "emerged": "Technomancers only (needs Resonance)", "either": "Needs Magic or Resonance"}
 from mounts import MOUNTS        # weapon accessory mounts (Core p.260-262, Deadly Arts p.64)
 from vmods import (VMOD_SLOTS, VMOD_HARDPOINTS, VEHICLES_ONLY, EXTRA_HARDPOINTS, NO_EXTRA_HARDPOINTS, SMALL_HARDPOINT_ONLY, BODY_RATED,
                    RATING_MAX_HALF_BODY, RATING_MAX_2X_BODY, VMOD_EXCLUSIVE, STAT_MAX_9, DRONE_AREAS_ALLOWED, HOST_PRICED,
@@ -804,6 +831,13 @@ assert (set(VMOD_SLOTS) | set(VMOD_HARDPOINTS) | VEHICLES_ONLY | set(EXTRA_HARDP
         | set(NEEDS_ON_DRONE.values()) | set(COST_PER_BODY) | set(COST_PER_ARMOR) | set(HOST_SLOTS) | PILOT_MIN_2X) <= _vmod_names, (set(VMOD_SLOTS) | set(VMOD_HARDPOINTS) | VEHICLES_ONLY) - _vmod_names
 
 
+FOCI = sorted(g_[0] for g_ in GEAR if g_[1] == "Magical" and g_[2] == "Focus")          # foci: only work for the Awakened
+# the sheet counts shields by kind: every hand-held shield has the same Defense, and the wrist shield its own
+_HAND_DEF = {g_[13] for g_ in GEAR if g_[0] in DR_GROUP and DR_GROUP[g_[0]][0] == "shield" and g_[0] != WRIST_SHIELD}
+assert len(_HAND_DEF) == 1, _HAND_DEF
+_HAND_DEF = _HAND_DEF.pop()
+_WRIST_DEF = next(g_[13] for g_ in GEAR if g_[0] == WRIST_SHIELD)
+assert all(any(q_[0] == n_ for q_ in QUALITIES) for n_ in QUAL_NEEDS), [n_ for n_ in QUAL_NEEDS if not any(q_[0] == n_ for q_ in QUALITIES)]
 FONT = "Times New Roman"
 MINSZ = 14
 SCALE = 1.45
@@ -1164,6 +1198,15 @@ LS["BM3"], LS["BN3"], LS["BO3"], LS["BP3"] = "Adds to DR", "Group", "Only one", 
 for i, (k_, v_) in enumerate(sorted(DR_GROUP.items())):
     LS[f"BM{4+i}"], LS[f"BN{4+i}"], LS[f"BO{4+i}"], LS[f"BP{4+i}"] = k_, v_[0], v_[1], v_[2]
 DRGRP_T = f"Lists!$BM$4:$BP${3+len(DR_GROUP)}"
+# BR-BS: qualities only for magic users / technomancers (QUAL_NEEDS); BU: foci (only work for the Awakened)
+LS["BR3"], LS["BS3"] = "Quality needs", "Kind"
+for i, (k_, v_) in enumerate(sorted(QUAL_NEEDS.items())):
+    LS[f"BR{4+i}"], LS[f"BS{4+i}"] = k_, v_
+QNEED_T = f"Lists!$BR$4:$BS${3+len(QUAL_NEEDS)}"
+LS["BU3"] = "Foci"
+for i, v in enumerate(FOCI):
+    LS[f"BU{4+i}"] = v
+FOCI_RNG = f"Lists!$BU$4:$BU${3+len(FOCI)}"
 INJ_DOSES = {"Auto-injector": 1, "Expanded reservoir (auto-injector)": 5, "Killswitch (1 dose)": 1}   # Body Shop p.39
 def GLC(col):  # column range in GearList
     return f"GearList!${col}$4:${col}${NG}"
@@ -1475,8 +1518,14 @@ for (a, b, want, dvr) in ((PF, PL, "Positive", QL_POS), (NF, NL, "Negative", QL_
         mx = f"IFERROR(INDEX(Qualities!$D$4:$D${QN},MATCH(A{r},{QL_N},0)),1)"
         # Built Tough bought on top of the metatype's racial levels: together at most the quality's max (Core p.71: 1 to 4)
         rbt = f"IFERROR(INDEX(Metatypes!$K$4:$K${3+NMT},MATCH($B$8,{MT_A},0)),0)"
+        qk = f'IFERROR(VLOOKUP(A{r},{QNEED_T},2,FALSE()),"")'          # what the quality needs (QUAL_NEEDS)
         fx(B[f"I{r}"], (f'=IF(A{r}="","",IF(D{r}="Unknown","Not in list",IF(D{r}<>"{want}","Belongs in {"negative" if want == "Positive" else "positive"} block",'
                         f'IF(AND(OR(A{r}="Astral Sensitive",A{r}="Astral Explorer",A{r}="Astral Spark"),{MTYPE}<>"",{MTYPE}<>"Mundane"),"Mundane only (Deus ex Arcana p.116)",'
+                        # qualities only for magic users / technomancers (QUAL_NEEDS)
+                        f'IF(AND({qk}="magician",{MTYPE}<>"Full Magician",{MTYPE}<>"Aspected Magician",{MTYPE}<>"Mystic Adept"),"{QUAL_NEEDS_MSG["magician"]}",'
+                        f'IF(AND({qk}="awakened",OR({MTYPE}="",{MTYPE}="Mundane",{MTYPE}="Technomancer")),"{QUAL_NEEDS_MSG["awakened"]}",'
+                        f'IF(AND({qk}="emerged",{MTYPE}<>"Technomancer"),"{QUAL_NEEDS_MSG["emerged"]}",'
+                        f'IF(AND({qk}="either",OR({MTYPE}="",{MTYPE}="Mundane")),"{QUAL_NEEDS_MSG["either"]}",'
                         f'IF(AND(OR(A{r}="Incompetent (Skill)",A{r}="Aptitude (Skill)"),ISNA(MATCH(B{r},Skills!$A$4:$A$22,0))),"Put a skill name in Detail",'
                         f'IF(AND(A{r}="Incompetent (Skill)",OR(B{r}="Sorcery",B{r}="Conjuring",B{r}="Enchanting"),OR({MTYPE}="",{MTYPE}="Mundane",{MTYPE}="Technomancer")),"Needs a Magic rating for that skill",'
                         f'IF(AND(A{r}="Incompetent (Skill)",B{r}="Tasking",{MTYPE}<>"Technomancer"),"Needs Resonance for Tasking",'
@@ -1486,7 +1535,7 @@ for (a, b, want, dvr) in ((PF, PL, "Positive", QL_POS), (NF, NL, "Negative", QL_
                         f'IF(AND(OR(A{r}="Exceptional (Attribute)",A{r}="Impaired (Attribute)",A{r}="Impaired"),ISNA(MATCH(B{r},{{"Body","Agility","Reaction","Strength","Willpower","Logic","Intuition","Charisma"}},0))),"Put a Physical/Mental attribute in Detail",'
                         f'IF(MAX(1,N(C{r}))>{mx},"Max level "&{mx},'
                         f'IF(AND(A{r}="Built Tough",N({rbt})>0,MAX(1,N(C{r}))+N({rbt})>{mx}),"Max level "&{mx}&" incl. "&N({rbt})&" racial",'
-                        f'IF(COUNTIFS($A${PF}:$A${PL},A{r},$B${PF}:$B${PL},B{r}&"")+COUNTIFS($A${NF}:$A${NL},A{r},$B${NF}:$B${NL},B{r}&"")>1,"Listed twice","OK"))))))))))))))'))
+                        f'IF(COUNTIFS($A${PF}:$A${PL},A{r},$B${PF}:$B${PL},B{r}&"")+COUNTIFS($A${NF}:$A${NL},A{r},$B${NF}:$B${NL},B{r}&"")>1,"Listed twice","OK"))))))))))))))))))'))
     dv_list(B, f"A{a}:A{b}", "=" + dvr)
     status_fmt(B, f"I{a}:I{b}")
     for r in range(a, b + 1):
@@ -2072,17 +2121,28 @@ for ws, _AR, F0, L0, T0 in ((ARM, AREA_ROWS_AR, ARF, ARLR, ART), (WP, AREA_ROWS_
             # armor, helmets / accessories, armor mods) "Adds to DR"
             worn_note = (f'IF(AND(CB{r}="Yes",N(Q{r})>0),IF({_isbody},IF(AND(Q{r}=_xlfn.MAXIFS($Q${F0}:$Q${L0},{_bc}),COUNTIFS({_bc_up})=1),'
                          f'"Used for DR. ","Not counted (armor doesn\'t stack). "),IF(OR(F{r}="Armor",F{r}="Armor Accessory",F{r}="Melee"),"Adds to DR. ","")),"")&')
+        # shields: only the best two count (Body Shop p.49): deployed wrist shields (+4) first, then hand-held ones in row order;
+        # a stack says how many of it count
+        def _shield_note(cnt):
+            return (f'IF({cnt}=0,"Not counted (only two shields count, Body Shop p.49). ",'
+                    f'IF({cnt}<CQ{r},"Adds to DR ("&{cnt}&" of "&CQ{r}&" count). ","Adds to DR. "))')
+        _wrist_n = f"SUMIFS('Gear - Ware'!$CQ${AF}:$CQ${ALR},'Gear - Ware'!$A${AF}:$A${ALR},\"{WRIST_SHIELD}\")"
         if ws is WP:          # a shield in use adds its Defense
-            worn_note = f'IF(AND(CB{r}="Yes",N(Q{r})>0,F{r}="Melee"),"Adds to DR. ","")&'
+            _before = f'SUMIFS($CQ${F0}:CQ{r-1},$CP${F0}:CP{r-1},"shield")' if r > F0 else "0"
+            _cnt = f'MIN(CQ{r},MAX(0,MAX(0,2-{_wrist_n})-{_before}))'
+            worn_note = f'IF(AND(CB{r}="Yes",N(Q{r})>0,F{r}="Melee"),IF(CP{r}="shield",{_shield_note(_cnt)},"Adds to DR. "),"")&'
         if ws is AU:          # a deployed wrist shield adds its Defense
-            worn_note = f'IF(AND(A{r}="{WRIST_SHIELD}",CR{r}<>"No"),"Adds to DR. ","")&'
+            _before = f'SUMIFS($CQ${F0}:CQ{r-1},$A${F0}:A{r-1},"{WRIST_SHIELD}")' if r > F0 else "0"
+            _cnt = f'MIN(CQ{r},MAX(0,2-{_before}))'
+            worn_note = f'IF(AND(A{r}="{WRIST_SHIELD}",CR{r}<>"No"),{_shield_note(_cnt)},"")&'
         fx(ws[f"L{r}"], f'=IF(S{r}=0,"",{worn_note}IF(AND({inj},W{r}<>""),"Loaded: "&W{r}&" x"&({doses})&". ","")&IF(AND(A{r}="Fake license",W{r}<>""),"On SIN: "&W{r}&". ","")&IF(AND({sided},W{r}<>""),W{r}&" side. ","")&IF(AND(OR(F{r}="Weapon Accessory",F{r}="Vehicle Mod",A{r}="{CUSTOM_FIT}",{cap_item},{comm}),W{r}<>""),"On: "&W{r}&". ","")&IF(AND(CC{r}<>"",N(CD{r})>0),"Capacity "&CD{r}&" of "&CC{r}&" used. ",""){limb_note}{comm_note}&IF(AND(Y{r}<>AD{r},AD{r}<>""),"AR includes accessories (base "&AD{r}&"). ","")&IF(BP{r}<>"","With mods: "&BP{r}&". ","")&{grade_note}&{gl("T")}&"")', center=False)
         ws[f"L{r}"].font = F(size=9)
         fx(ws[f"M{r}"], f'=IF(S{r}=0,"",{gl("M")}&"")')
         fx(ws[f"N{r}"], f'=IF(S{r}=0,"",{gl("O")}&"")')
         fx(ws[f"O{r}"], f'=IF(N{r}="",0,{gl("P")}+{gl("Q")}*{rating})', '0;-0;""')
         fx(ws[f"P{r}"], f'=IF(S{r}=0,0,{gl("R")}+{gl("S")}*{rating})', '0;-0;""')
-        fx(ws[f"Q{r}"], f'=IF(S{r}=0,0,{gl("N")})', '0;-0;""')
+        # a stack of shields (Melee with a Defense): each counts (at most two shields, Body Shop p.49)
+        fx(ws[f"Q{r}"], f'=IF(S{r}=0,0,{gl("N")}*IF(F{r}="Melee",{qty},1))', '0;-0;""')
         rmin, rmax = gl("D"), gl("E")
         # Ware tab: an item in a piece of ware with Capacity (column W) needs that host, with enough Capacity left (CC/CD below)
         hm_ = f'MATCH(W{r},$A${F0}:$A${L0},0)'
@@ -2172,6 +2232,8 @@ for ws, _AR, F0, L0, T0 in ((ARM, AREA_ROWS_AR, ARF, ARLR, ART), (WP, AREA_ROWS_
                         # a wrist shield: one per arm (Body Shop p.49; column W = the cyberarm it's in)
                         f'IF(AND(A{r}="{WRIST_SHIELD}",W{r}<>"",COUNTIFS($A${F0}:$A${L0},"{WRIST_SHIELD}",$W${F0}:$W${L0},W{r})>1),"Only one wrist shield per arm (Body Shop p.49)",'
                         + (f'IF(AND(CP{r}<>"",{_drworn},{_drcount}>IFERROR(VLOOKUP(A{r},{DRGRP_T},4,FALSE()),99)),VLOOKUP(A{r},{DRGRP_T},3,FALSE()),') +
+                        # foci only work for the Awakened (user's request, Dec 2026: kept, but flagged)
+                        f'IF(AND(COUNTIF({FOCI_RNG},A{r})>0,OR(Build!$B$9="Mundane",Build!$B$9="Technomancer")),"Foci only work for the Awakened",'
                         f'IF(AND(A{r}<>"Skill hardwires",A{r}<>"Reflex recorder (Skill)",A{r}<>"Fake SIN",A{r}<>"Fake license",F{r}<>"Weapon Accessory",F{r}<>"Vehicle Mod",A{r}<>"{CUSTOM_FIT}",NOT({cap_item}),NOT({comm}),NOT({sided}),A{r}<>"{GO_ATTR}",A{r}<>"{GO_SKILL}",NOT({inj}),W{r}<>""),"Column W only for hardwires, recorders, auto-injectors, fake SINs / licenses, weapon accessories, vehicle mods",'
                         f'IF(AND(OR(A{r}="Skill hardwires",A{r}="Reflex recorder (Skill)"),ISNA(MATCH(W{r},Skills!$A$4:$A$22,0))),"Pick a skill in column W",'
                         # Genetic Optimization (attribute): one Physical or Mental attribute, each only once (Body Shop p.95)
@@ -2203,7 +2265,7 @@ for ws, _AR, F0, L0, T0 in ((ARM, AREA_ROWS_AR, ARF, ARLR, ART), (WP, AREA_ROWS_
                         f'IF(AND(F{r}="Weapon Accessory",AC{r}="Top or Under",COUNTIFS($F${F0}:$F${L0},"Weapon Accessory",$W${F0}:$W${L0},W{r},$AC${F0}:$AC${L0},"Top or Under")>'
                         f'(COUNTIFS($F${F0}:$F${L0},"Weapon Accessory",$W${F0}:$W${L0},W{r},$AC${F0}:$AC${L0},"Top")=0)+(COUNTIFS($F${F0}:$F${L0},"Weapon Accessory",$W${F0}:$W${L0},W{r},$AC${F0}:$AC${L0},"Under")=0)),"No free top or under mount on "&W{r},'
                         f'IF({gl("V")}<>"{AREA}","Belongs in "&{gl("V")},IF(AND({rmax}>0,OR({rating}<{rmin},{rating}>{rmax})),"Rating "&{rmin}&"-"&{rmax},'
-                        f'IF(AND({rmax}=0,{rating}>0),"No rating",IF(AND(D{r}<>"",NOT({ware})),"Grade only for ware",IF(AND(G{r}>6,AA{r}=0),"Avail "&G{r}&" > 6","OK")))))))))))))))))))))))))))))))))))))))))' + cap_close + ")))"))
+                        f'IF(AND({rmax}=0,{rating}>0),"No rating",IF(AND(D{r}<>"",NOT({ware})),"Grade only for ware",IF(AND(G{r}>6,AA{r}=0),"Avail "&G{r}&" > 6","OK")))))))))))))))))))))))))))))))))))))))))' + cap_close + "))))"))
         if ws is CML:          # Commlinks tab: CL Device Rating, CM Data Processing, CN Firewall, from the stats text
             st_ = gl("T")
             fx(ws[f"CL{r}"], f'=IF(S{r}=0,"",IFERROR(VALUE(MID({st_},SEARCH("Device Rating ",{st_})+14,1)),""))')
@@ -2455,15 +2517,20 @@ for ws, _AR, F0, L0, T0 in ((ARM, AREA_ROWS_AR, ARF, ARLR, ART), (WP, AREA_ROWS_
     fx(ws[f"P{T0}"], f"=SUM(P{F0}:P{L0})", bold=True)
     # Cumulative armor (Firing Squad p.49-50) adds its DR on top of the best body armor
     _cum = ("Securetech AAS", "SecureTech Invisi-Shield Armor")
+    # shields in use: deployed wrist shields (Ware tab CQ) and hand-held ones (Weapons tab CQ = in use x quantity)
+    _WRIST_N = f"SUMIFS('Gear - Ware'!$CQ${AF}:$CQ${ALR},'Gear - Ware'!$A${AF}:$A${ALR},\"{WRIST_SHIELD}\")"
+    _HAND_N = f"SUMIFS('Gear - Weapons'!$CQ${WF}:$CQ${WLR},'Gear - Weapons'!$CP${WF}:$CP${WLR},\"shield\")"
     # only what's worn (column CB, user's request Dec 2026: on the Armor tab; shields on the Weapons tab while in use)
     _w = f',CB{F0}:CB{L0},"Yes"' if ws in (ARM, WP) else ""          # Weapons tab: shields in use only
     fx(ws[f"Q{T0}"], f'=IFERROR(_xlfn.MAXIFS(Q{F0}:Q{L0},F{F0}:F{L0},"Armor"{_w},' + ",".join(f'A{F0}:A{L0},"<>{c_}"' for c_ in _cum) + ')' + ",0)"
                      + "".join(f'+SUMIFS(Q{F0}:Q{L0},A{F0}:A{L0},"{c_}"{_w})' for c_ in _cum)
-                     + f'+SUMIFS(Q{F0}:Q{L0},F{F0}:F{L0},"Armor Accessory"{_w})+SUMIFS(Q{F0}:Q{L0},F{F0}:F{L0},"Melee"{_w})'
+                     + f'+SUMIFS(Q{F0}:Q{L0},F{F0}:F{L0},"Armor Accessory"{_w})+SUMIFS(Q{F0}:Q{L0},F{F0}:F{L0},"Melee",CP{F0}:CP{L0},"<>shield"{_w})'
+                     # shields: the best two count (Body Shop p.49): deployed wrist shields (+4) first, then hand-held ones (+2)
+                     + (f'+{_HAND_DEF}*MIN({_HAND_N},MAX(0,2-{_WRIST_N}))' if ws is WP else "")
                      # dermal plating / orthoskin add their Rating (Core p.287, 293)
                      + "".join(f'+SUMIF(A{F0}:A{L0},"{d_}",B{F0}:B{L0})' for d_ in ("Dermal plating", "Orthoskin"))
                      # deployed wrist shields (Body Shop p.49; column CR on the Ware tab)
-                     + (f'+SUMIFS(Q{F0}:Q{L0},A{F0}:A{L0},"{WRIST_SHIELD}",CR{F0}:CR{L0},"<>No")' if ws is AU else ""), bold=True)
+                     + (f'+{_WRIST_DEF}*MIN({_WRIST_N},2)' if ws is AU else ""), bold=True)
     ws[f"Q{T0}"].comment = Comment("Defense from armor = best body armor + helmets/shields/accessories, counting only what's worn (column E: No = not worn). Armor doesn't stack (Core p.266), except Cumulative armor (Securetech AAS, SecureTech Invisi-Shield; Firing Squad p.49-50). Dermal plating and orthoskin add their Rating (Core p.287, 293).", "Builder")
     ws.freeze_panes = f"B{F0}"
 

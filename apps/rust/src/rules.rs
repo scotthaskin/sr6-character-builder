@@ -172,6 +172,22 @@ pub fn dr_group(name: &str) -> Option<(String, String, i64)> {
     let g = &data().data["dr_group"][name];
     if g.is_list() { Some((g[0].py(), g[1].py(), g[2].int())) } else { None }
 }
+/// what a quality needs ("magician" / "awakened" / "emerged" / "either"; build.py QUAL_NEEDS), "" if anyone may take it
+pub fn qual_needs(name: &str) -> String { let k = &data().data["qual_needs"][name]; if k.is_str() { k.py() } else { String::new() } }
+/// the status message when a quality needs magic / resonance the character (of this magic type) doesn't have
+pub fn qual_needs_unmet(name: &str, mtype: &str) -> Option<String> {
+    let k = qual_needs(name);
+    let unmet = match k.as_str() {
+        "magician" => !has(&MAGICIANS, mtype),
+        "awakened" => ["", "Mundane", "Technomancer"].contains(&mtype),
+        "emerged" => mtype != "Technomancer",
+        "either" => mtype.is_empty() || mtype == "Mundane",
+        _ => false,
+    };
+    if unmet { Some(data().data["qual_needs_msg"][k.as_str()].py()) } else { None }
+}
+/// foci only work for the Awakened (flagged on a Mundane / technomancer; the gear is kept)
+pub fn is_focus(name: &str) -> bool { data().data["foci"].l().iter().any(|f| f.s() == name) }
 /// Body Shop p.49: +4 Defense Rating while deployed, one per arm, at most two shields count
 pub const WRIST_SHIELD: &str = "Wrist shield";
 /// a row counts as worn / in use for the DR groups: the Armor and Weapons tabs' choice, a wrist shield deployed; other implants always
@@ -770,8 +786,13 @@ fn mundane_plan(ch: &V) -> (Vec<String>, bool, bool) {
         if n(&x["pts"]).truthy() || n(&x["karma"]).truthy() || n(&x["set"]).truthy() || x["spec"].truthy() { out.push(format!("{} skill", sk["name"].py())); }
     }
     if n(&ch["initiation"]).truthy() { out.push(format!("Initiation / submersion grade {}", fmt_num(&n(&ch["initiation"])))); }
+    for k in ["positive", "negative"] {
+        for q in ch[k].l() { if qual_needs_unmet(q["name"].s(), "Mundane").is_some() { out.push(format!("Quality: {}", q["name"].py())); } }
+    }
     (out, talent, astral_ok)
 }
+/// what a Mundane may still use: (Magic points: Astral Sensitive / Explorer / Spark; the Astral skill: Sensitive / Explorer), Deus ex Arcana p.116
+pub fn mundane_allows(ch: &V) -> (bool, bool) { let (_, t, a) = mundane_plan(ch); (t, a) }
 /// what choosing Mundane would remove (empty: nothing to ask about)
 pub fn magic_to_remove(ch: &V) -> Vec<String> { mundane_plan(ch).0 }
 /// remove everything a Mundane can't have (see `mundane_plan`)
@@ -785,6 +806,10 @@ pub fn clear_magic(ch: &mut V) {
         if req == "MAG" || req == "RES" || (req == "AST" && !astral_ok) { ch["skills"].set(sk["name"].s(), base["skills"][sk["name"].s()].clone()); }
     }
     ch.set("initiation", 0);
+    for k in ["positive", "negative"] {
+        let keep: Vec<V> = ch[k].l().iter().filter(|q| qual_needs_unmet(q["name"].s(), "Mundane").is_none()).cloned().collect();
+        ch.set(k, V::List(keep));
+    }
 }
 
 // ---------------------------------------------------------------- character
@@ -876,6 +901,7 @@ fn gear_row(item: &V, ch: &V, ctx: &Ctx, i: usize) -> V {
     // without the choice is worn; something fitted to armor goes with it
     // (the Armor tab's gear; shields on the Weapons tab always count, as in the spreadsheet)
     // weapons and shields: in use (same field); only a shield's counts for Defense Rating (Weapons tab, user's request Dec 2026)
+    let qty_sheet = if item["qty"].blank() { V::Int(1) } else { n(&item["qty"]) };          // as the sheet's quantity (blank = 1)
     let worn = if item["name"].s() == WRIST_SHIELD { is_worn(item) }          // deployed (it sits in a cyberarm, which has no choice)
         else { !["Armor", "Weapons"].contains(&dt.area_tab.get_or(g["area"].s(), V::from("Misc")).s()) || is_worn(ctx.on.get(&i).map(|&h| &ch["gear"][h]).unwrap_or(item)) };
     let host_qty = ctx.on.get(&i).map(|&h| { let hv = &ch["gear"][h]["qty"]; if hv.blank() || (hv.is_num() && hv.num() == 0.0) { V::Int(1) } else { n(hv) } }).unwrap_or(V::Int(1));
@@ -960,6 +986,7 @@ fn gear_row(item: &V, ch: &V, ctx: &Ctx, i: usize) -> V {
         // a wrist shield: one per arm (Body Shop p.49; contents = the cyberarm it's in)
         else if name == WRIST_SHIELD && !contents.is_empty() && ctx.wrist.get(&contents.to_lowercase()).copied().unwrap_or(0) > 1 { "Only one wrist shield per arm (Body Shop p.49)".into() }
         else if let Some((_, msg, _)) = dr_group(&name).filter(|(dg, _, mx)| dr_worn(item) && ctx.dr.get(dg).copied().unwrap_or(0) > *mx) { msg }
+        else if is_focus(&name) && ["Mundane", "Technomancer"].contains(&ch["magic_type"].s()) { "Foci only work for the Awakened".into() }
         else if !hw && !inj && !sin_id && acc.is_none() && !go && !gos && !sided && !contents.is_empty() {
             "Skill / contents only for hardwires, recorders, auto-injectors, fake SINs / licenses, weapon accessories, vehicle mods".into() }
         else if hw && !dt.skill.has(&contents) { "Pick a skill".into() }
@@ -1013,7 +1040,7 @@ fn gear_row(item: &V, ch: &V, ctx: &Ctx, i: usize) -> V {
     out.update(&d! {"cat" => gcat.as_str(), "area" => g["area"].clone(), "tab" => dt.area_tab.get_or(g["area"].s(), V::from("Misc")),
         "avail" => avail, "legal" => match &design_legal { Some(l) => V::from(l.as_str()), None => if g["legal"].truthy() { g["legal"].clone() } else { V::from("") } },
         "unit" => unit.clone(), "total" => &(&unit * &qty) * &host_qty, "worn" => worn,
-        "ess" => ess, "bonus_attr" => bonus_attr, "bonus" => bonus, "init" => init, "defense" => n(&g["def"]), "notes" => notes,
+        "ess" => ess, "bonus_attr" => bonus_attr, "bonus" => bonus, "init" => init, "defense" => if gcat == "Melee" { &n(&g["def"]) * &qty_sheet } else { n(&g["def"]) }, "notes" => notes,          // a stack of shields: each counts
         "dv" => rated(&opt_str(&g["dv"]), &rating), "ar" => rated(&opt_str(&g["ar"]), &rating), "page" => page, "play" => play, "status" => st,
         "cap" => opt_str(&g["cap"]),
         "cap_used" => ctx.cap.get(&i).map(|x| x.0.clone()).unwrap_or(V::None), "cap_max" => ctx.cap.get(&i).map(|x| x.1.clone()).unwrap_or(V::None),
@@ -1052,6 +1079,14 @@ fn derived_how(r: &V, a: &V, neg: &[V], meta: &V, bt: &V, dermal: bool, defectiv
         if !x["worn"].truthy() && (c == "Armor" || c == "Armor Accessory" || c == "Melee" || nm == WRIST_SHIELD) && x["defense"].truthy() {
             lines.push(format!("{nm} +{}: not counted (not {})", fmt_num(&x["defense"]), if nm == WRIST_SHIELD { "deployed" } else if c == "Melee" { "in use" } else { "worn" })); }
         else if has(&CUMULATIVE_ARMOR, nm) && x["defense"].truthy() { lines.push(format!("{nm} +{} (adds to body armor)", fmt_num(&x["defense"]))); }
+        else if !x["dr_counted"].is_none() {          // a shield: the best two count (Body Shop p.49)
+            let each = n(&data().gear[nm]["def"]);
+            let (c, q) = (x["dr_counted"].int(), if x["qty"].blank() { 1 } else { n(&x["qty"]).int() });
+            let label = if q > 1 { format!("{nm} x{q}") } else { nm.to_string() };
+            if c == 0 { lines.push(format!("{label} +{}: not counted (only two shields count, Body Shop p.49)", fmt_num(&(&each * q)))); }
+            else if c < q { lines.push(format!("{label} +{} ({c} of {q} count: only two shields count, Body Shop p.49)", fmt_num(&(&each * c)))); }
+            else { lines.push(format!("{label} +{}", fmt_num(&(&each * c)))); }
+        }
         else if (c == "Armor Accessory" || c == "Melee" || nm == WRIST_SHIELD) && x["defense"].truthy() { lines.push(format!("{nm} +{}", fmt_num(&x["defense"]))); }
         else if has(&DR_BY_RATING, nm) && x["rating"].truthy() { lines.push(format!("{nm} +{} (its Rating)", fmt_num(&x["rating"]))); }
     }
@@ -1248,11 +1283,27 @@ pub fn compute(ch0: &V) -> V {
                    else if ["Armor", "Armor Accessory", "Melee"].contains(&x["cat"].s()) || x["name"].s() == WRIST_SHIELD { "adds" } else { continue };
         rows[k].set("dr_note", note);
     }
+    // shields in use (hand-held, deployed wrist shields): the best two count (Body Shop p.49); per row, how many of its items count
+    let mut units: Vec<(f64, usize)> = vec![];
+    for (k, x) in rows.iter().enumerate() {
+        if !(x["found"].truthy() && x["worn"].truthy() && dr_group(x["name"].s()).map(|g| g.0 == "shield").unwrap_or(false)) { continue; }
+        let q = if gear_l[k]["qty"].blank() { 1 } else { n(&gear_l[k]["qty"]).int().max(0) };
+        let each = n(&data().gear[x["name"].s()]["def"]).num();
+        for _ in 0..q { units.push((each, k)); }
+    }
+    units.sort_by(|a, b| b.0.partial_cmp(&a.0).unwrap().then(a.1.cmp(&b.1)));          // best first, then row order
+    let mut shield_count: BTreeMap<usize, (i64, i64)> = BTreeMap::new();          // row -> (counted, in use)
+    for (pos, (_, k)) in units.iter().enumerate() { let e = shield_count.entry(*k).or_default(); e.1 += 1; if pos < 2 { e.0 += 1; } }
+    let shields: f64 = units.iter().take(2).map(|u| u.0).sum();
+    for (&k, &(c, t)) in &shield_count {
+        rows[k].set("dr_note", if c == 0 { "not counted".to_string() } else if c < t { format!("adds ({c} of {t} count)") } else { "adds".to_string() });
+        rows[k].set("dr_counted", c);
+    }
     let armor = best.unwrap_or(V::Int(0))
         + pysum(rows.iter().filter(|x| x["found"].truthy() && x["worn"].truthy() && has(&CUMULATIVE_ARMOR, x["name"].s())).map(|x| &x["defense"]))
-        + pysum(rows.iter().filter(|x| x["found"].truthy() && x["worn"].truthy() && (x["cat"].s() == "Armor Accessory" || x["cat"].s() == "Melee")).map(|x| &x["defense"]))
-        + pysum(rows.iter().filter(|x| x["found"].truthy() && has(&DR_BY_RATING, x["name"].s())).map(|x| &x["rating"]))
-        + pysum(rows.iter().filter(|x| x["found"].truthy() && x["worn"].truthy() && x["name"].s() == WRIST_SHIELD).map(|x| &x["defense"]));          // deployed (Body Shop p.49)
+        + pysum(rows.iter().filter(|x| x["found"].truthy() && x["worn"].truthy() && (x["cat"].s() == "Armor Accessory" || (x["cat"].s() == "Melee" && dr_group(x["name"].s()).is_none()))).map(|x| &x["defense"]))
+        + V::Int(shields as i64)
+        + pysum(rows.iter().filter(|x| x["found"].truthy() && has(&DR_BY_RATING, x["name"].s())).map(|x| &x["rating"]));
     r.set("gear", V::List(rows.clone()));
     r.set("adapsin", ctx.adapsin);
     r.set("gear_cost", gear_cost);
@@ -1531,6 +1582,8 @@ pub fn compute(ch0: &V) -> V {
         let st: String = if typ == "Unknown" { "Not in list".into() }
             else if typ != want { format!("Belongs in {} block", if want == "Positive" { "negative" } else { "positive" }) }
             else if has(&ASTRAL_TALENTS, nm) && !(mtype.is_empty() || mtype == "Mundane") { "Mundane only (Deus ex Arcana p.116)".into() }
+            // qualities only for magic users / technomancers (build.py QUAL_NEEDS)
+            else if let Some(msg) = qual_needs_unmet(nm, &mtype) { msg }
             else if (nm == "Incompetent (Skill)" || nm == "Aptitude (Skill)") && !dt.skill.has(&det) { "Put a skill name in Detail".into() }
             else if nm == "Incompetent (Skill)" && ["Sorcery", "Conjuring", "Enchanting"].contains(&det.as_str()) && ["", "Mundane", "Technomancer"].contains(&mtype.as_str()) { "Needs a Magic rating for that skill".into() }
             else if nm == "Incompetent (Skill)" && det == "Tasking" && mtype != "Technomancer" { "Needs Resonance for Tasking".into() }

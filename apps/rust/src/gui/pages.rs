@@ -189,6 +189,8 @@ fn attributes(app: &mut App, ui: &mut Ui) {
               attribute may be at its max. Karma +ranks cost 5 × each new rank. Max mod comes from Exceptional / Impaired (Attribute) qualities; for Edge and \
               Magic/Resonance it's entered by hand. Aug bonus comes from ware and adept powers; Augmented is capped at Rating + 4.");
     let normal = !career && !manual;
+    // a Mundane has no Magic / Resonance (greyed out), unless an Astral talent lets them put points into Magic (Deus ex Arcana p.116)
+    let no_magic = app.ch["magic_type"].s() == "Mundane" && !rules::mundane_allows(&app.ch).0;
     ui.grid(true, |ui| {
         for h in ["Attribute", "Base", "Metatype max", "Max mod", "Effective max", "Adjustment pts", "Attribute pts", "Karma +ranks", "Rating", "Aug bonus",
                   "Other bonus", "Augmented", "Karma cost", "Status"] { ui.strong(h); }
@@ -196,6 +198,8 @@ fn attributes(app: &mut App, ui: &mut Ui) {
         for a in &dt.all_attrs {
             let aa = &r["attrs"][a.as_str()];
             let pm = dt.attrs.contains(a);
+            let open = !(no_magic && a == "Magic/Resonance");
+            let normal = normal && open;
             ui.strong(a);
             ui.label(num(&aa["base"]));
             ui.label(num(&aa["meta_max"]));
@@ -206,8 +210,10 @@ fn attributes(app: &mut App, ui: &mut Ui) {
             ui.enabled(normal, |ui| { int(ui, &mut app.ch["attributes"][a.as_str()]["karma"], 0, 20, false); });
             if career {          // the current rating; raising it logs it on the Karma log (the spending dialog asks)
                 let (cur, top, tip) = rules::career_raise(&app.ch, &r, "Attribute", a);
-                if let Some(v) = int_value(ui, cur.int(), cur.int(), top.int(), &tip) { app.log_raise("Attribute", a, V::Int(v), "Raised on the Attributes page", ""); }
-            } else if manual { int(ui, &mut app.ch["attributes"][a.as_str()]["set"], 0, 30, false); }
+                let mut raised = None;
+                ui.enabled(open, |ui| { raised = int_value(ui, cur.int(), cur.int(), top.int(), &tip); });
+                if let Some(v) = raised { app.log_raise("Attribute", a, V::Int(v), "Raised on the Attributes page", ""); }
+            } else if manual { ui.enabled(open, |ui| { int(ui, &mut app.ch["attributes"][a.as_str()]["set"], 0, 30, false); }); }
             else { ui.strong(num(&aa["rating"])); }
             ui.label(if pm { num(&aa["aug"]) } else { String::new() });
             if pm { int(ui, &mut app.ch["attributes"][a.as_str()]["other"], -10, 10, false); } else { ui.label(""); }
@@ -237,6 +243,9 @@ fn skills(app: &mut App, ui: &mut Ui) {
     ui.hint("Max rank 6 at creation (7 with Aptitude), and only one skill at max. A specialization costs 1 skill point or 5 Karma and adds +2 dice (p.65). Karma +ranks \
               cost 5 × each new rank. Skill hardwires and reflex recorders on the Gear page raise the effective rank.");
     let mut spec_click: Option<(String, String)> = None;
+    // a Mundane can't use the Magic / Resonance skills (greyed out); Astral stays open with Astral Sensitive / Explorer (Deus ex Arcana p.116)
+    let mundane = app.ch["magic_type"].s() == "Mundane";
+    let astral_ok = rules::mundane_allows(&app.ch).1;
     ui.grid(true, |ui| {
         let mut hs = vec!["Skill", "Linked", "Untrained?", "Skill pts", "Karma +ranks", "Rank", "Specialization", "Spec paid with", "Attribute", "Dice pool",
                           "Pool w/ spec", "Karma cost", "Augmented by", "Status"];
@@ -246,6 +255,10 @@ fn skills(app: &mut App, ui: &mut Ui) {
         for s in dt.skills.l() {
             let nm = s["name"].s().to_string();
             let x = &r["skills"][nm.as_str()];
+            let req = s["req"].s();
+            let open = !(mundane && (req == "MAG" || req == "RES" || (req == "AST" && !astral_ok)));
+            let normal = normal && open;
+            let career_open = career && open;
             ui.strong(&nm);
             ui.label(s["linked"].py());
             ui.label(if s["untrained"].truthy() { "Yes" } else { "No" });
@@ -253,10 +266,12 @@ fn skills(app: &mut App, ui: &mut Ui) {
             ui.enabled(normal, |ui| { int(ui, &mut app.ch["skills"][nm.as_str()]["karma"], 0, 12, false); });
             if career {
                 let (cur, top, tip) = rules::career_raise(&app.ch, &r, "Skill", &nm);
-                if let Some(v) = int_value(ui, cur.int(), cur.int(), top.int(), &tip) { app.log_raise("Active skill", &nm, V::Int(v), "Raised on the Skills page", ""); }
-            } else if manual { int(ui, &mut app.ch["skills"][nm.as_str()]["set"], 0, 15, false); } else { ui.strong(num(&x["rank"])); }
+                let mut raised = None;
+                ui.enabled(open, |ui| { raised = int_value(ui, cur.int(), cur.int(), top.int(), &tip); });
+                if let Some(v) = raised { app.log_raise("Active skill", &nm, V::Int(v), "Raised on the Skills page", ""); }
+            } else if manual { ui.enabled(open, |ui| { int(ui, &mut app.ch["skills"][nm.as_str()]["set"], 0, 15, false); }); } else { ui.strong(num(&x["rank"])); }
             let specs: Vec<String> = [vec![String::new()], s["specs"].l().iter().map(|v| v.py()).collect()].concat();
-            ui.enabled(!career, |ui| { combo_edit(ui, ("spec", &nm), &mut app.ch["skills"][nm.as_str()]["spec"], &specs, 160.0); });
+            ui.enabled(!career && open, |ui| { combo_edit(ui, ("spec", &nm), &mut app.ch["skills"][nm.as_str()]["spec"], &specs, 160.0); });
             ui.enabled(normal, |ui| { combo(ui, ("paid", &nm), &mut app.ch["skills"][nm.as_str()]["spec_paid"], &strs(&["", "Points", "Karma"]), 80.0); });
             ui.label(num(&x["attr"]));
             if career {          // the current pool, with specialization / expertise
@@ -278,7 +293,7 @@ fn skills(app: &mut App, ui: &mut Ui) {
                 ui.label(p.join(" · "));
                 let (step, tip) = rules::career_spec_options(&r, &nm);
                 let label = if step.as_deref() == Some("Expertise") { "Expertise…" } else { "Specialize…" };
-                if ui.button_e(step.is_some(), label).tip(&tip).clicked() {
+                if ui.button_e(step.is_some() && career_open, label).tip(&tip).clicked() {
                     spec_click = Some((nm.clone(), step.unwrap()));
                 }
             }
@@ -623,7 +638,7 @@ fn ask_mundane(app: &mut App, via_priority: bool) {
     let lose = rules::magic_to_remove(&app.ch);
     if lose.is_empty() { go_mundane(app, via_priority); return; }
     app.dialogs.push(Dlg::Ask { title: "Make the character Mundane?".into(),
-        text: format!("{} means no magic or resonance. This removes:\n\n{}\n\nWhat they cost is given back. Make the character Mundane?",
+        text: format!("{} means no magic or resonance. This removes:\n\n{}\n\nWhat they cost is given back (a negative quality's bonus Karma is taken back). Make the character Mundane?",
                       if via_priority { "Magic / Resonance priority E" } else { "Mundane" }, lose.iter().map(|l| format!("• {l}")).collect::<Vec<_>>().join("\n")),
         buttons: vec![("Make Mundane".into(), Act::GoMundane(via_priority)), ("Cancel".into(), Act::Nothing)] });
 }
@@ -1299,9 +1314,16 @@ fn buy(app: &mut App, name: &str, host: Option<usize>, paid: Option<i64>) {
 /// a row's quantity (blank or 0 = 1)
 /// a quiet note beside the Worn box: what this worn piece does for Defense Rating (rules' `dr_note`)
 fn dr_hint(ui: &mut Ui, r: &V) {
-    let (t, tip) = match r["dr_note"].s() {
+    let note = r["dr_note"].s();
+    if let Some(part) = note.strip_prefix("adds (") {          // a stack of shields: only part of it counts
+        let part = part.trim_end_matches(')');
+        ui.hint(format!("adds to DR ({part})")); ui.tip_last("Only two shields count toward Defense Rating (Body Shop p.49): the best two, so not every shield in this stack adds");
+        return;
+    }
+    let (t, tip) = match note {
         "used" => ("used for DR", "The best body armor worn: it counts toward Defense Rating (armor doesn't stack, Core p.266)"),
-        "not counted" => ("not counted", "Another body armor worn is better; armor doesn't stack, so this one doesn't add to Defense Rating (Core p.266)"),
+        "not counted" if r["dr_counted"].is_none() => ("not counted", "Another body armor worn is better; armor doesn't stack, so this one doesn't add to Defense Rating (Core p.266)"),
+        "not counted" => ("not counted", "Only two shields count toward Defense Rating (Body Shop p.49), and two better ones are in use"),
         "adds" => ("adds to DR", "Adds its Defense to the best body armor's (helmets, shields in use (at most two, Body Shop p.49), accessories and cumulative armor, Core p.266)"),
         _ => return,
     };
@@ -1468,9 +1490,11 @@ fn extras(app: &mut App, ui: &mut Ui) {
     ui.heading("Advanced options");
     undo_spend(app, ui, "karma");
     for (key, title, hi) in [("transhuman", "Transhumanism (optional rule, Companion p.146; mundanes only)", rules::TH_MAX), ("initiation", "Initiation / submersion (Core p.70, p.195)", 12)] {
+        // a Mundane can't initiate or submerge (greyed out)
+        let open = !(key == "initiation" && app.ch["magic_type"].s() == "Mundane");
         ui.group(|ui| {
             ui.strong(title);
-            ui.horizontal(|ui| {
+            ui.enabled(open, |ui| ui.horizontal(|ui| {
                 ui.label(if key == "transhuman" { "Transhuman grade" } else { "Grade" });
                 if career {          // the current grade; only up, as far as the Karma pays for (10 + grade each), on the Karma log
                     let (cur, top, tip) = rules::career_grade_limits(&app.ch, &r, key);
@@ -1479,7 +1503,7 @@ fn extras(app: &mut App, ui: &mut Ui) {
                         app.log_raise(typ, "", V::Int(v), "Raised on the Extras page", "");
                     }
                 } else { int(ui, &mut app.ch[key], 0, hi, false); }
-            });
+            }));
             if key == "transhuman" {
                 let el = ess(&r["th_ess_lost"]);
                 ui.label(format!("Cost / Essence hole / lost: {} Karma · hole {} · Essence lost {}", num(&r["th_cost"]), num(&r["th_hole"]), if el.is_empty() { "0".into() } else { el }));

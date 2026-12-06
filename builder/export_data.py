@@ -96,7 +96,8 @@ data = {
     "mounts": g["MOUNTS"],
     "limb_group": g["LIMB_GROUP"],          # one per side / one pair (build.py)
     "qty_one": sorted(g["QTY_ONE"]),          # quantity always 1 (qty_one.py)
-    "dr_group": {k: list(v) for k, v in g["DR_GROUP"].items()},          # adds to Defense Rating: one per group worn ([group, message])
+    "dr_group": {k: list(v) for k, v in g["DR_GROUP"].items()},
+    "qual_needs": g["QUAL_NEEDS"], "qual_needs_msg": g["QUAL_NEEDS_MSG"], "foci": g["FOCI"],          # magic-only qualities, foci          # adds to Defense Rating: one per group worn ([group, message])
     "cap_kind": g["CAP_KIND"], "host_accepts": g["HOST_ACCEPTS"], "cap_kind_label": g["CAP_KIND_LABEL"],          # cap_parts.py
     "vmod_slots": {k: list(v) for k, v in g["VMOD_SLOTS"].items()},     # vehicle mod -> [category, slots, slots per Rating]
     "vmod_hardpoints": g["VMOD_HARDPOINTS"],                            # vehicle mod -> standard hardpoints used
