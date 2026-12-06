@@ -57,6 +57,8 @@ DR_GROUP = {
 }
 DR_GROUP = {k_: (v_ + (1,))[:3] for k_, v_ in DR_GROUP.items()}          # (group, message, how many may count)
 WRIST_SHIELD = "Wrist shield"          # Body Shop p.49: +4 Defense Rating while deployed; one per arm
+WRIST_MAX = 2                          # at most two wrist shields (the user's game master's ruling, Dec 2026)
+SHIELD_MAX = "IF(ISNUMBER('Gear - Summary'!$C$9),'Gear - Summary'!$C$9,3)"          # shields counting toward DR (Gear - Summary C9, blank = 3)
 # Qualities only for magic users / technomancers (user's request, Dec 2026; from the quality texts): flagged on a character who can't
 # use them, removed when the character becomes Mundane. "magician": spellcasting / summoning (Full, Aspected, Mystic Adept);
 # "awakened": any magic type; "emerged": technomancers; "either": Awakened or Emerged. (guess) = the text doesn't say so, but the
@@ -664,7 +666,7 @@ GEAR = [g_[:14] + _BONUS_FIX[g_[0]] + g_[19:] if g_[0] in _BONUS_FIX else g_ for
 GEAR = [g_[:19] + (_NOTE_FIX[g_[0]],) + g_[20:] if g_[0] in _NOTE_FIX else g_ for g_ in GEAR]
 # the wrist shield's +4 Defense Rating while deployed (Body Shop p.49): the parser read none
 GEAR = [g_[:13] + (4,) + g_[14:19] + ("+4 Defense Rating while deployed (a Minor Action; a Major Action to retract); one per arm; "
-                                       "at most two shields count",) + g_[20:] if g_[0] == WRIST_SHIELD else g_ for g_ in GEAR]
+                                       "at most two wrist shields (game master's ruling); how many shields count: Advanced options / Gear - Summary C9 (default 3)",) + g_[20:] if g_[0] == WRIST_SHIELD else g_ for g_ in GEAR]
 _PAGES.update(AUDIT.PAGES)
 _PAGES.update({m_[0]: m_[8] for m_ in _DC_MODS})
 _PAGES.update({g_[0]: p_ for g_, p_ in _HAND_GEAR})
@@ -1897,6 +1899,10 @@ label(G["A7"], "Lifestyle cost", True)
 fx(G["C7"], f'=IFERROR(VLOOKUP(C5,{LIFE_T},2,FALSE),0)*N(C6)', '#,##0"¥"')
 label(G["A8"], "Nuyen remaining", True)
 link(G["C8"], "=Build!$Q$20", '#,##0"¥"', bold=True)
+# how many shields count toward Defense Rating: the game master's ruling (user's request, Dec 2026; Body Shop p.49 says 2); blank = 3
+label(G["A9"], "Shields counting toward DR (blank = 3)", True); inp(G["C9"])
+G["C9"].comment = Comment("How many shields count toward Defense Rating at once, the best ones first (deployed wrist shields, then hand-held ones). "
+                          "Body Shop p.49 says two; blank = 3 (a game master's ruling). At most two wrist shields either way.", "Builder")
 # Totals box (top right of the budget)
 section(G, 3, 7, "TOTALS", 5)
 tot_rows = [("Armor cost (Gear - Armor tab)", f"={QARM}!$J${ART}", '#,##0"¥"'),
@@ -2126,16 +2132,16 @@ for ws, _AR, F0, L0, T0 in ((ARM, AREA_ROWS_AR, ARF, ARLR, ART), (WP, AREA_ROWS_
         # shields: only the best two count (Body Shop p.49): deployed wrist shields (+4) first, then hand-held ones in row order;
         # a stack says how many of it count
         def _shield_note(cnt):
-            return (f'IF({cnt}=0,"Not counted (only two shields count, Body Shop p.49). ",'
+            return (f'IF({cnt}=0,"Not counted (only "&{SHIELD_MAX}&" shields count). ",'
                     f'IF({cnt}<CQ{r},"Adds to DR ("&{cnt}&" of "&CQ{r}&" count). ","Adds to DR. "))')
         _wrist_n = f"SUMIFS('Gear - Ware'!$CQ${AF}:$CQ${ALR},'Gear - Ware'!$A${AF}:$A${ALR},\"{WRIST_SHIELD}\")"
         if ws is WP:          # a shield in use adds its Defense
             _before = f'SUMIFS($CQ${F0}:CQ{r-1},$CP${F0}:CP{r-1},"shield")' if r > F0 else "0"
-            _cnt = f'MIN(CQ{r},MAX(0,MAX(0,2-{_wrist_n})-{_before}))'
+            _cnt = f'MIN(CQ{r},MAX(0,MAX(0,{SHIELD_MAX}-{_wrist_n})-{_before}))'
             worn_note = f'IF(AND(CB{r}="Yes",N(Q{r})>0,F{r}="Melee"),IF(CP{r}="shield",{_shield_note(_cnt)},"Adds to DR. "),"")&'
         if ws is AU:          # a deployed wrist shield adds its Defense
             _before = f'SUMIFS($CQ${F0}:CQ{r-1},$A${F0}:A{r-1},"{WRIST_SHIELD}")' if r > F0 else "0"
-            _cnt = f'MIN(CQ{r},MAX(0,2-{_before}))'
+            _cnt = f'MIN(CQ{r},MAX(0,{SHIELD_MAX}-{_before}))'
             worn_note = f'IF(AND(A{r}="{WRIST_SHIELD}",CR{r}<>"No"),{_shield_note(_cnt)},"")&'
         fx(ws[f"L{r}"], f'=IF(S{r}=0,"",{worn_note}IF(AND({inj},W{r}<>""),"Loaded: "&W{r}&" x"&({doses})&". ","")&IF(AND(A{r}="Fake license",W{r}<>""),"On SIN: "&W{r}&". ","")&IF(AND({sided},W{r}<>""),W{r}&" side. ","")&IF(AND(OR(F{r}="Weapon Accessory",F{r}="Vehicle Mod",A{r}="{CUSTOM_FIT}",{cap_item},{comm}),W{r}<>""),"On: "&W{r}&". ","")&IF(AND(CC{r}<>"",N(CD{r})>0),"Capacity "&CD{r}&" of "&CC{r}&" used. ",""){limb_note}{comm_note}&IF(AND(Y{r}<>AD{r},AD{r}<>""),"AR includes accessories (base "&AD{r}&"). ","")&IF(BP{r}<>"","With mods: "&BP{r}&". ","")&{grade_note}&{gl("T")}&"")', center=False)
         ws[f"L{r}"].font = F(size=9)
@@ -2233,6 +2239,7 @@ for ws, _AR, F0, L0, T0 in ((ARM, AREA_ROWS_AR, ARF, ARLR, ART), (WP, AREA_ROWS_
                         # gear adding to Defense Rating: one of each group worn / in use (DR_GROUP; column CP = its group)
                         # a wrist shield: one per arm (Body Shop p.49; column W = the cyberarm it's in)
                         f'IF(AND(A{r}="{WRIST_SHIELD}",W{r}<>"",COUNTIFS($A${F0}:$A${L0},"{WRIST_SHIELD}",$W${F0}:$W${L0},W{r})>1),"Only one wrist shield per arm (Body Shop p.49)",'
+                        f'IF(AND(A{r}="{WRIST_SHIELD}",COUNTIF($A${F0}:$A${L0},"{WRIST_SHIELD}")>{WRIST_MAX}),"At most {WRIST_MAX} wrist shields (game master\'s ruling)",'
                         + (f'IF(AND(CP{r}<>"",{_drworn},{_drcount}>IFERROR(VLOOKUP(A{r},{DRGRP_T},4,FALSE()),99)),VLOOKUP(A{r},{DRGRP_T},3,FALSE()),') +
                         # foci only work for the Awakened (user's request, Dec 2026: kept, but flagged)
                         f'IF(AND(COUNTIF({FOCI_RNG},A{r})>0,OR(Build!$B$9="Mundane",Build!$B$9="Technomancer")),"Foci only work for the Awakened",'
@@ -2267,7 +2274,7 @@ for ws, _AR, F0, L0, T0 in ((ARM, AREA_ROWS_AR, ARF, ARLR, ART), (WP, AREA_ROWS_
                         f'IF(AND(F{r}="Weapon Accessory",AC{r}="Top or Under",COUNTIFS($F${F0}:$F${L0},"Weapon Accessory",$W${F0}:$W${L0},W{r},$AC${F0}:$AC${L0},"Top or Under")>'
                         f'(COUNTIFS($F${F0}:$F${L0},"Weapon Accessory",$W${F0}:$W${L0},W{r},$AC${F0}:$AC${L0},"Top")=0)+(COUNTIFS($F${F0}:$F${L0},"Weapon Accessory",$W${F0}:$W${L0},W{r},$AC${F0}:$AC${L0},"Under")=0)),"No free top or under mount on "&W{r},'
                         f'IF({gl("V")}<>"{AREA}","Belongs in "&{gl("V")},IF(AND({rmax}>0,OR({rating}<{rmin},{rating}>{rmax})),"Rating "&{rmin}&"-"&{rmax},'
-                        f'IF(AND({rmax}=0,{rating}>0),"No rating",IF(AND(D{r}<>"",NOT({ware})),"Grade only for ware",IF(AND(G{r}>6,AA{r}=0),"Avail "&G{r}&" > 6","OK")))))))))))))))))))))))))))))))))))))))))' + cap_close + "))))"))
+                        f'IF(AND({rmax}=0,{rating}>0),"No rating",IF(AND(D{r}<>"",NOT({ware})),"Grade only for ware",IF(AND(G{r}>6,AA{r}=0),"Avail "&G{r}&" > 6","OK")))))))))))))))))))))))))))))))))))))))))' + cap_close + ")))))"))
         if ws is CML:          # Commlinks tab: CL Device Rating, CM Data Processing, CN Firewall, from the stats text
             st_ = gl("T")
             fx(ws[f"CL{r}"], f'=IF(S{r}=0,"",IFERROR(VALUE(MID({st_},SEARCH("Device Rating ",{st_})+14,1)),""))')
@@ -2527,12 +2534,12 @@ for ws, _AR, F0, L0, T0 in ((ARM, AREA_ROWS_AR, ARF, ARLR, ART), (WP, AREA_ROWS_
     fx(ws[f"Q{T0}"], f'=IFERROR(_xlfn.MAXIFS(Q{F0}:Q{L0},F{F0}:F{L0},"Armor"{_w},' + ",".join(f'A{F0}:A{L0},"<>{c_}"' for c_ in _cum) + ')' + ",0)"
                      + "".join(f'+SUMIFS(Q{F0}:Q{L0},A{F0}:A{L0},"{c_}"{_w})' for c_ in _cum)
                      + f'+SUMIFS(Q{F0}:Q{L0},F{F0}:F{L0},"Armor Accessory"{_w})+SUMIFS(Q{F0}:Q{L0},F{F0}:F{L0},"Melee",CP{F0}:CP{L0},"<>shield"{_w})'
-                     # shields: the best two count (Body Shop p.49): deployed wrist shields (+4) first, then hand-held ones (+2)
-                     + (f'+{_HAND_DEF}*MIN({_HAND_N},MAX(0,2-{_WRIST_N}))' if ws is WP else "")
+                     # shields: the best N count (Gear - Summary C9, blank = 3; Body Shop p.49 says 2): deployed wrist shields (+4) first, then hand-held ones (+2)
+                     + (f'+{_HAND_DEF}*MIN({_HAND_N},MAX(0,{SHIELD_MAX}-{_WRIST_N}))' if ws is WP else "")
                      # dermal plating / orthoskin add their Rating (Core p.287, 293)
                      + "".join(f'+SUMIF(A{F0}:A{L0},"{d_}",B{F0}:B{L0})' for d_ in ("Dermal plating", "Orthoskin"))
                      # deployed wrist shields (Body Shop p.49; column CR on the Ware tab)
-                     + (f'+{_WRIST_DEF}*MIN({_WRIST_N},2)' if ws is AU else ""), bold=True)
+                     + (f'+{_WRIST_DEF}*MIN({_WRIST_N},{SHIELD_MAX})' if ws is AU else ""), bold=True)
     ws[f"Q{T0}"].comment = Comment("Defense from armor = best body armor + helmets/shields/accessories, counting only what's worn (column E: No = not worn). Armor doesn't stack (Core p.266), except Cumulative armor (Securetech AAS, SecureTech Invisi-Shield; Firing Squad p.49-50). Dermal plating and orthoskin add their Rating (Core p.287, 293).", "Builder")
     ws.freeze_panes = f"B{F0}"
 

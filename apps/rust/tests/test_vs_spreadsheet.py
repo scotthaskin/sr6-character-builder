@@ -182,6 +182,7 @@ def rand_char():
     cr["finished"] = rnd.random() < 0.5
     ch["prime"] = rnd.random() < 0.3                                      # prime runner (Core p.63)
     ch["prime_karma"] = pick(["", "", 80, 150])
+    ch["shield_max"] = pick(["", "", "", 1, 2, 4])                       # shields counting toward DR (game master's ruling; blank = 3)
     for _ in range(rnd.randint(0, 6)):
         t = pick(rules.ADV_TYPES + [""])
         what = {"Attribute": pick(rules.ALL_ATTRS + ["Foo"]), "Active skill": pick([s["name"] for s in rules.SKILLS]),
@@ -242,6 +243,7 @@ def write(ch, path):
         locs.append((sh, r))
     G = wb["Gear - Summary"]
     G["C5"] = blank(ch["lifestyle"]); G["C6"] = ch["months"]
+    G["C9"] = blank(ch.get("shield_max", ""))          # shields counting toward DR (blank = 3)
     C = wb["Career"]; C["B4"] = "Yes" if ch["career"]["finished"] else "No"
     KL, NL = wb["Career - Karma Log"], wb["Career - Nuyen Log"]
     for i, e in enumerate(ch["career"]["karma_log"]):

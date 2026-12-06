@@ -1264,10 +1264,17 @@ fn one_of_each_dr_item_worn() {
     // a deployed wrist shield is a third: all three flagged; retracted it's fine and adds nothing
     app.ch["gear"].push(d! {"name" => "Wrist shield", "rating" => "", "qty" => "", "grade" => "", "capacity" => false, "contents" => "", "label" => "", "in_play" => false});
     app.after_change();
-    // only the best two count (Body Shop p.49): the wrist shield (+4) and the first hand shield (+2); no error
+    // three count by default (the game master's ruling): all three add
+    for i in [2, 3, 4] { assert_eq!(st(&app, i), "OK"); }
+    assert_eq!((app.r["gear"][2]["dr_note"].py(), app.r["gear"][3]["dr_note"].py(), app.r["gear"][4]["dr_note"].py()),
+               ("adds".into(), "adds".into(), "adds".into()));
+    // set to two (Body Shop p.49): the wrist shield (+4) and the first hand shield (+2); no error
+    let dr3 = app.r["armor_defense"].int();
+    app.ch.set("shield_max", 2); app.after_change();
     for i in [2, 3, 4] { assert_eq!(st(&app, i), "OK"); }
     assert_eq!((app.r["gear"][2]["dr_note"].py(), app.r["gear"][3]["dr_note"].py(), app.r["gear"][4]["dr_note"].py()),
                ("adds".into(), "not counted".into(), "adds".into()));
+    assert_eq!(app.r["armor_defense"].int(), dr3 - 2);
     let dr_out = app.r["armor_defense"].int();
     app.ch["gear"][4].set("worn", false); app.after_change();
     assert_eq!(st(&app, 4), "OK");
@@ -1339,10 +1346,22 @@ fn going_mundane_removes_magic() {
     app.after_change();
     assert_eq!(app.r["armor_defense"].int(), dr0 + 4);
     app.ch["gear"][1].set("qty", 3); app.after_change();
-    assert_eq!(app.r["gear"][1]["status"].py(), "OK", "a third isn't an error");
-    assert_eq!(app.r["armor_defense"].int(), dr0 + 4, "but only two count");
+    assert_eq!(app.r["armor_defense"].int(), dr0 + 6, "three count by default (the game master's ruling)");
+    app.ch["gear"][1].set("qty", 4); app.after_change();
+    assert_eq!(app.r["gear"][1]["status"].py(), "OK", "a fourth isn't an error");
+    assert_eq!(app.r["armor_defense"].int(), dr0 + 6, "but only three count");
+    assert_eq!(app.r["gear"][1]["dr_note"].py(), "adds (3 of 4 count)");
+    app.ch.set("shield_max", 2); app.ch["gear"][1].set("qty", 3); app.after_change();
+    assert_eq!(app.r["armor_defense"].int(), dr0 + 4, "set to two: only two count");
     assert_eq!(app.r["gear"][1]["dr_note"].py(), "adds (2 of 3 count)");
     assert!(app.r["derived_how"]["Defense Rating (Body + armor)"].s().contains("Riot shield x3 +4 (2 of 3 count"));
+    // at most two wrist shields (game master's ruling), deployed or not
+    let ws = |arm: &str| d! {"name" => "Wrist shield", "rating" => "", "qty" => "", "grade" => "", "capacity" => false, "contents" => arm, "label" => "", "in_play" => false, "worn" => false};
+    app.ch["gear"].push(ws("")); app.ch["gear"].push(ws("")); app.after_change();
+    assert_eq!(app.r["gear"][2]["status"].py(), "OK");
+    app.ch["gear"].push(ws("")); app.after_change();
+    for i in [2, 3, 4] { assert_eq!(app.r["gear"][i]["status"].py(), "At most 2 wrist shields (game master's ruling)"); }
+    app.ch.set("shield_max", "");
     app.ch["gear"].lm().truncate(1); app.ch["positive"].lm().truncate(1); app.after_change();
     assert!(rules::magic_to_remove(&app.ch).is_empty());
     // nothing magic: no question; an Astral Explorer keeps the Astral skill and Magic points (Deus ex Arcana p.116)

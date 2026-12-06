@@ -188,6 +188,10 @@ pub fn qual_needs_unmet(name: &str, mtype: &str) -> Option<String> {
 }
 /// foci only work for the Awakened (flagged on a Mundane / technomancer; the gear is kept)
 pub fn is_focus(name: &str) -> bool { data().data["foci"].l().iter().any(|f| f.s() == name) }
+/// at most two wrist shields (the user's game master's ruling, Dec 2026)
+pub const WRIST_MAX: usize = 2;
+/// how many shields count toward Defense Rating (`ch["shield_max"]`, the game master's ruling; blank = 3; Body Shop p.49 says 2)
+pub fn shield_max(ch: &V) -> i64 { let v = &ch["shield_max"]; if v.is_num() { v.num() as i64 } else { 3 } }
 /// Body Shop p.49: +4 Defense Rating while deployed, one per arm, at most two shields count
 pub const WRIST_SHIELD: &str = "Wrist shield";
 /// a row counts as worn / in use for the DR groups: the Armor and Weapons tabs' choice, a wrist shield deployed; other implants always
@@ -824,7 +828,7 @@ pub fn new_character() -> V {
     d! {
         "version" => 1, "name" => "", "player" => "", "concept" => "", "metatype" => "", "magic_type" => "", "method" => "Priority",
         "real_name" => "", "gender" => "", "age" => "", "size" => "", "weight" => "",
-        "manual" => false, "manual_karma" => 0, "manual_tke" => 0, "manual_nuyen" => 0, "prime" => false, "prime_karma" => "",
+        "manual" => false, "manual_karma" => 0, "manual_tke" => 0, "manual_nuyen" => 0, "prime" => false, "prime_karma" => "", "shield_max" => "",
         "priorities" => pr, "pointbuy" => d! {"metatype" => 0, "attributes" => 0, "skills" => 0, "resources" => 0},
         "attributes" => attrs, "skills" => sk, "knowledge" => V::list(), "positive" => V::list(), "negative" => V::list(),
         "contacts" => V::list(), "martial_arts" => V::list(), "transhuman" => 0, "initiation" => 0, "missions" => true,
@@ -870,7 +874,7 @@ struct Ctx { manual: bool, adapsin: bool, incompat: V, names: V, recorders: V, s
              cap: BTreeMap<usize, (V, V)>, cap_clash: BTreeMap<usize, String>, on: BTreeMap<usize, usize>,
              groups: BTreeMap<String, usize>, sides: BTreeMap<(String, String), usize>,
              limb: BTreeMap<usize, (V, V)>, limb_clash: BTreeMap<usize, String>, dr: BTreeMap<String, i64>,
-             wrist: BTreeMap<String, usize> }
+             wrist: BTreeMap<String, usize>, wrist_n: usize }
 
 fn rated(txt: &str, rating: &V) -> String {          // "(Rating/2)P" -> the chosen rating filled in, rounded up (Core p.250 bows)
     if txt.is_empty() || *rating <= 0 { return txt.to_string(); }
@@ -985,6 +989,7 @@ fn gear_row(item: &V, ch: &V, ctx: &Ctx, i: usize) -> V {
         // gear adding to Defense Rating: one of each group worn / in use (helmets / mask, shields, each cumulative armor, dermal plating / orthoskin)
         // a wrist shield: one per arm (Body Shop p.49; contents = the cyberarm it's in)
         else if name == WRIST_SHIELD && !contents.is_empty() && ctx.wrist.get(&contents.to_lowercase()).copied().unwrap_or(0) > 1 { "Only one wrist shield per arm (Body Shop p.49)".into() }
+        else if name == WRIST_SHIELD && ctx.wrist_n > WRIST_MAX { format!("At most {WRIST_MAX} wrist shields (game master's ruling)") }
         else if let Some((_, msg, _)) = dr_group(&name).filter(|(dg, _, mx)| dr_worn(item) && ctx.dr.get(dg).copied().unwrap_or(0) > *mx) { msg }
         else if is_focus(&name) && ["Mundane", "Technomancer"].contains(&ch["magic_type"].s()) { "Foci only work for the Awakened".into() }
         else if !hw && !inj && !sin_id && acc.is_none() && !go && !gos && !sided && !contents.is_empty() {
@@ -1083,8 +1088,8 @@ fn derived_how(r: &V, a: &V, neg: &[V], meta: &V, bt: &V, dermal: bool, defectiv
             let each = n(&data().gear[nm]["def"]);
             let (c, q) = (x["dr_counted"].int(), if x["qty"].blank() { 1 } else { n(&x["qty"]).int() });
             let label = if q > 1 { format!("{nm} x{q}") } else { nm.to_string() };
-            if c == 0 { lines.push(format!("{label} +{}: not counted (only two shields count, Body Shop p.49)", fmt_num(&(&each * q)))); }
-            else if c < q { lines.push(format!("{label} +{} ({c} of {q} count: only two shields count, Body Shop p.49)", fmt_num(&(&each * c)))); }
+            if c == 0 { lines.push(format!("{label} +{}: not counted (only {} shields count)", fmt_num(&(&each * q)), r["shield_max"].int())); }
+            else if c < q { lines.push(format!("{label} +{} ({c} of {q} count: only {} shields count)", fmt_num(&(&each * c)), r["shield_max"].int())); }
             else { lines.push(format!("{label} +{}", fmt_num(&(&each * c)))); }
         }
         else if (c == "Armor Accessory" || c == "Melee" || nm == WRIST_SHIELD) && x["defense"].truthy() { lines.push(format!("{nm} +{}", fmt_num(&x["defense"]))); }
@@ -1180,6 +1185,7 @@ pub fn compute(ch0: &V) -> V {
     // worn rows per Defense Rating group
     let mut dr: BTreeMap<String, i64> = BTreeMap::new();          // worn / in use x quantity (blank = 1), as the sheet's column CQ
     let mut wrist: BTreeMap<String, usize> = BTreeMap::new();     // wrist shields per cyberarm
+    let wrist_n = gear_l.iter().filter(|it| it["name"].s() == WRIST_SHIELD).count();          // wrist shields in all (at most WRIST_MAX)
     for it in gear_l {
         if let Some((g, _, _)) = dr_group(it["name"].s()) {
             if dr_worn(it) { *dr.entry(g).or_default() += if it["qty"].blank() { 1 } else { n(&it["qty"]).int() }; }
@@ -1189,7 +1195,7 @@ pub fn compute(ch0: &V) -> V {
     let ctx = Ctx { manual, adapsin: ware_names.contains(&"Adapsin Therapy".to_string()), incompat, names, recorders: recorders.clone(), sins, hosts,
                     go: go_count(&ch, GO_ATTR), gos: go_count(&ch, GO_SKILL), mount_clash: mount_clashes(&ch, &mounted),
                     fit_clash: fit_clashes(&ch), fit_attrs: custom_fit_attrs(&ch, manual), cap: cap_use.0, cap_clash: cap_use.1, on: mounted.clone(),
-                    groups: limb_counts.0, sides: limb_counts.1, limb: limb_use.0, limb_clash: limb_use.1, dr, wrist };
+                    groups: limb_counts.0, sides: limb_counts.1, limb: limb_use.0, limb_clash: limb_use.1, dr, wrist, wrist_n };
     let mut rows: Vec<V> = gear_l.iter().enumerate().map(|(i, it)| gear_row(it, &ch, &ctx, i)).collect();
     for x in rows.iter_mut() { x.set("on", V::None); }
     for (&i, &j) in &mounted { rows[i].set("on", j); }
@@ -1283,7 +1289,9 @@ pub fn compute(ch0: &V) -> V {
                    else if ["Armor", "Armor Accessory", "Melee"].contains(&x["cat"].s()) || x["name"].s() == WRIST_SHIELD { "adds" } else { continue };
         rows[k].set("dr_note", note);
     }
-    // shields in use (hand-held, deployed wrist shields): the best two count (Body Shop p.49); per row, how many of its items count
+    // shields in use (hand-held, deployed wrist shields): the best N count (shield_max(): the game master's ruling, blank = 3; Body Shop p.49
+    // says 2); per row, how many of its items count
+    let smax = shield_max(&ch).max(0) as usize;
     let mut units: Vec<(f64, usize)> = vec![];
     for (k, x) in rows.iter().enumerate() {
         if !(x["found"].truthy() && x["worn"].truthy() && dr_group(x["name"].s()).map(|g| g.0 == "shield").unwrap_or(false)) { continue; }
@@ -1293,8 +1301,8 @@ pub fn compute(ch0: &V) -> V {
     }
     units.sort_by(|a, b| b.0.partial_cmp(&a.0).unwrap().then(a.1.cmp(&b.1)));          // best first, then row order
     let mut shield_count: BTreeMap<usize, (i64, i64)> = BTreeMap::new();          // row -> (counted, in use)
-    for (pos, (_, k)) in units.iter().enumerate() { let e = shield_count.entry(*k).or_default(); e.1 += 1; if pos < 2 { e.0 += 1; } }
-    let shields: f64 = units.iter().take(2).map(|u| u.0).sum();
+    for (pos, (_, k)) in units.iter().enumerate() { let e = shield_count.entry(*k).or_default(); e.1 += 1; if pos < smax { e.0 += 1; } }
+    let shields: f64 = units.iter().take(smax).map(|u| u.0).sum();
     for (&k, &(c, t)) in &shield_count {
         rows[k].set("dr_note", if c == 0 { "not counted".to_string() } else if c < t { format!("adds ({c} of {t} count)") } else { "adds".to_string() });
         rows[k].set("dr_counted", c);
@@ -1304,6 +1312,7 @@ pub fn compute(ch0: &V) -> V {
         + pysum(rows.iter().filter(|x| x["found"].truthy() && x["worn"].truthy() && (x["cat"].s() == "Armor Accessory" || (x["cat"].s() == "Melee" && dr_group(x["name"].s()).is_none()))).map(|x| &x["defense"]))
         + V::Int(shields as i64)
         + pysum(rows.iter().filter(|x| x["found"].truthy() && has(&DR_BY_RATING, x["name"].s())).map(|x| &x["rating"]));
+    r.set("shield_max", smax as i64);          // shields counting toward DR (the game master's ruling)
     r.set("gear", V::List(rows.clone()));
     r.set("adapsin", ctx.adapsin);
     r.set("gear_cost", gear_cost);

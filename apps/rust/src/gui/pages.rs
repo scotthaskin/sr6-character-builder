@@ -1317,13 +1317,13 @@ fn dr_hint(ui: &mut Ui, r: &V) {
     let note = r["dr_note"].s();
     if let Some(part) = note.strip_prefix("adds (") {          // a stack of shields: only part of it counts
         let part = part.trim_end_matches(')');
-        ui.hint(format!("adds to DR ({part})")); ui.tip_last("Only two shields count toward Defense Rating (Body Shop p.49): the best two, so not every shield in this stack adds");
+        ui.hint(format!("adds to DR ({part})")); ui.tip_last("Only so many shields count toward Defense Rating (Advanced options; default 3), the best first, so not every shield in this stack adds");
         return;
     }
     let (t, tip) = match note {
         "used" => ("used for DR", "The best body armor worn: it counts toward Defense Rating (armor doesn't stack, Core p.266)"),
         "not counted" if r["dr_counted"].is_none() => ("not counted", "Another body armor worn is better; armor doesn't stack, so this one doesn't add to Defense Rating (Core p.266)"),
-        "not counted" => ("not counted", "Only two shields count toward Defense Rating (Body Shop p.49), and two better ones are in use"),
+        "not counted" => ("not counted", "Only so many shields count toward Defense Rating (Advanced options; default 3), and better ones are in use"),
         "adds" => ("adds to DR", "Adds its Defense to the best body armor's (helmets, shields in use (at most two, Body Shop p.49), accessories and cumulative armor, Core p.266)"),
         _ => return,
     };
@@ -1517,6 +1517,17 @@ fn extras(app: &mut App, ui: &mut Ui) {
             }
         });
     }
+    ui.group(|ui| {          // the game master's ruling (user's request, Dec 2026): how many shields count toward Defense Rating
+        ui.strong("Shields (game master's ruling)");
+        ui.horizontal(|ui| {
+            ui.label("Shields counting toward Defense Rating");
+            if let Some(v) = int_value_b(ui, rules::shield_max(&app.ch), 0, 9,
+                                         "The best ones count first: deployed wrist shields (+4), then hand-held ones (+2). Default 3; Body Shop p.49 says 2.", false) {
+                app.ch.set("shield_max", v);
+            }
+        });
+        ui.hint(format!("At most {} wrist shields either way. Default 3; Body Shop p.49 says two.", rules::WRIST_MAX));
+    });
     ui.group(|ui| {
         ui.strong("Shadowrun Missions play (Missions Guide v2.4 p.11, Spending Karma)");
         let off = career || app.ch["manual"].truthy();          // creation limits: ignored in career mode / with manual entry
