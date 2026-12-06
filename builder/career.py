@@ -18,6 +18,7 @@ def build(c):
     IN_R, QN, LEGAL_CELL, LR = c["IN_R"], c["QN"], c["LEGAL_CELL"], c["LR"]
     MS_R, TH_R = c["MS_R"], c["TH_R"]
     ASTRAL_SE = c["ASTRAL_SE"]
+    GM_ON, GM_LEVEL, ACCLIM_CYBORG, GROUP_MEMBERSHIP, SIN_BUYOFF = c["GM_ON"], c["GM_LEVEL"], c["ACCLIM_CYBORG"], c["GROUP_MEMBERSHIP"], c["SIN_BUYOFF"]
 
     title(CR, "Career", "Finish character creation, then log play on the Career - Karma Log and Career - Nuyen Log tabs. Costs follow Core p.68-69 (Advancement Costs table).")
     widths(CR, {"A": 26, "B": 30, "C": 14, "D": 26, "E": 30, "F": 10, "G": 10, "H": 12, "I": 12, "J": 12, "K": 30, "L": 8})
@@ -140,10 +141,16 @@ def build(c):
         Lr, Gr = f"L{r}", f"N(G{r})"
         tri = lambda x: f"{x}*({x}+1)/2"
         qk = f"IFERROR(INDEX({QC},MATCH({nm},{QA},0)),0)*MAX(1,{Gr})"
+        # game master's optional rules (gm_rules.py): Augmentation Acclimation / Cyborg and Group Membership not doubled in play;
+        # buying off a SINner quality 3 x (Criminal 4 x) with the alternate SIN qualities
+        _acc = ",".join(f'{nm}="{x_}"' for x_ in ACCLIM_CYBORG)
+        pmul = f'IF(OR(AND({GM_ON("acclim_cyborg")},OR({_acc})),AND({GM_ON("group_membership")},{nm}="{GROUP_MEMBERSHIP}")),1,2)'
+        nmul = f'IF({GM_ON("alt_sin")},' + "".join(f'IF({nm}="{x_}",{m_},' for x_, m_ in SIN_BUYOFF.items()) + "2" + ")" * len(SIN_BUYOFF) + ",2)"
         auto = (f'=IF({typ}="","",IF(OR({typ}="Attribute",{typ}="Active skill"),IF({Gr}>{Lr},5*({tri(Gr)}-{tri(Lr)}),0),'
-                f'IF(OR({typ}="Initiation",{typ}="Submersion",{typ}="Transhumanism"),IF({Gr}>{Lr},10*({Gr}-{Lr})+{tri(Gr)}-{tri(Lr)},0),'
+                f'IF(OR({typ}="Initiation",{typ}="Submersion",{typ}="Transhumanism"),IF({Gr}>{Lr},10*({Gr}-{Lr})+{tri(Gr)}-{tri(Lr)}'
+                f'-IF({typ}="Transhumanism",0,2*({Gr}-{Lr})*{GM_LEVEL}),0),'
                 f'IF({typ}="Knowledge skill",3,IF(OR({typ}="Specialization",{typ}="Expertise",{typ}="Spell",{typ}="Complex form"),5,'
-                f'IF(OR({typ}="Positive quality",{typ}="Remove negative quality"),2*{qk},0))))))')
+                f'IF({typ}="Positive quality",{pmul}*{qk},IF({typ}="Remove negative quality",{nmul}*{qk},0)))))))')
         fx(KL[f"H{r}"], auto)
         fx(KL[f"J{r}"], f'=IF(I{r}<>"",N(I{r}),N(H{r}))', bold=True)
         st = (f'=IF(AND(C{r}="",{typ}=""),"",IF(NOT(Career!{FIN}),"Finish creation first",IF({typ}="","OK",'
@@ -156,7 +163,8 @@ def build(c):
               f'IF(AND({typ}="Active skill",{Gr}>IFERROR(INDEX({SV},MATCH({nm},{SN},0)),6)+3),"Above skill max ("&(IFERROR(INDEX({SV},MATCH({nm},{SN},0)),6)+3)&")",'
               f'IF(AND({typ}="Active skill",OR(AND({req}="MAG",ISNA(MATCH(Build!$B$9,{{"Full Magician","Aspected Magician","Mystic Adept"}},0))),'
               f'AND({req}="AST",ISNA(MATCH(Build!$B$9,{{"Full Magician","Aspected Magician","Mystic Adept","Adept"}},0)),NOT({ASTRAL_SE})),AND({req}="RES",Build!$B$9<>"Technomancer"))),"Needs magic / Resonance",'
-              f'IF(AND({typ}="Other",I{r}=""),"Enter the cost in Cost override","OK"))))))))))))')
+              f'IF(AND({typ}="Active skill",OR({nm}="Conjuring",{nm}="Enchanting"),Build!$B$9="Mystic Adept",{GM_ON("alt_mystic_adept")}),"{c["ALT_MA_MSG"]}",'
+              f'IF(AND({typ}="Other",I{r}=""),"Enter the cost in Cost override","OK")))))))))))))')
         fx(KL[f"K{r}"], st)
     dv_list(KL, f"D{LF}:D{LL}", '"' + ",".join(ADV_TYPES) + '"')     # Core p.69 advancement table order
     status_fmt(KL, f"K{LF}:K{LL}")
@@ -183,7 +191,7 @@ def build(c):
     link(CS["F7"], f'=IF({CF},Career!$J$8,Build!$Q$20)', '#,##0"¥"', center=False)
     link(CS["F5"], f"=IF({CF},ROUND(6-MAX(0,ROUND(N(Build!$D${TH_R})-Career!$C${TR},5)),5),Build!$Q$24)", "0.00###", center=False)
     link(CS["F8"], f'=IF({CF},IF(Career!$C${TR}=0,"—",Career!$C${TR}&" (Essence hole "&TEXT(Career!$C${TR},"0.0")&")"),IF(N(Build!$A${TH_R})=0,"—",Build!$A${TH_R}&" (Essence hole "&TEXT(Build!$C${TH_R},"0.0")&")"))', center=False)
-    link(CS["J4"], f'=IF({CF},Career!$B$6&" (TKE "&Career!$E$8&")",IF({LEGAL_CELL}="OK","Legal build","Build has open issues (see Build!P38)"))', center=False)
+    link(CS["J4"], f'=IF({CF},Career!$B$6&" (TKE "&Career!$E$8&")",IF({LEGAL_CELL}="OK","Legal build","Build has open issues (see Build!P40)"))', center=False)
     for i, a in enumerate(names):
         r, cr_ = 11 + i, AT0 + i
         link(CS[f"B{r}"], f"=IF({CF},Career!$C${cr_},Build!$I${ATT_ROWS[a]})")

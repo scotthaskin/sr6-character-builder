@@ -23,6 +23,17 @@ for q in DS.load_qualities():
         QUALITIES.append((n, q[1], q[2], c[3], c[4] or q[4], q[5], q[6], q[7]))
     else:
         QUALITIES.append((n, q[1], q[2], q[3], q[4], q[5], q[6], q[7]))
+# qualities for the game master's optional rules (gm_rules.py): flagged unless the rule is on
+from gm_rules import GROUP_MEMBERSHIP as _GMQ, SIN_QUALITIES as _SINQ
+QUALITIES.append((_GMQ, "Positive", 8, 4, "", "Table rule", "—",
+                  "Optional rule (Group Membership): you belong to a group, +2 Reputation with it; each initiation or submersion grade "
+                  "costs 2 Karma less per level; you keep the group's strictures (maybe monthly dues). Not doubled when bought in play."))
+for n_, e_ in zip(_SINQ, ["As the SINner quality (Core p.78).",
+                          "As SINner; the shadows treat your Reputation as 10 lower, but you get bonus Edge acquiring gear.",
+                          "As SINner; law enforcement and the law-abiding treat your Reputation as 10 lower (Heat checks too); "
+                          "taken at creation, 3 more contact points."]):
+    QUALITIES.append((n_, "Negative", 8, 1, "", "Companion", 155, "Optional rule (alternate SIN qualities). " + e_ +
+                      " Any SINner quality: +1 on Heat checks. Buying it off costs 3 x its Karma (Criminal 4 x)."))
 QUALITIES.sort(key=lambda q: (q[1] != "Positive", q[0].lower()))
 SPELLS = [s_ + ("Core (HK)",) for s_ in SPELLS] + [x for x in DS.load_spells_supp() if x[0] not in {y[0] for y in SPELLS}]
 ADEPT_POWERS = [p + ("Core (HK)",) for p in ADEPT_POWERS] + DS.load_powers_supp()
@@ -54,11 +65,33 @@ DR_GROUP = {
     "Securetech AAS": ("aas", "Only one Securetech AAS can be worn"),
     "SecureTech Invisi-Shield Armor": ("invisi", "Only one SecureTech Invisi-Shield can be worn"),
     "Dermal plating": ("dermal", "Only one dermal plating or orthoskin"), "Orthoskin": ("dermal", "Only one dermal plating or orthoskin"),
+    # bone lacing: only one installed at a time (Core p.287); an implant, always counted
+    **{n_: ("lacing", "Only one bone lacing (Core p.287)") for n_ in ("Bone lacing (plastic)", "Bone lacing (aluminum)", "Bone lacing (titanium)")},
 }
 DR_GROUP = {k_: (v_ + (1,))[:3] for k_, v_ in DR_GROUP.items()}          # (group, message, how many may count)
 WRIST_SHIELD = "Wrist shield"          # Body Shop p.49: +4 Defense Rating while deployed; one per arm
+SOAK_LACING = [("Bone lacing (plastic)", 1), ("Bone lacing (aluminum)", 2), ("Bone lacing (titanium)", 2)]          # extra Body vs physical damage, Core p.287
+SOAK_DENSITY = "Bone density augmentation"                 # +Rating Body vs physical damage, Core p.292
+# Game master's rulings (gm_rules.py; user's request, Dec 2026): Gear - Summary section from row GM0: row GM0+1 turns every optional
+# rule on, GM0+2 the shield count, then each section's title row and one Yes / No row per rule (column C), explanation in F:R
+from gm_rules import (GM_RULES, GM_KEYS, GROUP_MEMBERSHIP, SIN_QUALITIES, SIN_BUYOFF, SIN_CRIMINAL_CONTACTS, ACCLIM_CYBORG,
+                      SUPRATHYROID, LOYALTY0_KARMA)
+GM0 = 19
+GM_ALL = f"'Gear - Summary'!$C${GM0 + 1}"
+GM_ROW, GM_SEC_ROW = {}, {}
+_r = GM0 + 3
+for k_, sec_, *_x in GM_RULES:
+    if sec_ not in GM_SEC_ROW:
+        GM_SEC_ROW[sec_] = _r; _r += 1
+    GM_ROW[k_] = _r; _r += 1
+GM_NEEDS_MSG = "Optional rule: turn it on in the game master's rulings"
+GM_BANNED_MSG = "Banned (game master's rulings)"
+ALT_MA_MSG = "Alternate mystic adepts can't learn Conjuring or Enchanting"
+def GM_ON(k_):
+    """Formula: TRUE when the game master's optional rule k_ is on (its own cell, or every rule turned on)."""
+    return f"OR({GM_ALL}=\"Yes\",'Gear - Summary'!$C${GM_ROW[k_]}=\"Yes\")"
 WRIST_MAX = 2                          # at most two wrist shields (the user's game master's ruling, Dec 2026)
-SHIELD_MAX = "IF(ISNUMBER('Gear - Summary'!$C$9),'Gear - Summary'!$C$9,3)"          # shields counting toward DR (Gear - Summary C9, blank = 3)
+SHIELD_MAX = f"IF(ISNUMBER('Gear - Summary'!$C${GM0 + 2}),'Gear - Summary'!$C${GM0 + 2},3)"          # shields counting toward DR (Gear - Summary, blank = 3)
 # Qualities only for magic users / technomancers (user's request, Dec 2026; from the quality texts): flagged on a character who can't
 # use them, removed when the character becomes Mundane. "magician": spellcasting / summoning (Full, Aspected, Mystic Adept);
 # "awakened": any magic type; "emerged": technomancers; "either": Awakened or Emerged. (guess) = the text doesn't say so, but the
@@ -664,9 +697,12 @@ GEAR = AUDIT.apply(GEAR, _PAGES)          # audit fixes against the PDFs (audit_
 # bonus / notes fixes after the audit, which adds items of its own (e.g. the Body Shop transgenics)
 GEAR = [g_[:14] + _BONUS_FIX[g_[0]] + g_[19:] if g_[0] in _BONUS_FIX else g_ for g_ in GEAR]
 GEAR = [g_[:19] + (_NOTE_FIX[g_[0]],) + g_[20:] if g_[0] in _NOTE_FIX else g_ for g_ in GEAR]
+# bone lacing's Defense Rating (Core p.287 table: plastic +1, aluminum +1, titanium +2; user's request, Dec 2026): the parser read none
+LACING_DEF = {"Bone lacing (plastic)": 1, "Bone lacing (aluminum)": 1, "Bone lacing (titanium)": 2}
+GEAR = [g_[:13] + (LACING_DEF[g_[0]],) + g_[14:] if g_[0] in LACING_DEF else g_ for g_ in GEAR]
 # the wrist shield's +4 Defense Rating while deployed (Body Shop p.49): the parser read none
 GEAR = [g_[:13] + (4,) + g_[14:19] + ("+4 Defense Rating while deployed (a Minor Action; a Major Action to retract); one per arm; "
-                                       "at most two wrist shields (game master's ruling); how many shields count: Advanced options / Gear - Summary C9 (default 3)",) + g_[20:] if g_[0] == WRIST_SHIELD else g_ for g_ in GEAR]
+                                       "at most two wrist shields (game master's ruling); how many shields count: Advanced options / Gear - Summary, game master's rulings (default 3)",) + g_[20:] if g_[0] == WRIST_SHIELD else g_ for g_ in GEAR]
 _PAGES.update(AUDIT.PAGES)
 _PAGES.update({m_[0]: m_[8] for m_ in _DC_MODS})
 _PAGES.update({g_[0]: p_ for g_, p_ in _HAND_GEAR})
@@ -1396,6 +1432,11 @@ RF, RL = Q0 + 3, Q0 + 2 + RN  # racial rows (from the metatype, free)
 PF, PL = RL + 2, RL + 7       # positive rows
 NF, NL = PL + 2, PL + 7       # negative rows
 QF, QLAST = PF, NL
+# Group Membership level (game master's optional rule; 0 when the rule is off): takes 2 Karma per level off each initiation /
+# submersion grade (a blank or 0 level is 1)
+_gq = f'Build!$A${PF}:$A${PL},"{GROUP_MEMBERSHIP}"'
+GM_LEVEL = (f'IF({GM_ON("group_membership")},COUNTIF({_gq})+SUMIFS(Build!$C${PF}:$C${PL},{_gq},Build!$C${PF}:$C${PL},">1")'
+            f'-COUNTIFS({_gq},Build!$C${PF}:$C${PL},">1"),0)')          # each row's level, at least 1
 # Astral Sensitive / Explorer (Deus ex Arcana p.116): a Mundane with one may learn the Astral skill (Sparks may not)
 ASTRAL_SE = f'AND(OR(Build!{MTYPE}="",Build!{MTYPE}="Mundane"),SUMPRODUCT(COUNTIF(Build!$A${PF}:$A${PL},{{"Astral Sensitive","Astral Explorer"}}))>0)'          # minor talents are for Mundanes (Deus ex Arcana p.116), as in the app
 for i, s in enumerate(SKILLS):
@@ -1428,8 +1469,10 @@ for i, s in enumerate(SKILLS):
     req = f"INDEX(Skills!$E$4:$E$22,MATCH($A{r},Skills!$A$4:$A$22,0))"
     fx(B[f"N{r}"], (f'=IF(AND(F{r}>0,{INC}),"Incompetent: can\'t have ranks",IF(F{r}>{MX},"Above max rank",IF(AND(F{r}>={MX},SUMPRODUCT(--($F${SK_FIRST}:$F${SK_FIRST+len(SKILLS)-1}>=$V${SK_FIRST}:$V${SK_FIRST+len(SKILLS)-1}))>1),"Only one skill at max (p.65)",IF(AND(G{r}<>"",H{r}=""),"Choose how spec is paid",IF(AND(G{r}<>"",F{r}=0),"Spec needs a rank",'
                     f'IF(AND(F{r}>0,{req}="MAG",ISNA(MATCH({MTYPE},{{"Full Magician","Aspected Magician","Mystic Adept"}},0))),"Needs a magician",'
+                    # game master's optional rule (alternate mystic adept, Companion p.149)
+                    f'IF(AND(F{r}>0,OR($A{r}="Conjuring",$A{r}="Enchanting"),{MTYPE}="Mystic Adept",{GM_ON("alt_mystic_adept")}),"{ALT_MA_MSG}",'
                     f'IF(AND(F{r}>0,{req}="AST",ISNA(MATCH({MTYPE},{{"Full Magician","Aspected Magician","Mystic Adept","Adept"}},0)),NOT({ASTRAL_SE})),"Needs astral access",'
-                    f'IF(AND(F{r}>0,{req}="RES",{MTYPE}<>"Technomancer"),"Needs a technomancer","OK"))))))))'))
+                    f'IF(AND(F{r}>0,{req}="RES",{MTYPE}<>"Technomancer"),"Needs a technomancer","OK")))))))))'))
     dv_list(B, f"H{r}", "=" + LR["Spec paid with"])
 SK_LAST = SK_FIRST + len(SKILLS) - 1
 status_fmt(B, f"N{SK_FIRST}:N{SK_LAST}")
@@ -1523,8 +1566,13 @@ for (a, b, want, dvr) in ((PF, PL, "Positive", QL_POS), (NF, NL, "Negative", QL_
         # Built Tough bought on top of the metatype's racial levels: together at most the quality's max (Core p.71: 1 to 4)
         rbt = f"IFERROR(INDEX(Metatypes!$K$4:$K${3+NMT},MATCH($B$8,{MT_A},0)),0)"
         qk = f'IFERROR(VLOOKUP(A{r},{QNEED_T},2,FALSE()),"")'          # what the quality needs (QUAL_NEEDS)
+        _sinq = ",".join(f'A{r}="{x_}"' for x_ in SIN_QUALITIES)
         fx(B[f"I{r}"], (f'=IF(A{r}="","",IF(D{r}="Unknown","Not in list",IF(D{r}<>"{want}","Belongs in {"negative" if want == "Positive" else "positive"} block",'
                         f'IF(AND(OR(A{r}="Astral Sensitive",A{r}="Astral Explorer",A{r}="Astral Spark"),{MTYPE}<>"",{MTYPE}<>"Mundane"),"Mundane only (Deus ex Arcana p.116)",'
+                        # game master's optional rules (gm_rules.py): their qualities need the rule on; banned options flagged
+                        f'IF(AND(A{r}="{GROUP_MEMBERSHIP}",NOT({GM_ON("group_membership")})),"{GM_NEEDS_MSG}",'
+                        f'IF(AND(OR({_sinq}),NOT({GM_ON("alt_sin")})),"{GM_NEEDS_MSG}",'
+                        f'IF(AND(LEFT(A{r},9)="Infected:",{GM_ON("banned_options")}),"{GM_BANNED_MSG}",'
                         # qualities only for magic users / technomancers (QUAL_NEEDS)
                         f'IF(AND({qk}="magician",{MTYPE}<>"Full Magician",{MTYPE}<>"Aspected Magician",{MTYPE}<>"Mystic Adept"),"{QUAL_NEEDS_MSG["magician"]}",'
                         f'IF(AND({qk}="awakened",OR({MTYPE}="",{MTYPE}="Mundane",{MTYPE}="Technomancer")),"{QUAL_NEEDS_MSG["awakened"]}",'
@@ -1539,7 +1587,7 @@ for (a, b, want, dvr) in ((PF, PL, "Positive", QL_POS), (NF, NL, "Negative", QL_
                         f'IF(AND(OR(A{r}="Exceptional (Attribute)",A{r}="Impaired (Attribute)",A{r}="Impaired"),ISNA(MATCH(B{r},{{"Body","Agility","Reaction","Strength","Willpower","Logic","Intuition","Charisma"}},0))),"Put a Physical/Mental attribute in Detail",'
                         f'IF(MAX(1,N(C{r}))>{mx},"Max level "&{mx},'
                         f'IF(AND(A{r}="Built Tough",N({rbt})>0,MAX(1,N(C{r}))+N({rbt})>{mx}),"Max level "&{mx}&" incl. "&N({rbt})&" racial",'
-                        f'IF(COUNTIFS($A${PF}:$A${PL},A{r},$B${PF}:$B${PL},B{r}&"")+COUNTIFS($A${NF}:$A${NL},A{r},$B${NF}:$B${NL},B{r}&"")>1,"Listed twice","OK"))))))))))))))))))'))
+                        f'IF(COUNTIFS($A${PF}:$A${PL},A{r},$B${PF}:$B${PL},B{r}&"")+COUNTIFS($A${NF}:$A${NL},A{r},$B${NF}:$B${NL},B{r}&"")>1,"Listed twice","OK")))))))))))))))))))))'))
     dv_list(B, f"A{a}:A{b}", "=" + dvr)
     status_fmt(B, f"I{a}:I{b}")
     for r in range(a, b + 1):
@@ -1581,18 +1629,25 @@ C0 = QT + 3
 section(B, C0, 1, "7. CONTACTS (spend all Charisma x 6 points; neither rating above Charisma; each needs a name, role, Connection and Loyalty; not checked once creation is finished)", 7)
 header(B, C0 + 1, 1, ["Name", "Role", "Connection", "Loyalty", "Points", "Status"])
 CF_, CL_ = C0 + 2, C0 + 9
+L0_N = (f'IF({GM_ON("loyalty0")},COUNTIFS(Build!$C${CF_}:$C${CL_},1,Build!$D${CF_}:$D${CL_},0)'
+        f'+COUNTIFS(Build!$C${CF_}:$C${CL_},1,Build!$D${CF_}:$D${CL_},""),0)')      # Loyalty 0 contacts (optional rule)
 for r in range(CF_, CL_ + 1):
     inp(B[f"A{r}"], center=False); inp(B[f"B{r}"], center=False); inp(B[f"C{r}"]); inp(B[f"D{r}"])
-    fx(B[f"E{r}"], f"=N(C{r})+N(D{r})")
+    # game master's optional rule (Loyalty 0 contacts): Connection 1, Loyalty 0, 1 Karma each instead of contact points, up to
+    # Charisma + 2 of them (creation limit)
+    l0 = f'AND({GM_ON("loyalty0")},N(C{r})=1,N(D{r})=0)'
+    fx(B[f"E{r}"], f"=IF({l0},0,N(C{r})+N(D{r}))")
     # a contact must be complete (name, role, Connection and Loyalty at least 1) before creation can be finished; an empty row
     # doesn't count. Creation limits only: once Career!B4 (Creation finished?) is Yes, contacts are earned and improved in play
     fx(B[f"F{r}"], f'=IF(AND(A{r}="",B{r}="",N(C{r})=0,N(D{r})=0),"",IF(A{r}="","Needs a name",IF(B{r}="","Needs a role",'
-                   f'IF(OR(N(C{r})<1,N(D{r})<1),"Connection and Loyalty at least 1",'
-                   f'IF(AND(MAX(N(C{r}),N(D{r}))>{NV("Charisma")},Career!$B$4<>"Yes"),"Rating above Charisma","OK")))))')
+                   f'IF(AND({l0},{L0_N}>{NV("Charisma")}+2,Career!$B$4<>"Yes"),"At most Charisma + 2 Loyalty 0 contacts",'
+                   f'IF(AND(NOT({l0}),OR(N(C{r})<1,N(D{r})<1)),"Connection and Loyalty at least 1",'
+                   f'IF(AND(MAX(N(C{r}),N(D{r}))>{NV("Charisma")},Career!$B$4<>"Yes"),"Rating above Charisma","OK"))))))')
 status_fmt(B, f"F{CF_}:F{CL_}")
 label(B[f"A{CL_+1}"], "Points used / available", bold=True)
 fx(B[f"E{CL_+1}"], f"=SUM(E{CF_}:E{CL_})", bold=True)
-fx(B[f"F{CL_+1}"], f"={NV('Charisma')}*6")
+# game master's optional rule (alternate SIN qualities): Criminal SINner taken at creation gives 3 more contact points
+fx(B[f"F{CL_+1}"], f"={NV('Charisma')}*6+IF(AND({GM_ON('alt_sin')},COUNTIF($A${NF}:$A${NL},\"{SIN_QUALITIES[2]}\")>0),{SIN_CRIMINAL_CONTACTS},0)")
 CON_ROW = CL_ + 1
 
 # Martial arts (Firing Squad p.97-103; Deadly Arts p.48)
@@ -1636,7 +1691,7 @@ IN_R = IN0 + 2
 inp(B[f"A{IN_R}"])
 B[f"A{IN_R}"].comment = Comment("Initiation grade (magicians, adepts, mystic adepts) or submersion grade (technomancers) bought with creation Karma. "
                                 "Grade g costs 10 + g Karma: grade 1 = 11, grade 2 = 23 total.", "Builder")
-fx(B[f"B{IN_R}"], f"=10*N(A{IN_R})+N(A{IN_R})*(N(A{IN_R})+1)/2")
+fx(B[f"B{IN_R}"], f"=10*N(A{IN_R})+N(A{IN_R})*(N(A{IN_R})+1)/2-2*N(A{IN_R})*{GM_LEVEL}")
 fx(B[f"C{IN_R}"], f'=IF({MTYPE}="Technomancer","Submersion",IF(OR({MTYPE}="",{MTYPE}="Mundane"),"—","Initiation"))')
 _MAGROW = ATT_ROWS["Magic/Resonance"]
 fx(B[f"D{IN_R}"], f'=IF(N(A{IN_R})=0,"OK",IF(C{IN_R}="—","Mundanes can\'t",IF(N(A{IN_R})>N($I${_MAGROW}),"Grade above "&IF(C{IN_R}="Submersion","Resonance","Magic"),"OK")))')
@@ -1698,8 +1753,8 @@ srow(6, "− Positive quality cost", f"=G{QT}")
 srow(7, "− Attributes raised with Karma", f"=M{R_T}")
 srow(8, "− Skills & specializations (Karma)", f"=L{SKP_ROW}")
 srow(9, "− Extra knowledge skills (3 each)", f"=D{KN_ROW}")
-srow(10, "− Metavariant, martial arts, spells, transhuman, initiation", f"=IFERROR(INDEX(Metatypes!$M$4:$M${3+NMT},MATCH($B$8,{MT_A},0)),0)+$F${MA_T}+Magic!$H$7+$B${TH_R}+$B${IN_R}")
-B["P10"].comment = Comment("Metavariant Karma cost + martial arts (section 8) + Point Buy spells/forms paid with Karma (Magic tab) + Transhumanism grades (section 9) + initiation / submersion grades (section 10).", "Builder")
+srow(10, "− Metavariant, martial arts, spells, transhuman, initiation", f"=IFERROR(INDEX(Metatypes!$M$4:$M${3+NMT},MATCH($B$8,{MT_A},0)),0)+$F${MA_T}+Magic!$H$7+$B${TH_R}+$B${IN_R}+{LOYALTY0_KARMA}*{L0_N}")
+B["P10"].comment = Comment("Metavariant Karma cost + martial arts (section 8) + Point Buy spells/forms paid with Karma (Magic tab) + Transhumanism grades (section 9) + initiation / submersion grades (section 10) + Loyalty 0 contacts (1 Karma each, game master's optional rule).", "Builder")
 srow(11, "− Karma converted to nuyen", None, inpt=True)
 srow(12, "− Other Karma spent (GM-approved)", None, inpt=True)
 srow(13, "Karma remaining", "=Q4+Q5-Q6-Q7-Q8-Q9-Q10-N(Q11)-N(Q12)", bold=True)
@@ -1732,15 +1787,30 @@ srow(30, "Composure (WIL+CHA)", f"={AV('Willpower')}+{AV('Charisma')}")
 srow(31, "Judge Intentions (WIL+INT)", f"={AV('Willpower')}+{AV('Intuition')}")
 srow(32, "Memory (LOG+INT)", f"={AV('Logic')}+{AV('Intuition')}")
 srow(33, "Lift/Carry (BOD+WIL)", f"={AV('Body')}+{AV('Willpower')}")
-srow(34, "Physical boxes 8+⌈BOD/2⌉ (+Built Tough)", f"=8+ROUNDUP({AV('Body')}/2,0)+{bt}")
-srow(35, "Stun boxes 8+⌈WIL/2⌉ (−Glass Jaw)", f'=8+ROUNDUP({AV("Willpower")}/2,0)-COUNTIF($A${NF}:$A${NL},"Glass Jaw")')
+# game master's optional rule (alternative condition monitors): 6 + Body / 6 + Willpower
+srow(34, "Physical boxes 8+⌈BOD/2⌉ (+Built Tough)", f"=IF({GM_ON('alt_monitors')},6+{AV('Body')},8+ROUNDUP({AV('Body')}/2,0))+{bt}")
+srow(35, "Stun boxes 8+⌈WIL/2⌉ (−Glass Jaw)", f'=IF({GM_ON("alt_monitors")},6+{AV("Willpower")},8+ROUNDUP({AV("Willpower")}/2,0))-COUNTIF($A${NF}:$A${NL},"Glass Jaw")')
 srow(36, "Overflow boxes (BOD×2, +Will to Live)", f'=2*{AV("Body")}+2*SUMIF($A${PF}:$A${PL},"Will to Live",$C${PF}:$C${PL})+2*COUNTIFS($A${PF}:$A${PL},"Will to Live",$C${PF}:$C${PL},"")')
 srow(37, "Matrix attribute restriction", f'=IFERROR(INDEX($B${NF}:$B${NL},MATCH("Defective Attribute",$A${NF}:$A${NL},0))&" can\'t be boosted (Defective Attribute)","—")')
 B["Q37"].comment = Comment("Defective Attribute (Hack & Slash p.85): the chosen Matrix attribute (Data Processing or Firewall) can never be boosted by "
                            "cyberprograms, complex forms, echoes or sprite powers, on any device or living persona.", "Builder")
 B["Q37"].alignment = Alignment(wrap_text=True, vertical="center")
+# Damage Resistance (soak, Core p.105): Body; bone lacing (Core p.287: plastic +1, aluminum / titanium +2) and bone density augmentation
+# (Core p.292: +Rating) add only against physical damage; Stone Bones (Deus ex Arcana p.114) +1 die. Game master's ruling (Gear - Summary
+# game master's rulings, user's request Dec 2026, off by default): a positive Defense Rating from armor (DR less Body) replaces Body.
+_wa = lambda n_: f"COUNTIF('Gear - Ware'!$A${AF}:$A${ALR},\"{n_}\")"
+_bones = ("+".join(f"{b_}*{_wa(n_)}" for n_, b_ in SOAK_LACING)
+          + f"+SUMIF('Gear - Ware'!$A${AF}:$A${ALR},\"{SOAK_DENSITY}\",'Gear - Ware'!$B${AF}:$B${ALR})")
+# the armor part of Defense Rating (less Body), without bone lacing's Defense: lacing isn't armor
+_armor_dr = tabs_sum("Q") + "+" + _dd + f"-SUMIFS('Gear - Ware'!$Q${AF}:$Q${ALR},'Gear - Ware'!$CP${AF}:$CP${ALR},\"lacing\")"
+_soak = f"IF(AND({GM_ON('soak_armor')},({_armor_dr})>0),{_armor_dr},{AV('Body')})+IF(COUNTIF($A${PF}:$A${PL},\"Stone Bones\")>0,1,0)"
+srow(38, "Damage Resistance vs Physical (soak)", f"={_soak}+{_bones}")
+srow(39, "Damage Resistance vs Stun (soak)", f"={_soak}")
+B["Q38"].comment = Comment("Roll Body; each 5 or 6 takes 1 off the damage (Core p.105). Bone lacing (Core p.287) and bone density augmentation (p.292) "
+                           "add against physical damage; Stone Bones +1 die. Armor adds nothing (it's in Defense Rating) unless your game master "
+                           "rules otherwise (Gear - Summary, game master's rulings). Toughness gives +1 Edge on the test, not a die.", "Builder")
 
-section(B, 38, 16, "VALIDATION", 3)
+section(B, 40, 16, "VALIDATION", 3)
 checks = [
     ("Priorities / creation method", '=IF(COUNTIF($D$13:$D$18,"OK")=6,"OK","See section 2")'),
     ("Adjustment points", f'=IF(F{R_T}>F{R_T+1},"Overspent "&F{R_T}&"/"&F{R_T+1},IF(F{R_T}<F{R_T+1},"Unspent "&(F{R_T+1}-F{R_T}),"OK"))'),
@@ -1770,15 +1840,15 @@ checks = [
     ("Lifestyle (at least 1 month)", '=IF(Career!$B$4="Yes","OK",IF(\'Gear - Summary\'!$C$5="","No lifestyle",IF(N(\'Gear - Summary\'!$C$6)<1,"Prepay at least 1 month","OK")))'),
 ]
 for i, (t, f_) in enumerate(checks):
-    r = 39 + i
+    r = 41 + i
     label(B[f"P{r}"], t)
     fx(B[f"Q{r}"], f_)
-CHK_LAST = 39 + len(checks) - 1
-status_fmt(B, f"Q39:Q{CHK_LAST}")
+CHK_LAST = 41 + len(checks) - 1
+status_fmt(B, f"Q41:Q{CHK_LAST}")
 status_fmt(B, "R13"); status_fmt(B, "R20"); status_fmt(B, "R24")
 r = CHK_LAST + 2
 label(B[f"P{r}"], "CHARACTER IS LEGAL?", bold=True)
-fx(B[f"Q{r}"], f'=IF(COUNTIF(Q39:Q{CHK_LAST},"OK")={len(checks)},"OK","Not yet")', bold=True)
+fx(B[f"Q{r}"], f'=IF(COUNTIF(Q41:Q{CHK_LAST},"OK")={len(checks)},"OK","Not yet")', bold=True)
 status_fmt(B, f"Q{r}")
 LEGAL_CELL = f"Build!$Q${r}"
 B.freeze_panes = "B4"
@@ -1828,7 +1898,10 @@ label(M["A15"], "Spells / rituals", True)
 fx(M["B15"], f'=IF({MPB},IF(OR(B4="Full Magician",B4="Aspected Magician"),{MAGR}*2,IF(B4="Mystic Adept",MAX(0,{MAGR}-N(H4))*2,0)),IF(OR(B4="Full Magician",B4="Aspected Magician"),B5*2,IF(B4="Mystic Adept",MAX(0,B5-ROUNDUP(MAX(0,ROUND(6-Build!$Q$24,5)),0)-N(B11))*2,0)))')     # mystic adept: Priority Magic less Essence loss (Core p.66)
 fx(M["C15"], '=COUNTIF(A21:A40,"?*")')
 label(M["A16"], "Power points (adepts)", True)
-fx(M["B16"], f'=IF({MPB},IF(OR(B4="Adept",B4="Mystic Adept"),N(H4),0),IF(B4="Adept",B6,IF(B4="Mystic Adept",MIN(N(B11),B6),0)))', "0.00")
+# game master's optional rule (alternate mystic adept, Companion p.149): 0.5 PP per point of Magic put into powers, plus 0.5 per
+# point Magic is raised (adjustment points or Karma at creation)
+fx(M["B16"], f'=IF({MPB},IF(OR(B4="Adept",B4="Mystic Adept"),N(H4),0),IF(B4="Adept",B6,IF(B4="Mystic Adept",IF({GM_ON("alt_mystic_adept")},'
+             f'0.5*MIN(N(B11),B6)+0.5*(N(Build!$F${_MAGROW})+N(Build!$H${_MAGROW})),MIN(N(B11),B6)),0)))', "0.00")
 fx(M["C16"], "=SUM(E45:E59)", "0.00")
 label(M["A17"], "Complex forms", True)
 fx(M["B17"], f'=IF(B4="Technomancer",IF({MPB},{MAGR},B5)*2,0)')
@@ -1899,10 +1972,31 @@ label(G["A7"], "Lifestyle cost", True)
 fx(G["C7"], f'=IFERROR(VLOOKUP(C5,{LIFE_T},2,FALSE),0)*N(C6)', '#,##0"¥"')
 label(G["A8"], "Nuyen remaining", True)
 link(G["C8"], "=Build!$Q$20", '#,##0"¥"', bold=True)
-# how many shields count toward Defense Rating: the game master's ruling (user's request, Dec 2026; Body Shop p.49 says 2); blank = 3
-label(G["A9"], "Shields counting toward DR (blank = 3)", True); inp(G["C9"])
-G["C9"].comment = Comment("How many shields count toward Defense Rating at once, the best ones first (deployed wrist shields, then hand-held ones). "
-                          "Body Shop p.49 says two; blank = 3 (a game master's ruling). At most two wrist shields either way.", "Builder")
+# GAME MASTER'S RULINGS (user's request, Dec 2026): optional rules, one row each (Yes / No, blank = No), with their explanation;
+# a cell that turns every one on; the shield count first (blank = 3; Body Shop p.49 says 2)
+section(G, GM0, 1, "GAME MASTER'S RULINGS (optional rules: Yes = in use; blank / No = by the book)", 18)
+def _gm_row(r_, text, expl, yesno=True):
+    label(G[f"A{r_}"], text, True); inp(G[f"C{r_}"])
+    if yesno:
+        dv_list(G, f"C{r_}", "=" + LR["Yes/No"])
+    G.merge_cells(f"A{r_}:B{r_}"); G.merge_cells(f"C{r_}:E{r_}"); G.merge_cells(f"F{r_}:R{r_}")
+    for c in "DE":
+        G[f"{c}{r_}"].border = BOX
+    G[f"F{r_}"] = expl
+    G[f"F{r_}"].font = F(size=9); G[f"F{r_}"].alignment = Alignment(wrap_text=True, vertical="top")
+    G.row_dimensions[r_].height = 14 * max(1, -(-len(expl) // 150), -(-len(text) // 38))          # A:B ~42 wide, F:R ~160
+    G[f"A{r_}"].alignment = Alignment(wrap_text=True, vertical="top")
+_gm_row(GM0 + 1, "Turn on every optional rule below", "Yes turns every optional rule below on, whatever its own cell says.")
+_gm_row(GM0 + 2, "Shields counting toward DR (blank = 3)", "How many shields count toward Defense Rating at once, the best first "
+        "(deployed wrist shields +4, then hand-held ones +2). Body Shop p.49 says two; blank = 3. At most two wrist shields either way.", False)
+_KIND = {"calc": "Changes the build's numbers.", "show": "Shows extra figures in the app.", "table": "For play at the table: recorded only."}
+for k_, sec_, title_, src_, expl_, kind_ in GM_RULES:
+    if GM_SEC_ROW[sec_] == GM_ROW[k_] - 1 and not any(GM_ROW[x_[0]] < GM_ROW[k_] for x_ in GM_RULES if x_[1] == sec_):
+        label(G[f"A{GM_SEC_ROW[sec_]}"], sec_.upper(), True)
+        for c in "ABCDEFGHIJKLMNOPQR":
+            G[f"{c}{GM_SEC_ROW[sec_]}"].fill = HDR_FILL
+        G[f"A{GM_SEC_ROW[sec_]}"].font = F(bold=True, color="FFFFFF")
+    _gm_row(GM_ROW[k_], title_, f"({src_}) {expl_} {_KIND[kind_]}")
 # Totals box (top right of the budget)
 section(G, 3, 7, "TOTALS", 5)
 tot_rows = [("Armor cost (Gear - Armor tab)", f"={QARM}!$J${ART}", '#,##0"¥"'),
@@ -2015,7 +2109,9 @@ table(INCS, ["Augmentation", "Can't be combined with", "Source", "Both taken?", 
       "Augmentations the books say can't be combined. The Gear - Ware tab flags an item when something it conflicts with is also taken.")
 for i_ in range(len(INC_PAIRS)):
     r_ = 4 + i_
-    fx(INCS[f"D{r_}"], f'=IF(COUNTIF({QWARE}!$A${AF}:$A${ALR},$B{r_})>0,IF(COUNTIF({QWARE}!$A${AF}:$A${ALR},$A{r_})>0,"Yes",""),"")')
+    # game master's optional rule (suprathyroid bonuses stack): the gland's pairs don't count
+    _st = f'AND({GM_ON("suprathyroid_stack")},OR($A{r_}="{SUPRATHYROID}",$B{r_}="{SUPRATHYROID}"))'
+    fx(INCS[f"D{r_}"], f'=IF({_st},"",IF(COUNTIF({QWARE}!$A${AF}:$A${ALR},$B{r_})>0,IF(COUNTIF({QWARE}!$A${AF}:$A${ALR},$A{r_})>0,"Yes",""),""))')
     fx(INCS[f"E{r_}"], f'=IF(D{r_}="Yes",A{r_},"")')
     INCS[f"E{r_}"].font = F(size=8, color="999999")
 INCS.column_dimensions["E"].hidden = True
@@ -2142,7 +2238,7 @@ for ws, _AR, F0, L0, T0 in ((ARM, AREA_ROWS_AR, ARF, ARLR, ART), (WP, AREA_ROWS_
         if ws is AU:          # a deployed wrist shield adds its Defense
             _before = f'SUMIFS($CQ${F0}:CQ{r-1},$A${F0}:A{r-1},"{WRIST_SHIELD}")' if r > F0 else "0"
             _cnt = f'MIN(CQ{r},MAX(0,{SHIELD_MAX}-{_before}))'
-            worn_note = f'IF(AND(A{r}="{WRIST_SHIELD}",CR{r}<>"No"),{_shield_note(_cnt)},"")&'
+            worn_note = f'IF(CP{r}="lacing","Adds to DR. ",IF(AND(A{r}="{WRIST_SHIELD}",CR{r}<>"No"),{_shield_note(_cnt)},""))&'
         fx(ws[f"L{r}"], f'=IF(S{r}=0,"",{worn_note}IF(AND({inj},W{r}<>""),"Loaded: "&W{r}&" x"&({doses})&". ","")&IF(AND(A{r}="Fake license",W{r}<>""),"On SIN: "&W{r}&". ","")&IF(AND({sided},W{r}<>""),W{r}&" side. ","")&IF(AND(OR(F{r}="Weapon Accessory",F{r}="Vehicle Mod",A{r}="{CUSTOM_FIT}",{cap_item},{comm}),W{r}<>""),"On: "&W{r}&". ","")&IF(AND(CC{r}<>"",N(CD{r})>0),"Capacity "&CD{r}&" of "&CC{r}&" used. ",""){limb_note}{comm_note}&IF(AND(Y{r}<>AD{r},AD{r}<>""),"AR includes accessories (base "&AD{r}&"). ","")&IF(BP{r}<>"","With mods: "&BP{r}&". ","")&{grade_note}&{gl("T")}&"")', center=False)
         ws[f"L{r}"].font = F(size=9)
         fx(ws[f"M{r}"], f'=IF(S{r}=0,"",{gl("M")}&"")')
@@ -2534,12 +2630,12 @@ for ws, _AR, F0, L0, T0 in ((ARM, AREA_ROWS_AR, ARF, ARLR, ART), (WP, AREA_ROWS_
     fx(ws[f"Q{T0}"], f'=IFERROR(_xlfn.MAXIFS(Q{F0}:Q{L0},F{F0}:F{L0},"Armor"{_w},' + ",".join(f'A{F0}:A{L0},"<>{c_}"' for c_ in _cum) + ')' + ",0)"
                      + "".join(f'+SUMIFS(Q{F0}:Q{L0},A{F0}:A{L0},"{c_}"{_w})' for c_ in _cum)
                      + f'+SUMIFS(Q{F0}:Q{L0},F{F0}:F{L0},"Armor Accessory"{_w})+SUMIFS(Q{F0}:Q{L0},F{F0}:F{L0},"Melee",CP{F0}:CP{L0},"<>shield"{_w})'
-                     # shields: the best N count (Gear - Summary C9, blank = 3; Body Shop p.49 says 2): deployed wrist shields (+4) first, then hand-held ones (+2)
+                     # shields: the best N count (Gear - Summary GM0+2, blank = 3; Body Shop p.49 says 2): deployed wrist shields (+4) first, then hand-held ones (+2)
                      + (f'+{_HAND_DEF}*MIN({_HAND_N},MAX(0,{SHIELD_MAX}-{_WRIST_N}))' if ws is WP else "")
                      # dermal plating / orthoskin add their Rating (Core p.287, 293)
                      + "".join(f'+SUMIF(A{F0}:A{L0},"{d_}",B{F0}:B{L0})' for d_ in ("Dermal plating", "Orthoskin"))
                      # deployed wrist shields (Body Shop p.49; column CR on the Ware tab)
-                     + (f'+{_WRIST_DEF}*MIN({_WRIST_N},{SHIELD_MAX})' if ws is AU else ""), bold=True)
+                     + (f'+{_WRIST_DEF}*MIN({_WRIST_N},{SHIELD_MAX})+SUMIFS(Q{F0}:Q{L0},CP{F0}:CP{L0},"lacing")' if ws is AU else ""), bold=True)
     ws[f"Q{T0}"].comment = Comment("Defense from armor = best body armor + helmets/shields/accessories, counting only what's worn (column E: No = not worn). Armor doesn't stack (Core p.266), except Cumulative armor (Securetech AAS, SecureTech Invisi-Shield; Firing Squad p.49-50). Dermal plating and orthoskin add their Rating (Core p.287, 293).", "Builder")
     ws.freeze_panes = f"B{F0}"
 
@@ -2554,7 +2650,7 @@ def kv(r, c, k, f_, fmt=None):
 kv(4, 1, "Name", "=Build!$B$5"); kv(5, 1, "Metatype", "=Build!$B$8"); kv(6, 1, "Concept", "=Build!$B$7"); kv(7, 1, "Magic/Res.", "=Build!$B$9")
 kv(4, 5, "Player", "=Build!$B$6"); kv(5, 5, "Essence", "=Build!$Q$24", "0.00###"); kv(6, 5, "Karma left", "=Build!$Q$13"); kv(7, 5, "Nuyen left", "=Build!$Q$20", '#,##0"¥"')
 kv(8, 5, "Transhuman grade", f'=IF(N(Build!$A${TH_R})=0,"—",Build!$A${TH_R}&" (Essence hole "&TEXT(Build!$C${TH_R},"0.0")&")")')
-kv(4, 9, "Status", f"=IF({LEGAL_CELL}=\"OK\",\"Legal build\",\"Build has open issues (see Build!P38)\")")
+kv(4, 9, "Status", f"=IF({LEGAL_CELL}=\"OK\",\"Legal build\",\"Build has open issues (see Build!P40)\")")
 CS.merge_cells("B4:C4"); CS.merge_cells("B5:C5"); CS.merge_cells("B6:C6"); CS.merge_cells("B7:C7")
 kv(5, 9, "Real name", '=IF(Build!$K$5="","",Build!$K$5)')
 kv(6, 9, "Gender / age", '=IF(Build!$K$6&Build!$K$7="","",Build!$K$6&IF(AND(Build!$K$6<>"",Build!$K$7<>""),", ","")&Build!$K$7)')
@@ -2568,7 +2664,7 @@ for i, a in enumerate(names):
     link(CS[f"B{r}"], f"=Build!$I${ATT_ROWS[a]}")
     link(CS[f"C{r}"], f"=Build!$L${ATT_ROWS[a]}")
 section(CS, 9, 5, "DERIVED", 3)
-for i, r_ in enumerate(range(27, 38)):
+for i, r_ in enumerate(range(27, 40)):
     r = 10 + i
     label(CS[f"E{r}"], f"=Build!$P${r_}")
     link(CS[f"F{r}"], f"=Build!$Q${r_}")

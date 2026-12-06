@@ -188,6 +188,65 @@ pub fn qual_needs_unmet(name: &str, mtype: &str) -> Option<String> {
 }
 /// foci only work for the Awakened (flagged on a Mundane / technomancer; the gear is kept)
 pub fn is_focus(name: &str) -> bool { data().data["foci"].l().iter().any(|f| f.s() == name) }
+
+/// Game master's optional rules (builder/gm_rules.py; user's request, Dec 2026; off by default): `ch["gm_rules"]` = {key: true},
+/// `ch["gm_all"]` turns every one on (the sheet's "Turn on every optional rule" cell). An older file's `soak_armor` still counts.
+pub fn gm_on(ch: &V, key: &str) -> bool {
+    ch["gm_all"].truthy() || ch["gm_rules"][key].truthy() || (key == "soak_armor" && ch["soak_armor"].truthy())
+}
+pub fn gm_rules() -> &'static [V] { data().data["gm_rules"].l() }
+fn gm_data(k: &str) -> &'static V { &data().data["gm_data"][k] }
+fn gm_msg(k: &str) -> String { data().data["gm_msg"][k].py() }
+/// Group Membership level (0 when that rule is off): each initiation / submersion grade costs 2 Karma less per level
+fn gm_level(ch: &V, pos: &[V]) -> V {
+    if !gm_on(ch, "group_membership") { return V::Int(0); }
+    let g = gm_data("group_membership").s();
+    V::Int(pos.iter().filter(|q| q["name"].s() == g).map(|q| vmax(&V::Int(1), &n(&q["level"])).int()).sum())
+}
+fn grade_cost_gm(g: &V, lvl: &V) -> V { grade_cost(g) - V::Int(2) * g * lvl }
+/// the qualities only a game master's optional rule allows (Group Membership, the alternate SINner qualities): Some(rule key)
+fn gm_quality_rule(name: &str) -> Option<&'static str> {
+    if name == gm_data("group_membership").s() { Some("group_membership") }
+    else if gm_data("sin_qualities").l().iter().any(|x| x.s() == name) { Some("alt_sin") } else { None }
+}
+/// Damage Resistance (soak, Core p.105): roll Body (augmented); bone lacing (Core p.287: plastic +1, aluminum / titanium +2) and bone
+/// density augmentation (Core p.292: +Rating) add Body against physical damage only; Stone Bones (Deus ex Arcana p.114) +1 die.
+/// Game master's ruling `soak_armor` (off by default): a positive Defense Rating from armor (DR less Body) replaces Body.
+pub struct Soak { pub base: V, pub armor: V, pub use_armor: bool, pub bones: V, pub bone_lines: Vec<String>, pub stone: i64, pub tough: bool }
+pub const LACING: [(&str, i64); 3] = [("Bone lacing (plastic)", 1), ("Bone lacing (aluminum)", 2), ("Bone lacing (titanium)", 2)];
+/// bone lacing: its Defense adds to Defense Rating (Core p.287 table), only one installed at a time (DR group "lacing")
+pub fn is_lacing(name: &str) -> bool { LACING.iter().any(|(l, _)| *l == name) }
+pub const BONE_DENSITY: &str = "Bone density augmentation";
+fn soak_parts(ch: &V, r: &V, pos: &[V], body: V, dermal: bool) -> Soak {
+    // the armor part of Defense Rating (less Body), without bone lacing's Defense: lacing isn't armor
+    let lacing = pysum(r["gear"].l().iter().filter(|x| x["found"].truthy() && is_lacing(x["name"].s())).map(|x| &x["defense"]));
+    let armor = &(&r["armor_defense"] + if dermal { 1 } else { 0 }) - &lacing;
+    let use_armor = gm_on(ch, "soak_armor") && armor > 0;
+    let (mut bones, mut bone_lines) = (V::Int(0), vec![]);
+    for x in r["gear"].l().iter().filter(|x| x["found"].truthy()) {
+        let nm = x["name"].s();
+        if let Some((_, b)) = LACING.iter().find(|(l, _)| *l == nm) { bones = &bones + *b; bone_lines.push(format!("{nm} +{b}")); }
+        if nm == BONE_DENSITY { bones = &bones + &x["rating"]; bone_lines.push(format!("{nm} {} +{}", fmt_num(&x["rating"]), fmt_num(&x["rating"]))); }
+    }
+    let has_q = |n: &str| pos.iter().any(|q| q["name"].s() == n);
+    Soak { base: if use_armor { armor.clone() } else { body }, armor, use_armor, bones, bone_lines, stone: if has_q("Stone Bones") { 1 } else { 0 }, tough: has_q("Toughness") }
+}
+fn soak_how(out: &mut V, r: &V, sk: &Soak, a: &V) {
+    let dd = &r["derived"];
+    let body = &a["Body"]["augmented"];
+    let base = if sk.use_armor { format!("Defense Rating from armor {} (game master's ruling: replaces Body {})", fmt_num(&sk.armor), fmt_num(body)) }
+               else { format!("Body {}", fmt_num(body)) };
+    let tail = |phys: bool| {
+        let mut l = vec![base.clone()];
+        if phys { l.extend(sk.bone_lines.iter().cloned()); }
+        if sk.stone > 0 { l.push("Stone Bones +1 (Deus ex Arcana p.114)".into()); }
+        if sk.tough { l.push("Toughness: +1 Edge on the test (Core p.73), not a die".into()); }
+        l.join("\n")
+    };
+    out.set("Damage Resistance vs Physical (soak)", format!("Roll Body; each 5 or 6 takes 1 off the damage (Core p.105). Bone lacing / density add only against physical damage (Core p.287, p.292); armor adds nothing (it's in Defense Rating), wound penalties don't apply (p.39)\n{}\n= {} dice",
+        tail(true), fmt_num(&dd["Damage Resistance vs Physical (soak)"])));
+    out.set("Damage Resistance vs Stun (soak)", format!("Roll Body; each 5 or 6 takes 1 off the damage (Core p.105)\n{}\n= {} dice", tail(false), fmt_num(&dd["Damage Resistance vs Stun (soak)"])));
+}
 /// at most two wrist shields (the user's game master's ruling, Dec 2026)
 pub const WRIST_MAX: usize = 2;
 /// how many shields count toward Defense Rating (`ch["shield_max"]`, the game master's ruling; blank = 3; Body Shop p.49 says 2)
@@ -828,7 +887,7 @@ pub fn new_character() -> V {
     d! {
         "version" => 1, "name" => "", "player" => "", "concept" => "", "metatype" => "", "magic_type" => "", "method" => "Priority",
         "real_name" => "", "gender" => "", "age" => "", "size" => "", "weight" => "",
-        "manual" => false, "manual_karma" => 0, "manual_tke" => 0, "manual_nuyen" => 0, "prime" => false, "prime_karma" => "", "shield_max" => "",
+        "manual" => false, "manual_karma" => 0, "manual_tke" => 0, "manual_nuyen" => 0, "prime" => false, "prime_karma" => "", "shield_max" => "", "gm_rules" => V::dict(), "gm_all" => false,
         "priorities" => pr, "pointbuy" => d! {"metatype" => 0, "attributes" => 0, "skills" => 0, "resources" => 0},
         "attributes" => attrs, "skills" => sk, "knowledge" => V::list(), "positive" => V::list(), "negative" => V::list(),
         "contacts" => V::list(), "martial_arts" => V::list(), "transhuman" => 0, "initiation" => 0, "missions" => true,
@@ -1092,7 +1151,7 @@ fn derived_how(r: &V, a: &V, neg: &[V], meta: &V, bt: &V, dermal: bool, defectiv
             else if c < q { lines.push(format!("{label} +{} ({c} of {q} count: only {} shields count)", fmt_num(&(&each * c)), r["shield_max"].int())); }
             else { lines.push(format!("{label} +{}", fmt_num(&(&each * c)))); }
         }
-        else if (c == "Armor Accessory" || c == "Melee" || nm == WRIST_SHIELD) && x["defense"].truthy() { lines.push(format!("{nm} +{}", fmt_num(&x["defense"]))); }
+        else if (c == "Armor Accessory" || c == "Melee" || nm == WRIST_SHIELD || is_lacing(nm)) && x["defense"].truthy() { lines.push(format!("{nm} +{}", fmt_num(&x["defense"]))); }
         else if has(&DR_BY_RATING, nm) && x["rating"].truthy() { lines.push(format!("{nm} +{} (its Rating)", fmt_num(&x["rating"]))); }
     }
     if dermal { lines.push("Dermal Deposits +1".into()); }
@@ -1102,13 +1161,16 @@ fn derived_how(r: &V, a: &V, neg: &[V], meta: &V, bt: &V, dermal: bool, defectiv
         out.set(k, format!("{a1} + {a2} (Core p.67)\n{} + {} = {}", at(a1), at(a2), fmt_num(&dd[k])));
     }
     let bt_meta = if meta.is_none() { V::Int(0) } else { meta["built_tough"].clone() };
-    let mut pb = format!("8 + Body ÷ 2, rounded up (Core p.38)\n8 + {} ({} ÷ 2)", fmt_num(&roundup(&(&a["Body"]["augmented"] / 2))), at("Body"));
+    let alt = r["alt_monitors"].truthy();          // game master's optional rule: 6 + Body / 6 + Willpower
+    let mut pb = if alt { format!("6 + Body (optional rule: alternative condition monitors)\n6 + {}", at("Body")) }
+        else { format!("8 + Body ÷ 2, rounded up (Core p.38)\n8 + {} ({} ÷ 2)", fmt_num(&roundup(&(&a["Body"]["augmented"] / 2))), at("Body")) };
     if bt_meta.truthy() { pb += &format!(" + {} metatype Built Tough", fmt_num(&bt_meta)); }
     if (bt - &bt_meta).truthy() { pb += &format!(" + {} Built Tough quality", fmt_num(&(bt - &bt_meta))); }
     out.set("Physical boxes", format!("{pb} = {}", fmt_num(&dd["Physical boxes"])));
     let gj = neg.iter().filter(|q| q["name"].s() == "Glass Jaw").count();
-    out.set("Stun boxes", format!("8 + Willpower ÷ 2, rounded up (Core p.38)\n8 + {} ({} ÷ 2){} = {}", fmt_num(&roundup(&(&a["Willpower"]["augmented"] / 2))),
-        at("Willpower"), if gj > 0 { format!(" − {gj} Glass Jaw") } else { String::new() }, fmt_num(&dd["Stun boxes"])));
+    let sb = if alt { format!("6 + Willpower (optional rule: alternative condition monitors)\n6 + {}", at("Willpower")) }
+        else { format!("8 + Willpower ÷ 2, rounded up (Core p.38)\n8 + {} ({} ÷ 2)", fmt_num(&roundup(&(&a["Willpower"]["augmented"] / 2))), at("Willpower")) };
+    out.set("Stun boxes", format!("{sb}{} = {}", if gj > 0 { format!(" − {gj} Glass Jaw") } else { String::new() }, fmt_num(&dd["Stun boxes"])));
     let wtl = &dd["Overflow boxes"] - V::Int(2) * &a["Body"]["augmented"];
     out.set("Overflow boxes", format!("Body × 2 (Core p.121)\n{} × 2{} = {}", at("Body"),
         if wtl.truthy() { format!(" + {} Will to Live (2 per level)", fmt_num(&wtl)) } else { String::new() }, fmt_num(&dd["Overflow boxes"])));
@@ -1146,8 +1208,11 @@ pub fn compute(ch0: &V) -> V {
         if ware_areas.contains(&dt.gear[nm.as_str()]["area"].s()) && !ware_names.contains(&nm) { ware_names.push(nm); }
     }
     let mut incompat = V::dict();
+    // game master's optional rule (suprathyroid bonuses stack): the gland is no longer incompatible with anything
+    let supra = if gm_on(&ch, "suprathyroid_stack") { gm_data("suprathyroid").s() } else { "\u{0}" };
     for nm in &ware_names {
         for o in dt.incompatible[nm.as_str()].l() {
+            if nm == supra || o[0].s() == supra { continue; }
             if ware_names.contains(&o[0].py()) && !incompat.has(nm) { incompat.set(nm, o[0].clone()); }
         }
     }
@@ -1284,9 +1349,9 @@ pub fn compute(ch0: &V) -> V {
     for k in 0..rows.len() {
         let x = &rows[k];
         if !(x["found"].truthy() && x["worn"].truthy() && x["defense"] > 0
-             && (x["tab"].s() == "Armor" || (x["tab"].s() == "Weapons" && x["cat"].s() == "Melee") || x["name"].s() == WRIST_SHIELD)) { continue; }
+             && (x["tab"].s() == "Armor" || (x["tab"].s() == "Weapons" && x["cat"].s() == "Melee") || x["name"].s() == WRIST_SHIELD || is_lacing(x["name"].s()))) { continue; }
         let note = if x["cat"].s() == "Armor" && !has(&CUMULATIVE_ARMOR, x["name"].s()) { if Some(k) == used { "used" } else { "not counted" } }
-                   else if ["Armor", "Armor Accessory", "Melee"].contains(&x["cat"].s()) || x["name"].s() == WRIST_SHIELD { "adds" } else { continue };
+                   else if ["Armor", "Armor Accessory", "Melee"].contains(&x["cat"].s()) || x["name"].s() == WRIST_SHIELD || is_lacing(x["name"].s()) { "adds" } else { continue };
         rows[k].set("dr_note", note);
     }
     // shields in use (hand-held, deployed wrist shields): the best N count (shield_max(): the game master's ruling, blank = 3; Body Shop p.49
@@ -1311,6 +1376,7 @@ pub fn compute(ch0: &V) -> V {
         + pysum(rows.iter().filter(|x| x["found"].truthy() && x["worn"].truthy() && has(&CUMULATIVE_ARMOR, x["name"].s())).map(|x| &x["defense"]))
         + pysum(rows.iter().filter(|x| x["found"].truthy() && x["worn"].truthy() && (x["cat"].s() == "Armor Accessory" || (x["cat"].s() == "Melee" && dr_group(x["name"].s()).is_none()))).map(|x| &x["defense"]))
         + V::Int(shields as i64)
+        + pysum(rows.iter().filter(|x| x["found"].truthy() && is_lacing(x["name"].s())).map(|x| &x["defense"]))          // bone lacing (Core p.287)
         + pysum(rows.iter().filter(|x| x["found"].truthy() && has(&DR_BY_RATING, x["name"].s())).map(|x| &x["rating"]));
     r.set("shield_max", smax as i64);          // shields counting toward DR (the game master's ruling)
     r.set("gear", V::List(rows.clone()));
@@ -1513,6 +1579,7 @@ pub fn compute(ch0: &V) -> V {
         sk.set(nm, row);
     }
     let sk_at_max = sk.d().unwrap().values().filter(|x| x["rank"] >= x["max"]).count();
+    let (alt_ma, alt_ma_msg) = (mtype == "Mystic Adept" && gm_on(&ch, "alt_mystic_adept"), gm_msg("alt_ma"));
     for s in dt.skills.l() {
         let nm = s["name"].s();
         let row = &sk[nm];
@@ -1524,6 +1591,7 @@ pub fn compute(ch0: &V) -> V {
             else if row["spec"].truthy() && !row["spec_paid"].truthy() && !manual { "Choose how spec is paid" }
             else if row["spec"].truthy() && f_ == 0 { "Spec needs a rank" }
             else if f_ > 0 && req == "MAG" && !has(&MAGICIANS, &mtype) { "Needs a magician" }
+            else if f_ > 0 && alt_ma && (nm == "Conjuring" || nm == "Enchanting") { alt_ma_msg.as_str() }
             else if f_ > 0 && req == "AST" && !has(&ASTRAL, &mtype) && !astral_skill_ok { "Needs astral access" }
             else if f_ > 0 && req == "RES" && mtype != "Technomancer" { "Needs a technomancer" } else { "OK" };
         sk[nm].set("status", st);
@@ -1591,6 +1659,9 @@ pub fn compute(ch0: &V) -> V {
         let st: String = if typ == "Unknown" { "Not in list".into() }
             else if typ != want { format!("Belongs in {} block", if want == "Positive" { "negative" } else { "positive" }) }
             else if has(&ASTRAL_TALENTS, nm) && !(mtype.is_empty() || mtype == "Mundane") { "Mundane only (Deus ex Arcana p.116)".into() }
+            // game master's optional rules: their qualities need the rule on; banned options flagged
+            else if gm_quality_rule(nm).is_some_and(|k| !gm_on(&ch, k)) { gm_msg("needs") }
+            else if nm.starts_with("Infected:") && gm_on(&ch, "banned_options") { gm_msg("banned") }
             // qualities only for magic users / technomancers (build.py QUAL_NEEDS)
             else if let Some(msg) = qual_needs_unmet(nm, &mtype) { msg }
             else if (nm == "Incompetent (Skill)" || nm == "Aptitude (Skill)") && !dt.skill.has(&det) { "Put a skill name in Detail".into() }
@@ -1623,15 +1694,23 @@ pub fn compute(ch0: &V) -> V {
     // ---------- contacts ----------
     let fin = ch["career"]["finished"].truthy();
     let mut cons: Vec<V> = vec![];
+    // game master's optional rule (Loyalty 0 contacts): Connection 1, Loyalty 0, 1 Karma each instead of contact points, up to
+    // Charisma + 2 of them (creation limit)
+    let l0_on = gm_on(&ch, "loyalty0");
+    let is_l0 = |c: &V| l0_on && n(&c["connection"]) == 1 && n(&c["loyalty"]) == 0;
+    let l0_n = ch["contacts"].l().iter().filter(|c| is_l0(c)).count() as i64;
+    r.set("loyalty0_n", l0_n);
     for c in ch["contacts"].l() {
-        let pts = n(&c["connection"]) + n(&c["loyalty"]);
+        let l0 = is_l0(c);
+        let pts = if l0 { V::Int(0) } else { n(&c["connection"]) + n(&c["loyalty"]) };
         // a contact must be complete (name, role, Connection and Loyalty at least 1) before creation is finished; an empty row
         // doesn't count
         let (con, loy) = (n(&c["connection"]), n(&c["loyalty"]));
         let st = if !c["name"].truthy() && !c["role"].truthy() && con == 0 && loy == 0 { "" }
             else if !c["name"].truthy() { "Needs a name" }
             else if !c["role"].truthy() { "Needs a role" }
-            else if con < 1 || loy < 1 { "Connection and Loyalty at least 1" }
+            else if l0 && V::Int(l0_n) > &nv("Charisma") + 2 && !fin { "At most Charisma + 2 Loyalty 0 contacts" }
+            else if !l0 && (con < 1 || loy < 1) { "Connection and Loyalty at least 1" }
             else if vmax(&con, &loy) > nv("Charisma") && !fin { "Rating above Charisma" } else { "OK" };
         let mut row = c.clone();
         row.set("points", pts);
@@ -1641,7 +1720,9 @@ pub fn compute(ch0: &V) -> V {
     let cpts = pysum(cons.iter().map(|c| &c["points"]));
     r.set("contacts", V::List(cons.clone()));
     r.set("contact_pts", cpts.clone());
-    r.set("contact_avail", nv("Charisma") * 6);
+    // game master's optional rule (alternate SIN qualities): Criminal SINner taken at creation gives 3 more contact points
+    let crim = gm_on(&ch, "alt_sin") && ch["negative"].l().iter().any(|q| q["name"].s() == gm_data("sin_qualities")[2].s());
+    r.set("contact_avail", nv("Charisma") * 6 + if crim { gm_data("sin_criminal_contacts").int() } else { 0 });
 
     // ---------- martial arts ----------
     let mut mas: Vec<V> = vec![];
@@ -1659,7 +1740,9 @@ pub fn compute(ch0: &V) -> V {
 
     // ---------- initiation / submersion ----------
     let ig = n(&ch["initiation"]);
-    r.set("init_cost", grade_cost(&ig));
+    let gml = gm_level(&ch, &pos);
+    r.set("gm_level", gml.clone());
+    r.set("init_cost", grade_cost_gm(&ig, &gml));
     let init_kind = if mtype == "Technomancer" { "Submersion" } else if mundane { DASH } else { "Initiation" };
     r.set("init_kind", init_kind);
     r.set("init_status", if ig == 0 { "OK".to_string() } else if init_kind == DASH { "Mundanes can't".into() }
@@ -1683,6 +1766,12 @@ pub fn compute(ch0: &V) -> V {
         (if magician2 { &magbase * 2 } else if mtype == "Mystic Adept" { vmax(&V::Int(0), &(&magbase - &ess_loss - &mystic_pp)) * 2 } else { V::Int(0) },
          if mtype == "Adept" { r["magic_after_essence"].clone() } else if mtype == "Mystic Adept" { vmin(&mystic_pp, &r["magic_after_essence"]) } else { V::Int(0) })
     };
+    // game master's optional rule (alternate mystic adept, Companion p.149): 0.5 PP per point of Magic put into powers, plus 0.5 per
+    // point Magic is raised (adjustment points or Karma at creation)
+    let pp_allowed = if !pb && mtype == "Mystic Adept" && gm_on(&ch, "alt_mystic_adept") {
+        let ma = &r["attrs"]["Magic/Resonance"];
+        &pp_allowed * 0.5 + (&ma["adj"] + &ma["karma"]) * 0.5
+    } else { pp_allowed };
     let cf_allowed = if mtype == "Technomancer" { (if pb { mag_nat.clone() } else { magbase.clone() }) * 2 } else { V::Int(0) };
     let pp_used = pysum(powers.iter().map(|p| &p["pp"]));
     r.set("spells_allowed", sp_allowed.clone());
@@ -1724,7 +1813,8 @@ pub fn compute(ch0: &V) -> V {
     let in_debt = neg.iter().any(|q| q["name"].s() == "In Debt");
     let k2n = n(&ch["karma_to_nuyen"]);
     let start = if ch["prime"].truthy() { if ch["prime_karma"].blank() { V::Int(100) } else { n(&ch["prime_karma"]) } } else { V::Int(50) };     // Core p.63, p.66
-    let other_costs = (if meta.is_none() { V::Int(0) } else { meta["karma"].clone() }) + &r["ma_karma"] + &r["magic_karma"] + &r["th_cost"] + &r["init_cost"];
+    let other_costs = (if meta.is_none() { V::Int(0) } else { meta["karma"].clone() }) + &r["ma_karma"] + &r["magic_karma"] + &r["th_cost"] + &r["init_cost"]
+        + gm_data("loyalty0_karma") * &r["loyalty0_n"];
     let mut kk = d! {"start" => start, "neg_bonus" => qbonus.clone(), "pos_cost" => qcost.clone(), "attributes" => r["attr_karma"].clone(),
         "skills" => r["skill_karma"].clone(), "knowledge" => r["know_karma"].clone(), "other_costs" => other_costs, "to_nuyen" => k2n.clone(), "other" => n(&ch["other_karma"])};
     let rem = &kk["start"] + &kk["neg_bonus"] - &kk["pos_cost"] - &kk["attributes"] - &kk["skills"] - &kk["knowledge"] - &kk["other_costs"] - &kk["to_nuyen"] - &kk["other"];
@@ -1753,6 +1843,8 @@ pub fn compute(ch0: &V) -> V {
     let dermal = (!meta.is_none() && meta["racial"].s().contains("Dermal Deposits")) || pos.iter().any(|q| q["name"].s() == "Dermal Deposits");
     let defective = neg.iter().find(|q| q["name"].s() == "Defective Attribute").map(|q| q.get_or("detail", V::from(""))).unwrap_or(V::None);
     let glass = neg.iter().filter(|q| q["name"].s() == "Glass Jaw").count() as i64;
+    let soak = soak_parts(&ch, &r, &pos, av("Body"), dermal);
+    let alt_mon = gm_on(&ch, "alt_monitors");
     let dd = d! {
         "Initiative" => format!("{} + {}D6", (av("Reaction") + av("Intuition")).py(), (V::Int(1) + &r["gear_init"] + &r["power_init"]).py()),
         "Defense Rating (Body + armor)" => av("Body") + &r["armor_defense"] + if dermal { 1 } else { 0 },
@@ -1761,14 +1853,41 @@ pub fn compute(ch0: &V) -> V {
         "Judge Intentions (WIL+INT)" => av("Willpower") + av("Intuition"),
         "Memory (LOG+INT)" => av("Logic") + av("Intuition"),
         "Lift/Carry (BOD+WIL)" => av("Body") + av("Willpower"),
-        "Physical boxes" => V::Int(8) + roundup(&(av("Body") / 2)) + &bt,
-        "Stun boxes" => V::Int(8) + roundup(&(av("Willpower") / 2)) - glass,
+        // game master's optional rule (alternative condition monitors): 6 + Body / 6 + Willpower
+        "Physical boxes" => (if alt_mon { V::Int(6) + av("Body") } else { V::Int(8) + roundup(&(av("Body") / 2)) }) + &bt,
+        "Stun boxes" => (if alt_mon { V::Int(6) + av("Willpower") } else { V::Int(8) + roundup(&(av("Willpower") / 2)) }) - glass,
         "Overflow boxes" => V::Int(2) * av("Body") + V::Int(2) * lvl_sum(&pos, "Will to Live"),
-        "Matrix attribute restriction" => if !defective.is_none() { V::from(format!("{} can't be boosted (Defective Attribute)", defective.py())) } else { V::from(DASH) }
+        "Matrix attribute restriction" => if !defective.is_none() { V::from(format!("{} can't be boosted (Defective Attribute)", defective.py())) } else { V::from(DASH) },
+        "Damage Resistance vs Physical (soak)" => &(&soak.base + &soak.bones) + soak.stone,
+        "Damage Resistance vs Stun (soak)" => &soak.base + soak.stone
     };
     r.set("derived", dd);
-    let how = derived_how(&r, &aa, &neg, &meta, &bt, dermal, &defective);
+    r.set("alt_monitors", alt_mon);
+    r.set("expanded_specs", gm_on(&ch, "expanded_specs"));
+    let mut how = derived_how(&r, &aa, &neg, &meta, &bt, dermal, &defective);
+    soak_how(&mut how, &r, &soak, &aa);
     r.set("derived_how", how);
+
+    // ---------- figures for the game master's optional rules of kind "show" (Summary page, printed sheet): [title, value] ----------
+    let mut gshow: Vec<V> = vec![];
+    let mut show = |key: &str, label: &str, val: String| if gm_on(&ch, key) { gshow.push(l![label, val]); };
+    let (body, str_) = (av("Body"), av("Strength"));
+    show("bleeding", "Bleeding threshold", format!("Bleeding when one hit does more than {} Physical boxes (Body)", fmt_num(&body)));
+    let ls = ch["lifestyle"].s().split(' ').next().unwrap_or("").to_string();
+    let heal = match ls.as_str() { "Street" => Some(-2), "Squatter" => Some(-1), "Low" => Some(0), "Middle" => Some(2), "High" => Some(4), "Luxury" => Some(6), _ => None };
+    show("lifestyle_healing", "Healing modifier (lifestyle)", match heal {
+        Some(h) => format!("{}{h} dice on healing tests ({ls} lifestyle)", if h > 0 { "+" } else { "" }), None => "No lifestyle chosen".into() });
+    let dr = r["derived"]["Defense Rating (Body + armor)"].clone();
+    show("armor_p_to_s", "Physical damage turned to Stun", format!("{} box(es) per hit; {} against blasts (Defense Rating {})",
+        (dr.num() / 8.0).floor(), (dr.num() / 4.0).floor(), fmt_num(&dr)));
+    let cc = &r["skills"]["Close Combat"];
+    let cc_pool = |a: &V| if cc["eff_rank"] > 0 { &cc["eff_rank"] + a } else { vmax(&V::Int(0), &(a - 1)) };
+    show("str_close_combat", "Close Combat + Strength", format!("{} dice (with Agility: {})", fmt_num(&cc_pool(&str_)), fmt_num(&cc_pool(&av("Agility")))));
+    let rec = if str_ >= 10 { 2 } else if str_ >= 7 { 1 } else { 0 };
+    show("str_recoil", "Recoil bonus (Strength)", format!("+{rec} Attack Rating past the first range with firearms used two-handed (Strength {})", fmt_num(&str_)));
+    show("twitchy_wires", "Twitchy wires", format!("{} penalty dice on social tests and fine work (initiative dice from gear)", fmt_num(&r["gear_init"])));
+    r.set("gm_show", V::List(gshow));
+    r.set("gm_in_use", V::List(gm_rules().iter().filter(|g| gm_on(&ch, g["key"].s())).map(|g| g["title"].clone()).collect()));
 
     // ---------- Missions (Missions Guide v2.4 p.11) ----------
     let msoff = !ch["missions"].truthy() || fin || ch["manual"].truthy();
@@ -1884,7 +2003,8 @@ pub fn career_raise(ch: &V, r: &V, kind: &str, name: &str) -> (V, V, String) {
         let mt = ch["magic_type"].s();
         let why = if s["incompetent"].truthy() { "Incompetent: can't have ranks" } else if req == "MAG" && !has(&MAGICIANS, mt) { "Needs a magician" }
             else if req == "AST" && !has(&ASTRAL, mt) && !r["astral_skill_ok"].truthy() { "Needs astral access" }
-            else if req == "RES" && mt != "Technomancer" { "Needs a technomancer" } else { "" };
+            else if req == "RES" && mt != "Technomancer" { "Needs a technomancer" }
+            else if (name == "Conjuring" || name == "Enchanting") && mt == "Mystic Adept" && gm_on(ch, "alt_mystic_adept") { "Alternate mystic adepts can't learn it" } else { "" };
         let cap = if why.is_empty() { &s["max"] + 3 } else { cur.clone() };
         (cur, cap, why.to_string())
     };
@@ -1938,9 +2058,11 @@ pub fn career_grade_limits(ch: &V, r: &V, which: &str) -> (V, V, String) {
         (cur, cap, if kind == "Submersion" { "Submersion grade" } else { "Initiate grade" }, why)
     };
     if !why.is_empty() { return (cur.clone(), cur, format!("Can't be raised: {why}")); }
+    let gml = if which == "transhuman" { V::Int(0) } else { r["gm_level"].clone() };          // Group Membership (optional rule)
+    let gc = |g: &V| grade_cost_gm(g, &gml);
     let mut top = cur.clone();
-    while top < cap && grade_cost(&(&top + 1)) - grade_cost(&cur) <= *avail { top = top + 1; }
-    let step = grade_cost(&(&cur + 1)) - grade_cost(&cur);
+    while top < cap && gc(&(&top + 1)) - gc(&cur) <= *avail { top = top + 1; }
+    let step = gc(&(&cur + 1)) - gc(&cur);
     let tip = if cur >= cap { format!("At its maximum ({})", fmt_num(&cap)) }
         else { format!("Up: {} {} costs {} Karma (10 + grade; {} available){}. Down isn't allowed in career mode.", label.to_lowercase(), fmt_num(&(&cur + 1)),
                        fmt_num(&step), fmt_num(avail), if top > cur { "" } else { " - not enough Karma" }) };
@@ -1951,6 +2073,17 @@ pub fn career_spec_options(r: &V, nm: &str) -> (Option<String>, String) {
     let c = &r["career"];
     let (cs, avail) = (&c["skills"][nm], &c["karma"]["available"]);
     if cs["current"] <= 0 { return (None, "Needs a rank in the skill first".into()); }
+    // game master's optional rule (expanded specializations): up to rank ÷ 3 (rounded up) specializations, no expertise needed before a
+    // second one; still one expertise. A specialization while there's room, then the expertise.
+    if r["expanded_specs"].truthy() {
+        let (n_, room) = (cs["specs"].len() as i64, roundup(&(&cs["current"] / 3)).int());
+        let (step, txt) = if n_ < room { ("Specialization", format!("Buy a specialization (+2 dice; {} of {room} so far, optional rule): 5 Karma ({} available)", n_, fmt_num(avail))) }
+            else if cs["expertise"].truthy() { return (None, format!("{n_} specializations (rank ÷ 3, rounded up) and an expertise: the most (optional rule)")); }
+            else if cs["current"] < 5 { return (None, format!("{n_} specializations (rank ÷ 3, rounded up); an expertise needs rank 5 (p.69)")); }
+            else { ("Expertise", format!("Turn {} into an expertise (+3 dice): 5 Karma ({} available)", cs["spec"].py(), fmt_num(avail))) };
+        if *avail < 5 { return (None, format!("{txt} - not enough Karma")); }
+        return (Some(step.into()), txt);
+    }
     if cs["expertise"].truthy() && cs["spec"].truthy() {
         return (None, format!("Has an expertise ({}) and a specialization ({}): the most a skill can have (p.92)", cs["expertise"].py(), cs["spec"].py()));
     }
@@ -2047,12 +2180,19 @@ fn career(ch: &V, r: &V) -> V {
         let auto = if typ.is_empty() { V::from("") } else {
             match typ.as_str() {
                 "Attribute" | "Active skill" => if to > frm { karma_ranks(&to, &frm) } else { V::Int(0) },
-                _ if gtyp => if to > frm { V::Int(10) * (&to - &frm) + tri(&to) - tri(&frm) } else { V::Int(0) },
+                _ if gtyp => if to > frm { V::Int(10) * (&to - &frm) + tri(&to) - tri(&frm)
+                    - if typ == "Transhumanism" { V::Int(0) } else { V::Int(2) * (&to - &frm) * &r["gm_level"] } } else { V::Int(0) },
                 "Knowledge skill" => V::Int(3),
                 "Specialization" | "Expertise" | "Spell" | "Complex form" => V::Int(5),
                 "Positive quality" | "Remove negative quality" => {
                     let q = dt.quality.get(&nm);
-                    V::Int(2) * (if q.is_none() { V::Int(0) } else { q["karma"].clone() }) * vmax(&V::Int(1), &to)
+                    // game master's optional rules: Augmentation Acclimation / Cyborg and Group Membership not doubled in play; buying off a
+                    // SINner quality 3 x (Criminal 4 x) with the alternate SIN qualities
+                    let mul = if typ == "Positive quality" {
+                        if (gm_on(ch, "acclim_cyborg") && gm_data("acclim_cyborg").l().iter().any(|x| x.s() == nm))
+                            || (gm_on(ch, "group_membership") && nm == gm_data("group_membership").s()) { 1 } else { 2 }
+                    } else if gm_on(ch, "alt_sin") && gm_data("sin_buyoff").has(&nm) { gm_data("sin_buyoff")[nm.as_str()].int() } else { 2 };
+                    V::Int(mul) * (if q.is_none() { V::Int(0) } else { q["karma"].clone() }) * vmax(&V::Int(1), &to)
                 }
                 _ => V::Int(0),
             }
@@ -2072,6 +2212,7 @@ fn career(ch: &V, r: &V) -> V {
             else if typ == "Attribute" && nm != "Magic/Resonance" && to > aa[nm.as_str()]["eff_max"] { format!("Above attribute max ({})", fmt_num(&aa[nm.as_str()]["eff_max"])) }
             else if typ == "Active skill" && to > (&sk[nm.as_str()]["max"] + 3) { format!("Above skill max ({})", (&sk[nm.as_str()]["max"] + 3).py()) }
             else if typ == "Active skill" && ((req == "MAG" && !has(&MAGICIANS, mt)) || (req == "AST" && !has(&ASTRAL, mt) && !r["astral_skill_ok"].truthy()) || (req == "RES" && mt != "Technomancer")) { "Needs magic / Resonance".into() }
+            else if typ == "Active skill" && (nm == "Conjuring" || nm == "Enchanting") && mt == "Mystic Adept" && gm_on(ch, "alt_mystic_adept") { gm_msg("alt_ma") }
             else if typ == "Other" && ov.blank() { "Enter the cost in Cost override".into() }
             else { "OK".into() };
         rows.push(d! {"type" => typ.as_str(), "what" => nm.as_str(), "from" => frm, "to" => to, "auto" => auto, "used" => used, "status" => st, "earned" => n(&e["earned"])});
@@ -2135,6 +2276,7 @@ fn career(ch: &V, r: &V) -> V {
         }
         let spec = specs.first().cloned().unwrap_or_default();
         cur_s.set(nm, d! {"creation" => sn["rank"].clone(), "current" => c, "pool" => pool.clone(), "spec" => spec.as_str(), "expertise" => expert.as_str(),
+            "specs" => V::List(specs.iter().map(|x| V::from(x.as_str())).collect()),
             "pool_spec" => if !spec.is_empty() { &pool + 2 } else { V::None }, "pool_expert" => if !expert.is_empty() { &pool + 3 } else { V::None }});
     }
     out.set("attrs", cur_a);

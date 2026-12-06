@@ -97,7 +97,11 @@ data = {
     "limb_group": g["LIMB_GROUP"],          # one per side / one pair (build.py)
     "qty_one": sorted(g["QTY_ONE"]),          # quantity always 1 (qty_one.py)
     "dr_group": {k: list(v) for k, v in g["DR_GROUP"].items()},
-    "qual_needs": g["QUAL_NEEDS"], "qual_needs_msg": g["QUAL_NEEDS_MSG"], "foci": g["FOCI"],          # magic-only qualities, foci          # adds to Defense Rating: one per group worn ([group, message])
+    "qual_needs": g["QUAL_NEEDS"], "qual_needs_msg": g["QUAL_NEEDS_MSG"], "foci": g["FOCI"], "gm_rules": [dict(zip(["key", "section", "title", "src", "text", "kind"], x)) for x in g["GM_RULES"]],
+    "gm_msg": {"needs": g["GM_NEEDS_MSG"], "banned": g["GM_BANNED_MSG"], "alt_ma": g["ALT_MA_MSG"]},
+    "gm_data": {"group_membership": g["GROUP_MEMBERSHIP"], "sin_qualities": g["SIN_QUALITIES"], "sin_buyoff": g["SIN_BUYOFF"],
+                "sin_criminal_contacts": g["SIN_CRIMINAL_CONTACTS"], "acclim_cyborg": g["ACCLIM_CYBORG"], "suprathyroid": g["SUPRATHYROID"],
+                "loyalty0_karma": g["LOYALTY0_KARMA"]},          # magic-only qualities, foci          # adds to Defense Rating: one per group worn ([group, message])
     "cap_kind": g["CAP_KIND"], "host_accepts": g["HOST_ACCEPTS"], "cap_kind_label": g["CAP_KIND_LABEL"],          # cap_parts.py
     "vmod_slots": {k: list(v) for k, v in g["VMOD_SLOTS"].items()},     # vehicle mod -> [category, slots, slots per Rating]
     "vmod_hardpoints": g["VMOD_HARDPOINTS"],                            # vehicle mod -> standard hardpoints used

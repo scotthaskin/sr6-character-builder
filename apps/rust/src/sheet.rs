@@ -95,6 +95,13 @@ pub fn html_sheet(ch: &V, r: &V, version: &str) -> String {
     let mon: String = [("Physical", &r["derived"]["Physical boxes"]), ("Stun", &r["derived"]["Stun boxes"]), ("Overflow", &r["derived"]["Overflow boxes"])].iter()
         .map(|(nm, v)| format!("<tr><td class='k' width='12%'>{}</td><td style='font-size:13pt;letter-spacing:2px'>{}</td></tr>", esc(nm), "☐".repeat(v.num().max(0.0) as usize))).collect();
     parts += &format!("<table width=\"100%\" cellspacing=\"0\" cellpadding=\"3\">{mon}</table>");
+    // the game master's optional rules in use, with the figures some of them show
+    if !r["gm_in_use"].l().is_empty() {
+        parts += "<h2>Optional rules in use</h2>";
+        parts += &format!("<p>{}</p>", r["gm_in_use"].l().iter().map(|t| esc(t.s())).collect::<Vec<_>>().join(" · "));
+        let rows: Vec<Vec<String>> = r["gm_show"].l().iter().map(|x| vec![esc(x[0].s()), esc(x[1].s())]).collect();
+        if !rows.is_empty() { parts += &table(&["Optional rule", ""], &rows, &[]); }
+    }
     // skills
     let mut sk: Vec<Vec<String>> = vec![];
     for s in dt.skills.l() {

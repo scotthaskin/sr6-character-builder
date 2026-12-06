@@ -23,6 +23,7 @@ sys.argv = [BUILDER + "/build.py", S + "/blank.xlsx"]
 os.chdir(BUILDER)
 exec(compile(open(BUILDER + "/build.py").read(), "build.py", "exec"), g)
 ATT_ROWS, SK_FIRST, KF, PF, NF, CF_, MAF, TH_R, IN_R, MS_R = (g[k] for k in "ATT_ROWS SK_FIRST KF PF NF CF_ MAF TH_R IN_R MS_R".split())
+GM0, GM_ROW, GM_KEYS, GM_Q, SIN_Q = g["GM0"], g["GM_ROW"], g["GM_KEYS"], g["GROUP_MEMBERSHIP"], g["SIN_QUALITIES"]
 CAR = g["CAREER"]
 LIMB_SIDED = g["LIMB_SIDED"]
 SHEET_OF = {}
@@ -182,6 +183,14 @@ def rand_char():
     cr["finished"] = rnd.random() < 0.5
     ch["prime"] = rnd.random() < 0.3                                      # prime runner (Core p.63)
     ch["prime_karma"] = pick(["", "", 80, 150])
+    # game master's optional rules (gm_rules.py): each on 30% of the time, every one on 10%; their qualities and Loyalty 0 contacts
+    # added now and then so the rules get exercised
+    ch["gm_rules"] = {k: True for k in GM_KEYS if rnd.random() < 0.3}
+    ch["gm_all"] = rnd.random() < 0.1
+    if rnd.random() < 0.3 and len(ch["positive"]) < 6: ch["positive"].append({"name": GM_Q, "detail": "", "level": pick(["", 1, 2, 3]), "override": ""})
+    if rnd.random() < 0.3 and len(ch["negative"]) < 6: ch["negative"].append({"name": pick(SIN_Q), "detail": "", "level": "", "override": ""})
+    if rnd.random() < 0.3:
+        ch["contacts"] += [{"name": f"L{i}", "role": "x", "connection": 1, "loyalty": 0} for i in range(rnd.randint(1, max(1, 8 - len(ch["contacts"]))))][:8 - len(ch["contacts"])]
     ch["shield_max"] = pick(["", "", "", 1, 2, 4])                       # shields counting toward DR (game master's ruling; blank = 3)
     for _ in range(rnd.randint(0, 6)):
         t = pick(rules.ADV_TYPES + [""])
@@ -243,7 +252,10 @@ def write(ch, path):
         locs.append((sh, r))
     G = wb["Gear - Summary"]
     G["C5"] = blank(ch["lifestyle"]); G["C6"] = ch["months"]
-    G["C9"] = blank(ch.get("shield_max", ""))          # shields counting toward DR (blank = 3)
+    G[f"C{GM0 + 1}"] = "Yes" if ch.get("gm_all") else pick(["No", None])          # game master's rulings: every optional rule on
+    G[f"C{GM0 + 2}"] = blank(ch.get("shield_max", ""))                              # shields counting toward DR (blank = 3)
+    for k in GM_KEYS:
+        G[f"C{GM_ROW[k]}"] = "Yes" if ch.get("gm_rules", {}).get(k) else pick(["No", None])
     C = wb["Career"]; C["B4"] = "Yes" if ch["career"]["finished"] else "No"
     KL, NL = wb["Career - Karma Log"], wb["Career - Nuyen Log"]
     for i, e in enumerate(ch["career"]["karma_log"]):
@@ -286,7 +298,7 @@ def compare(ch, xlsx, locs, R=None):
         c(cell, B[cell].value, val)
     for i, k in enumerate(R["derived"]): c(k, B[f"Q{27+i}"].value, R["derived"][k])
     for i, (t, s) in enumerate(R["checks"]):
-        c("chk " + t, B[f"Q{39+i}"].value, s, okish if t in ("Gear", "Spells / powers / forms", "Priorities / creation method", "Missions limits (if Missions play)") else eq)
+        c("chk " + t, B[f"Q{41+i}"].value, s, okish if t in ("Gear", "Spells / powers / forms", "Priorities / creation method", "Missions limits (if Missions play)") else eq)
     for (k, _), r in zip(rules.PRIO_CATS, (13, 14, 15, 16, 17)):
         gv = R["gives"][k]
         c(f"gives {k}", B[f"C{r}"].value, "—" if gv is None else gv); c(f"prio st {k}", B[f"D{r}"].value, R["prio_status"][k])

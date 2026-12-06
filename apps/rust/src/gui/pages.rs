@@ -1317,13 +1317,13 @@ fn dr_hint(ui: &mut Ui, r: &V) {
     let note = r["dr_note"].s();
     if let Some(part) = note.strip_prefix("adds (") {          // a stack of shields: only part of it counts
         let part = part.trim_end_matches(')');
-        ui.hint(format!("adds to DR ({part})")); ui.tip_last("Only so many shields count toward Defense Rating (Advanced options; default 3), the best first, so not every shield in this stack adds");
+        ui.hint(format!("adds to DR ({part})")); ui.tip_last("Only so many shields count toward Defense Rating (Advanced options > Game master's rulings; default 3), the best first, so not every shield in this stack adds");
         return;
     }
     let (t, tip) = match note {
         "used" => ("used for DR", "The best body armor worn: it counts toward Defense Rating (armor doesn't stack, Core p.266)"),
         "not counted" if r["dr_counted"].is_none() => ("not counted", "Another body armor worn is better; armor doesn't stack, so this one doesn't add to Defense Rating (Core p.266)"),
-        "not counted" => ("not counted", "Only so many shields count toward Defense Rating (Advanced options; default 3), and better ones are in use"),
+        "not counted" => ("not counted", "Only so many shields count toward Defense Rating (Advanced options > Game master's rulings; default 3), and better ones are in use"),
         "adds" => ("adds to DR", "Adds its Defense to the best body armor's (helmets, shields in use (at most two, Body Shop p.49), accessories and cumulative armor, Core p.266)"),
         _ => return,
     };
@@ -1517,8 +1517,12 @@ fn extras(app: &mut App, ui: &mut Ui) {
             }
         });
     }
-    ui.group(|ui| {          // the game master's ruling (user's request, Dec 2026): how many shields count toward Defense Rating
-        ui.strong("Shields (game master's ruling)");
+    // Game master's rulings (user's request, Dec 2026): table rulings that change the rules; the first is how many shields count toward
+    // Defense Rating
+    ui.group(|ui| {
+        ui.strong("Game master's rulings");
+        ui.hint("Rulings your game master makes that change the rules. Each one applies to this character only.");
+        ui.label("Shields");
         ui.horizontal(|ui| {
             ui.label("Shields counting toward Defense Rating");
             if let Some(v) = int_value_b(ui, rules::shield_max(&app.ch), 0, 9,
@@ -1527,6 +1531,30 @@ fn extras(app: &mut App, ui: &mut Ui) {
             }
         });
         ui.hint(format!("At most {} wrist shields either way. Default 3; Body Shop p.49 says two.", rules::WRIST_MAX));
+    });
+    // the optional rules (builder/gm_rules.py; user's request, Dec 2026): off by default, a checkbox each with its explanation, and
+    // Turn all on / Turn all off
+    ui.group(|ui| {
+        ui.strong("Optional rules");
+        let rules_ = rules::gm_rules();
+        let on = rules_.iter().filter(|g| rules::gm_on(&app.ch, g["key"].s())).count();
+        ui.horizontal(|ui| {
+            ui.label(format!("{on} of {} optional rules on", rules_.len()));
+            if ui.button("Turn all on").tip("Turns every optional rule below on").clicked() { set_all_gm(&mut app.ch, true); }
+            if ui.button("Turn all off").tip("Back to the book: every optional rule off").clicked() { set_all_gm(&mut app.ch, false); }
+        });
+        ui.hint("Optional rules your game master uses, all off by default. \"Changes the build\" rules change what the builder works out; \
+                 \"shows figures\" rules add figures to the Summary page and the printed sheet; the others are for play at the table and \
+                 are only listed on the printed sheet.");
+        let mut sec = "";
+        for g in rules_ {
+            if g["section"].s() != sec { sec = g["section"].s(); ui.label(sec); }
+            let key = g["key"].s();
+            let mut b = rules::gm_on(&app.ch, key);
+            if ui.checkbox(&mut b, &format!("{} ({})", g["title"].s(), g["src"].s())) { set_gm(&mut app.ch, key, b); }
+            let kind = match g["kind"].s() { "calc" => "Changes the build.", "show" => "Shows figures.", _ => "For play at the table." };
+            ui.hint(format!("{} {kind}", g["text"].s()));
+        }
     });
     ui.group(|ui| {
         ui.strong("Shadowrun Missions play (Missions Guide v2.4 p.11, Spending Karma)");
@@ -1607,6 +1635,14 @@ fn summary(app: &mut App, ui: &mut Ui) {
                 }
             });
         });
+        if !r["gm_show"].l().is_empty() {          // figures for the game master's optional rules (Advanced options)
+            ui.group(|ui| {
+                ui.strong("Optional rules (Advanced options)");
+                ui.grid(false, |ui| {
+                    for x in r["gm_show"].l() { ui.label(x[0].s()); ui.label(x[1].s()); ui.end_row(); }
+                });
+            });
+        }
         ui.group(|ui| {
             ui.strong("Validation");
             ui.grid(true, |ui| {
@@ -1896,4 +1932,20 @@ pub fn export(app: &mut App, what: &str) {
         }
         _ => app.info("Rules built in", crate::sheet::RULES_TEXT),
     }
+}
+
+/// one optional rule on or off; with every rule on (`gm_all`, e.g. from a file), the others stay on as their own choice
+pub(crate) fn set_gm(ch: &mut V, key: &str, on: bool) {
+    if ch["gm_all"].truthy() { set_all_gm(ch, true); }
+    if !ch["gm_rules"].is_dict() { ch.set("gm_rules", V::dict()); }
+    if on { ch["gm_rules"].set(key, true); } else { ch["gm_rules"].dm().shift_remove(key); }
+    if key == "soak_armor" { ch.set("soak_armor", false); }          // the older field
+}
+/// Turn all on / Turn all off
+pub(crate) fn set_all_gm(ch: &mut V, on: bool) {
+    let mut d = V::dict();
+    if on { for g in rules::gm_rules() { d.set(g["key"].s(), true); } }
+    ch.set("gm_rules", d);
+    ch.set("gm_all", false);
+    ch.set("soak_armor", false);
 }

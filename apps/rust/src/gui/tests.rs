@@ -1375,3 +1375,95 @@ fn going_mundane_removes_magic() {
     assert_eq!(app.ch["magic_type"].py(), "Mundane");
     assert_eq!((app.ch["skills"]["Astral"]["pts"].int(), app.ch["attributes"]["Magic/Resonance"]["adj"].int()), (2, 1));
 }
+
+/// Damage Resistance (soak, Core p.105): Body; bone lacing / density add against physical damage only; Stone Bones +1 die; the game
+/// master's ruling `soak_armor` (off by default) rolls the armor part of Defense Rating instead of Body when it's above 0
+#[test]
+fn soak_body_and_armor_ruling() {
+    setup();
+    let mut ch = rules::new_character();
+    ch.set("metatype", "Human");
+    ch["attributes"]["Body"].set("adj", 0); ch["attributes"]["Body"].set("pts", 3);
+    let row = |n: &str, r: V| d! {"name" => n, "rating" => r, "qty" => "", "grade" => "", "capacity" => false, "contents" => "", "label" => "", "in_play" => false};
+    let soak = |ch: &V| { let r = rules::compute(ch); (r["derived"]["Damage Resistance vs Physical (soak)"].int(), r["derived"]["Damage Resistance vs Stun (soak)"].int(),
+                                                       r["attrs"]["Body"]["augmented"].int(), r["armor_defense"].int()) };
+    let (p, s, body, _) = soak(&ch);
+    assert_eq!((p, s), (body, body), "by the book: Body");
+    ch["gear"].push(row("Bone lacing (titanium)", V::from("")));
+    ch["gear"].push(row("Armor jacket", V::from("")));
+    ch["positive"].push(d! {"name" => "Stone Bones", "detail" => "", "level" => "", "override" => ""});
+    let (p, s, body, _) = soak(&ch);
+    assert_eq!((p, s), (body + 3, body + 1), "titanium lacing +2 vs physical only, Stone Bones +1 both");
+    ch.set("soak_armor", true);
+    let (p, s, _, armor) = soak(&ch);
+    assert!(armor > 0);
+    assert_eq!((p, s), (armor - 2 + 3, armor - 2 + 1), "the ruling: armor's DR instead of Body (not the lacing's own +2, Core p.287)");
+    assert!(rules::compute(&ch)["derived_how"]["Damage Resistance vs Physical (soak)"].s().contains("game master's ruling"));
+    ch["gear"][1].set("worn", false);
+    let (p, _, body, armor) = soak(&ch);
+    assert_eq!((armor, p), (2, body + 3), "no armor worn: back to Body (bone lacing's +2 Defense isn't armor)");
+}
+
+/// The game master's optional rules (builder/gm_rules.py; user's request, Dec 2026): all off by default; Turn all on / off; the
+/// rules that change the build (condition monitors, Loyalty 0 contacts, Group Membership, alternate SIN qualities, banned options,
+/// expanded specializations) and the figures the "show" rules add
+#[test]
+fn gm_optional_rules() {
+    setup();
+    let mut ch = rules::new_character();
+    ch.set("metatype", "Human");
+    ch["attributes"]["Body"].set("adj", 0); ch["attributes"]["Body"].set("pts", 5);          // Body 6
+    let r = rules::compute(&ch);
+    let n_rules = rules::gm_rules().len();
+    assert!(n_rules > 40 && r["gm_in_use"].l().is_empty() && r["gm_show"].l().is_empty(), "all off by default");
+    assert_eq!(r["derived"]["Physical boxes"].int(), 11, "8 + 6/2");
+    let karma0 = r["karma"]["remaining"].clone();
+    // Turn all on / Turn all off
+    pages::set_all_gm(&mut ch, true);
+    let r = rules::compute(&ch);
+    assert_eq!(r["gm_in_use"].l().len(), n_rules);
+    assert_eq!(r["derived"]["Physical boxes"].int(), 12, "alternative condition monitors: 6 + Body");
+    assert!(r["derived_how"]["Physical boxes"].s().contains("optional rule"));
+    assert!(r["gm_show"].l().iter().any(|x| x[0].s() == "Bleeding threshold" && x[1].s().contains("more than 6")));
+    pages::set_all_gm(&mut ch, false);
+    assert!(rules::compute(&ch)["gm_in_use"].l().is_empty());
+    // one rule at a time; with every rule on from a file (gm_all), switching one off keeps the others
+    ch.set("gm_all", true);
+    pages::set_gm(&mut ch, "bleeding", false);
+    let r = rules::compute(&ch);
+    assert_eq!(r["gm_in_use"].l().len(), n_rules - 1);
+    pages::set_all_gm(&mut ch, false);
+    // Loyalty 0 contacts: 1 Karma each, no contact points, up to Charisma + 2
+    ch["contacts"].push(d! {"name" => "Barkeep", "role" => "bar", "connection" => 1, "loyalty" => 0});
+    let st = |ch: &V| rules::compute(ch)["contacts"][0]["status"].py();
+    assert_eq!(st(&ch), "Connection and Loyalty at least 1");
+    pages::set_gm(&mut ch, "loyalty0", true);
+    let r = rules::compute(&ch);
+    assert_eq!((st(&ch), r["contact_pts"].int()), ("OK".to_string(), 0));
+    assert_eq!(&karma0 - &r["karma"]["remaining"], V::Int(1), "1 Karma");
+    for i in 0..4 { ch["contacts"].push(d! {"name" => format!("L{i}"), "role" => "x", "connection" => 1, "loyalty" => 0}); }
+    assert_eq!(st(&ch), "At most Charisma + 2 Loyalty 0 contacts", "Charisma 1: at most 3");
+    ch.set("contacts", V::list());
+    // Group Membership: needs its rule; 2 Karma per level off each initiation grade
+    ch.set("magic_type", "Adept"); ch.set("initiation", 2);
+    let cost = |ch: &V| rules::compute(ch)["init_cost"].int();
+    assert_eq!(cost(&ch), 23);
+    ch["positive"].push(d! {"name" => "Group Membership", "detail" => "", "level" => 2, "override" => ""});
+    let qst = |ch: &V| rules::compute(ch)["positive"][0]["status"].py();
+    assert!(qst(&ch).starts_with("Optional rule"));
+    pages::set_gm(&mut ch, "group_membership", true);
+    assert_eq!((qst(&ch), cost(&ch)), ("OK".to_string(), 23 - 2 * 2 * 2));
+    // banned options: Infected flagged
+    ch["positive"].push(d! {"name" => "Infected: Ghoul", "detail" => "", "level" => "", "override" => ""});
+    let ist = |ch: &V| rules::compute(ch)["positive"][1]["status"].py();
+    assert!(!ist(&ch).starts_with("Banned"));
+    pages::set_gm(&mut ch, "banned_options", true);
+    assert!(ist(&ch).starts_with("Banned"));
+    let nst = |ch: &V| rules::compute(ch)["negative"][0]["status"].py();
+    // Criminal SINner (alternate SIN qualities): 3 more contact points
+    ch.set("negative", V::List(vec![d! {"name" => "SINner (Criminal)", "detail" => "", "level" => "", "override" => ""}]));
+    assert!(nst(&ch).starts_with("Optional rule"));
+    let avail0 = rules::compute(&ch)["contact_avail"].int();
+    pages::set_gm(&mut ch, "alt_sin", true);
+    assert_eq!((nst(&ch), rules::compute(&ch)["contact_avail"].int()), ("OK".to_string(), avail0 + 3));
+}
