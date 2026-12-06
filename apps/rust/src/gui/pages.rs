@@ -1009,6 +1009,9 @@ fn gear(app: &mut App, ui: &mut Ui) {
             if armor_t { ui.strong("Worn"); }
             let weap_t = GEAR_GROUPS[gi] == "Weapons";          // the Weapons table: what's in use (a shield counts toward Defense Rating only then)
             if weap_t { ui.strong("In use"); }
+            // a table holding a wrist shield: deployed or not (Body Shop p.49: +4 Defense Rating while deployed)
+            let wrist_t = (0..app.ch["gear"].len()).any(|k| grp[k] == gi && shown[k] && app.ch["gear"][k]["name"].s() == rules::WRIST_SHIELD);
+            if wrist_t { ui.strong("Deployed"); }
             for h in ["Skill / contents", "Status", "Avail", "Total", "Essence", "Unit cost", "DV", "AR", "Bought in play", "Area", "Book / page", "Notes", ""] { ui.strong(h); }
             ui.end_row();
             for i in 0..app.ch["gear"].len() {
@@ -1084,6 +1087,18 @@ fn gear(app: &mut App, ui: &mut Ui) {
                         ui.horizontal(|ui| {
                             changed = ui.checkbox(&mut b, "");
                             ui.tip_last(tip);
+                            dr_hint(ui, &rr_);
+                        });
+                        if changed { app.ch["gear"][i].set("worn", b); }
+                    }
+                }
+                if wrist_t {
+                    if nm != rules::WRIST_SHIELD { ui.label(""); } else {
+                        let mut b = rules::is_worn(&x);
+                        let mut changed = false;
+                        ui.horizontal(|ui| {
+                            changed = ui.checkbox(&mut b, "");
+                            ui.tip_last("Deployed: its +4 counts toward Defense Rating (Body Shop p.49; a Minor Action to deploy, a Major Action to retract)");
                             dr_hint(ui, &rr_);
                         });
                         if changed { app.ch["gear"][i].set("worn", b); }
@@ -1263,7 +1278,7 @@ fn dr_hint(ui: &mut Ui, r: &V) {
     let (t, tip) = match r["dr_note"].s() {
         "used" => ("used for DR", "The best body armor worn: it counts toward Defense Rating (armor doesn't stack, Core p.266)"),
         "not counted" => ("not counted", "Another body armor worn is better; armor doesn't stack, so this one doesn't add to Defense Rating (Core p.266)"),
-        "adds" => ("adds to DR", "Adds its Defense to the best body armor's (helmets, shields in use, accessories and cumulative armor, Core p.266)"),
+        "adds" => ("adds to DR", "Adds its Defense to the best body armor's (helmets, shields in use (at most two, Body Shop p.49), accessories and cumulative armor, Core p.266)"),
         _ => return,
     };
     ui.hint(t); ui.tip_last(tip);

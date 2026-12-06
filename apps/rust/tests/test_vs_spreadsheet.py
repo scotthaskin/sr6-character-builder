@@ -231,6 +231,8 @@ def write(ch, path):
         ws = wb[sh]
         ws[f"A{r}"] = it["name"]; ws[f"B{r}"] = blank(it["rating"]); ws[f"C{r}"] = blank(it["qty"]); ws[f"D{r}"] = blank(it["grade"])
         ws[f"E{r}"] = ("No" if it.get("worn") is False else pick_yes(r)) if sh in ("Gear - Armor", "Gear - Weapons") else "Yes" if it["capacity"] else None; ws[f"W{r}"] = blank(rules.sin_name(it) if it["name"] == "Fake SIN" else it["contents"]); ws[f"Z{r}"] = "Yes" if it["in_play"] else None          # Armor tab: E = worn; Weapons tab: E = in use
+        if sh == "Gear - Ware" and it["name"] == "Wrist shield":          # Ware tab CR: deployed (Body Shop p.49)
+            ws[f"CR{r}"] = "No" if it.get("worn") is False else pick_yes(r)
         locs.append((sh, r))
     G = wb["Gear - Summary"]
     G["C5"] = blank(ch["lifestyle"]); G["C6"] = ch["months"]

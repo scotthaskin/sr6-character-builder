@@ -34,7 +34,7 @@ _ARMOR = {  # Firing Squad p.55 summary table
     "Securetech AAS": (1, "–1", 2, 3, "", 500, "; Cumulative: DR adds to other worn armor"),
     "Sleeping Tiger": (3, "+5", 6, 4, "", 4500, ""), "Summit Suit": (3, "+4", 6, 5, "", 2400, " (p.52; the p.55 table says Social +5, 2,600¥)"),
     "Synergist Business Line": (2, "+3", 4, 4, "", 1900, ""), "Synthleather Jacket": (1, "–2", 3, 1, "", 300, ""),
-    "Ballistic Mask": (1, "–2", 4, 2, "", 200, ""), "Mil-Spec Armor (Light)": (8, "–6", 10, 9, "I", 17000, ""),
+    "Ballistic Mask": (1, "–2", 4, 2, "", 200, "; Cumulative: DR adds to other worn armor, but not to a helmet"), "Mil-Spec Armor (Light)": (8, "–6", 10, 9, "I", 17000, ""),
     "Mil-Spec Armor (Medium)": (9, "–7", 12, 9, "I", 22000, ""), "Mil-Spec Helmet": (2, "–4", 8, 9, "I", 12000, ""),
     "Mystic Tough": (4, "–2", 6, 6, "L", 11000, "; Mystic Weave 2; –4 dice pool on the wearer's own magic"),
     "MEMS Tactical Armor Vest": (3, "–2", 20, 2, "", 900, ""),
@@ -197,6 +197,8 @@ _AI_CODEMODS = {"Active Signal Filter": "0.1", "ECM Integration": "0.1", "Contro
 
 PAGES = {
     # cited pages that pointed at a contents page or an NPC stat block: page of the item's entry instead
+    # Firing Squad: the AAS's entry is on p.49 and Mil-Spec Armor's (incl. the helmet) starts on p.47; p.55 is the summary table
+    "Securetech AAS": 49, "Mil-Spec Armor (Light)": 47, "Mil-Spec Armor (Medium)": 47, "Mil-Spec Helmet": 47,
     "Colt Manhunter": 254, "Grenade, high explosive": 263, "Grenade, stun": 263, "Grenade, fragmentation": 263, "Grenade, gas": 263,
     "Grenade, smoke/thermal": 263, "Flash-pak": 263, "Ruger 101": 256, "Containment manacles": 278,
     "Armed Aztechnology Nightrunner PACK": 66, "Armed Samuvani Criscraft Otter PACK": 66, "Armed Small Rotor Drone PACK": 67,

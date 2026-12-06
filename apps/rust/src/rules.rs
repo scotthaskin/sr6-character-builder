@@ -167,6 +167,18 @@ pub fn is_pair(name: &str) -> bool { let g = limb_group(name); g == "eyes" || g 
 /// a row the character can have only one of, with no quantity: a pair of eyes / ears, the torso, the skull
 pub fn is_single(name: &str) -> bool { matches!(limb_group(name).as_str(), "eyes" | "ears" | "torso" | "skull") }
 /// gear whose quantity is always 1 (builder/qty_one.py, user's choice Dec 2026): treatments, implants and services had once
+/// gear adding to Defense Rating on top of body armor: (group, message, how many may count) (build.py DR_GROUP)
+pub fn dr_group(name: &str) -> Option<(String, String, i64)> {
+    let g = &data().data["dr_group"][name];
+    if g.is_list() { Some((g[0].py(), g[1].py(), g[2].int())) } else { None }
+}
+/// Body Shop p.49: +4 Defense Rating while deployed, one per arm, at most two shields count
+pub const WRIST_SHIELD: &str = "Wrist shield";
+/// a row counts as worn / in use for the DR groups: the Armor and Weapons tabs' choice, a wrist shield deployed; other implants always
+fn dr_worn(item: &V) -> bool {
+    let tab = data().area_tab.get_or(data().gear[item["name"].s()]["area"].s(), V::from("Misc"));
+    !(["Armor", "Weapons"].contains(&tab.s()) || item["name"].s() == WRIST_SHIELD) || is_worn(item)
+}
 pub fn is_qty_one(name: &str) -> bool {
     static SET: std::sync::OnceLock<std::collections::HashSet<String>> = std::sync::OnceLock::new();
     SET.get_or_init(|| data().data["qty_one"].l().iter().map(|v| v.py()).collect()).contains(name)
@@ -784,7 +796,8 @@ struct Ctx { manual: bool, adapsin: bool, incompat: V, names: V, recorders: V, s
              fit_clash: BTreeMap<usize, String>, fit_attrs: (V, V),
              cap: BTreeMap<usize, (V, V)>, cap_clash: BTreeMap<usize, String>, on: BTreeMap<usize, usize>,
              groups: BTreeMap<String, usize>, sides: BTreeMap<(String, String), usize>,
-             limb: BTreeMap<usize, (V, V)>, limb_clash: BTreeMap<usize, String> }
+             limb: BTreeMap<usize, (V, V)>, limb_clash: BTreeMap<usize, String>, dr: BTreeMap<String, i64>,
+             wrist: BTreeMap<String, usize> }
 
 fn rated(txt: &str, rating: &V) -> String {          // "(Rating/2)P" -> the chosen rating filled in, rounded up (Core p.250 bows)
     if txt.is_empty() || *rating <= 0 { return txt.to_string(); }
@@ -815,7 +828,8 @@ fn gear_row(item: &V, ch: &V, ctx: &Ctx, i: usize) -> V {
     // without the choice is worn; something fitted to armor goes with it
     // (the Armor tab's gear; shields on the Weapons tab always count, as in the spreadsheet)
     // weapons and shields: in use (same field); only a shield's counts for Defense Rating (Weapons tab, user's request Dec 2026)
-    let worn = !["Armor", "Weapons"].contains(&dt.area_tab.get_or(g["area"].s(), V::from("Misc")).s()) || is_worn(ctx.on.get(&i).map(|&h| &ch["gear"][h]).unwrap_or(item));
+    let worn = if item["name"].s() == WRIST_SHIELD { is_worn(item) }          // deployed (it sits in a cyberarm, which has no choice)
+        else { !["Armor", "Weapons"].contains(&dt.area_tab.get_or(g["area"].s(), V::from("Misc")).s()) || is_worn(ctx.on.get(&i).map(|&h| &ch["gear"][h]).unwrap_or(item)) };
     let host_qty = ctx.on.get(&i).map(|&h| { let hv = &ch["gear"][h]["qty"]; if hv.blank() || (hv.is_num() && hv.num() == 0.0) { V::Int(1) } else { n(hv) } }).unwrap_or(V::Int(1));
     let gcat = g["cat"].s().to_string();
     let ware = has(&WARE_CATS, &gcat);
@@ -894,6 +908,10 @@ fn gear_row(item: &V, ch: &V, ctx: &Ctx, i: usize) -> V {
         else if (group == "torso" || group == "skull") && (qty > 1 || ctx.groups.get(&group).copied().unwrap_or(0) > 1) { format!("Only one cyber{group}") }
         // treatments, implants and services had once: one per row (qty_one.py)
         else if qty > 1 && is_qty_one(&name) { "One per row (no quantity)".into() }
+        // gear adding to Defense Rating: one of each group worn / in use (helmets / mask, shields, each cumulative armor, dermal plating / orthoskin)
+        // a wrist shield: one per arm (Body Shop p.49; contents = the cyberarm it's in)
+        else if name == WRIST_SHIELD && !contents.is_empty() && ctx.wrist.get(&contents.to_lowercase()).copied().unwrap_or(0) > 1 { "Only one wrist shield per arm (Body Shop p.49)".into() }
+        else if let Some((_, msg, _)) = dr_group(&name).filter(|(dg, _, mx)| dr_worn(item) && ctx.dr.get(dg).copied().unwrap_or(0) > *mx) { msg }
         else if !hw && !inj && !sin_id && acc.is_none() && !go && !gos && !sided && !contents.is_empty() {
             "Skill / contents only for hardwires, recorders, auto-injectors, fake SINs / licenses, weapon accessories, vehicle mods".into() }
         else if hw && !dt.skill.has(&contents) { "Pick a skill".into() }
@@ -983,9 +1001,10 @@ fn derived_how(r: &V, a: &V, neg: &[V], meta: &V, bt: &V, dermal: bool, defectiv
     }
     for x in &found {
         let (nm, c) = (x["name"].s(), x["cat"].s());
-        if !x["worn"].truthy() && (c == "Armor" || c == "Armor Accessory" || c == "Melee") && x["defense"].truthy() { lines.push(format!("{nm} +{}: not counted (not {})", fmt_num(&x["defense"]), if c == "Melee" { "in use" } else { "worn" })); }
+        if !x["worn"].truthy() && (c == "Armor" || c == "Armor Accessory" || c == "Melee" || nm == WRIST_SHIELD) && x["defense"].truthy() {
+            lines.push(format!("{nm} +{}: not counted (not {})", fmt_num(&x["defense"]), if nm == WRIST_SHIELD { "deployed" } else if c == "Melee" { "in use" } else { "worn" })); }
         else if has(&CUMULATIVE_ARMOR, nm) && x["defense"].truthy() { lines.push(format!("{nm} +{} (adds to body armor)", fmt_num(&x["defense"]))); }
-        else if (c == "Armor Accessory" || c == "Melee") && x["defense"].truthy() { lines.push(format!("{nm} +{}", fmt_num(&x["defense"]))); }
+        else if (c == "Armor Accessory" || c == "Melee" || nm == WRIST_SHIELD) && x["defense"].truthy() { lines.push(format!("{nm} +{}", fmt_num(&x["defense"]))); }
         else if has(&DR_BY_RATING, nm) && x["rating"].truthy() { lines.push(format!("{nm} +{} (its Rating)", fmt_num(&x["rating"]))); }
     }
     if dermal { lines.push("Dermal Deposits +1".into()); }
@@ -1075,10 +1094,19 @@ pub fn compute(ch0: &V) -> V {
         let side = it["contents"].py().to_lowercase();
         if !it["contents"].is_none() && !side.is_empty() { *limb_counts.1.entry((side, gname)).or_default() += 1; }
     }
+    // worn rows per Defense Rating group
+    let mut dr: BTreeMap<String, i64> = BTreeMap::new();          // worn / in use x quantity (blank = 1), as the sheet's column CQ
+    let mut wrist: BTreeMap<String, usize> = BTreeMap::new();     // wrist shields per cyberarm
+    for it in gear_l {
+        if let Some((g, _, _)) = dr_group(it["name"].s()) {
+            if dr_worn(it) { *dr.entry(g).or_default() += if it["qty"].blank() { 1 } else { n(&it["qty"]).int() }; }
+        }
+        if it["name"].s() == WRIST_SHIELD && !it["contents"].py().replace("None", "").is_empty() { *wrist.entry(it["contents"].py().to_lowercase()).or_default() += 1; }
+    }
     let ctx = Ctx { manual, adapsin: ware_names.contains(&"Adapsin Therapy".to_string()), incompat, names, recorders: recorders.clone(), sins, hosts,
                     go: go_count(&ch, GO_ATTR), gos: go_count(&ch, GO_SKILL), mount_clash: mount_clashes(&ch, &mounted),
                     fit_clash: fit_clashes(&ch), fit_attrs: custom_fit_attrs(&ch, manual), cap: cap_use.0, cap_clash: cap_use.1, on: mounted.clone(),
-                    groups: limb_counts.0, sides: limb_counts.1, limb: limb_use.0, limb_clash: limb_use.1 };
+                    groups: limb_counts.0, sides: limb_counts.1, limb: limb_use.0, limb_clash: limb_use.1, dr, wrist };
     let mut rows: Vec<V> = gear_l.iter().enumerate().map(|(i, it)| gear_row(it, &ch, &ctx, i)).collect();
     for x in rows.iter_mut() { x.set("on", V::None); }
     for (&i, &j) in &mounted { rows[i].set("on", j); }
@@ -1167,15 +1195,16 @@ pub fn compute(ch0: &V) -> V {
     for k in 0..rows.len() {
         let x = &rows[k];
         if !(x["found"].truthy() && x["worn"].truthy() && x["defense"] > 0
-             && (x["tab"].s() == "Armor" || (x["tab"].s() == "Weapons" && x["cat"].s() == "Melee"))) { continue; }
+             && (x["tab"].s() == "Armor" || (x["tab"].s() == "Weapons" && x["cat"].s() == "Melee") || x["name"].s() == WRIST_SHIELD)) { continue; }
         let note = if x["cat"].s() == "Armor" && !has(&CUMULATIVE_ARMOR, x["name"].s()) { if Some(k) == used { "used" } else { "not counted" } }
-                   else if ["Armor", "Armor Accessory", "Melee"].contains(&x["cat"].s()) { "adds" } else { continue };
+                   else if ["Armor", "Armor Accessory", "Melee"].contains(&x["cat"].s()) || x["name"].s() == WRIST_SHIELD { "adds" } else { continue };
         rows[k].set("dr_note", note);
     }
     let armor = best.unwrap_or(V::Int(0))
         + pysum(rows.iter().filter(|x| x["found"].truthy() && x["worn"].truthy() && has(&CUMULATIVE_ARMOR, x["name"].s())).map(|x| &x["defense"]))
         + pysum(rows.iter().filter(|x| x["found"].truthy() && x["worn"].truthy() && (x["cat"].s() == "Armor Accessory" || x["cat"].s() == "Melee")).map(|x| &x["defense"]))
-        + pysum(rows.iter().filter(|x| x["found"].truthy() && has(&DR_BY_RATING, x["name"].s())).map(|x| &x["rating"]));
+        + pysum(rows.iter().filter(|x| x["found"].truthy() && has(&DR_BY_RATING, x["name"].s())).map(|x| &x["rating"]))
+        + pysum(rows.iter().filter(|x| x["found"].truthy() && x["worn"].truthy() && x["name"].s() == WRIST_SHIELD).map(|x| &x["defense"]));          // deployed (Body Shop p.49)
     r.set("gear", V::List(rows.clone()));
     r.set("adapsin", ctx.adapsin);
     r.set("gear_cost", gear_cost);

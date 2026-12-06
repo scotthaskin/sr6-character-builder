@@ -1250,3 +1250,39 @@ fn only_worn_armor_counts() {
     assert_eq!(app.r["armor_defense"].int(), 4, "shield not in use");
     assert!(app.r["derived_how"]["Defense Rating (Body + armor)"].s().contains("Riot shield +2: not counted (not in use)"));
 }
+
+#[test]
+fn one_of_each_dr_item_worn() {
+    setup();
+    let mut app = App::new(None);
+    let row = |n: &str| d! {"name" => n, "rating" => "", "qty" => "", "grade" => "", "capacity" => false, "contents" => "", "label" => "", "in_play" => false};
+    for n in ["Helmet", "Ballistic Mask", "Riot shield", "Ballistic shield"] { app.ch["gear"].push(row(n)); }
+    app.after_change();
+    let st = |app: &App, i: usize| app.r["gear"][i]["status"].py();
+    assert_eq!(st(&app, 0), "Only one helmet or ballistic mask can be worn (they don't stack)", "the mask doesn't stack with a helmet (Firing Squad p.47)");
+    assert_eq!(st(&app, 2), "OK", "two shields may count (Body Shop p.49)");
+    // a deployed wrist shield is a third: all three flagged; retracted it's fine and adds nothing
+    app.ch["gear"].push(d! {"name" => "Wrist shield", "rating" => "", "qty" => "", "grade" => "", "capacity" => false, "contents" => "", "label" => "", "in_play" => false});
+    app.after_change();
+    let shield_msg = "At most two shields can count toward Defense Rating (Body Shop p.49)";
+    for i in [2, 3, 4] { assert_eq!(st(&app, i), shield_msg); }
+    let dr_out = app.r["armor_defense"].int();
+    app.ch["gear"][4].set("worn", false); app.after_change();
+    assert_eq!(st(&app, 4), "OK");
+    assert_eq!(app.r["armor_defense"].int(), dr_out - 4, "retracted: its +4 doesn't count");
+    assert!(app.r["derived_how"]["Defense Rating (Body + armor)"].s().contains("Wrist shield +4: not counted (not deployed)"));
+    // owning a spare is fine: take one of each off
+    app.ch["gear"][0].set("worn", false); app.ch["gear"][3].set("worn", false); app.after_change();
+    for i in 0..5 { assert_eq!(st(&app, i), "OK"); }
+    // one wrist shield per arm
+    app.ch["gear"].push(d! {"name" => "Cyberlimb: Arm (obvious)", "rating" => "", "qty" => "", "grade" => "", "capacity" => false, "contents" => "Left", "label" => "", "in_play" => false});
+    app.ch["gear"][4].set("contents", "Cyberlimb: Arm (obvious)");
+    app.ch["gear"].push(d! {"name" => "Wrist shield", "rating" => "", "qty" => "", "grade" => "", "capacity" => false, "contents" => "Cyberlimb: Arm (obvious)", "label" => "", "in_play" => false, "worn" => false});
+    app.after_change();
+    assert_eq!(st(&app, 4), "Only one wrist shield per arm (Body Shop p.49)");
+    assert_eq!(st(&app, 6), "Only one wrist shield per arm (Body Shop p.49)");
+    // two worn in one row
+    app.ch["gear"].lm().truncate(5); app.ch["gear"][4].set("contents", "");
+    app.ch["gear"][1].set("qty", 2); app.after_change();
+    assert_eq!(st(&app, 1), "Only one helmet or ballistic mask can be worn (they don't stack)");
+}

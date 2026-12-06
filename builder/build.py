@@ -40,6 +40,22 @@ import incompat as INC_
 from cap_parts import CAP_KIND, HOST_ACCEPTS, CAP_KIND_LABEL
 LIMB_INC = {a_: f"Cyberlimb attribute increase ({a_})" for a_ in ("Strength", "Agility")}          # Core p.289          # which ware fits which Capacity host (Body Shop p.46)
 from qty_one import QTY_ONE      # gear whose quantity is always 1 (user's choice, Dec 2026)
+# Gear that adds to Defense Rating on top of body armor: one of each group worn / in use at a time (user's request, Dec 2026; armor
+# doesn't stack unless noted, Core p.266). Helmets and the Ballistic Mask are one group: the mask's Cumulative quality excludes helmets
+# (Firing Squad p.47). The two cumulative armors may be worn together (each is cumulative with other worn armor, p.49-50), one of each.
+# Dermal plating and orthoskin are implants (always "worn"), already incompatible with each other (Core p.287, 293).
+# Shields: Defense Rating never benefits from more than two at once, hand-held or wrist shields (Body Shop p.49): max 2.
+_DR_HEAD = "Only one helmet or ballistic mask can be worn (they don't stack)"
+_DR_SHIELD = "At most two shields can count toward Defense Rating (Body Shop p.49)"
+DR_GROUP = {
+    "Helmet": ("head", _DR_HEAD), "Full body armor helmet": ("head", _DR_HEAD), "Mil-Spec Helmet": ("head", _DR_HEAD), "Ballistic Mask": ("head", _DR_HEAD),
+    "Ballistic shield": ("shield", _DR_SHIELD, 2), "Riot shield": ("shield", _DR_SHIELD, 2), "Wrist shield": ("shield", _DR_SHIELD, 2),
+    "Securetech AAS": ("aas", "Only one Securetech AAS can be worn"),
+    "SecureTech Invisi-Shield Armor": ("invisi", "Only one SecureTech Invisi-Shield can be worn"),
+    "Dermal plating": ("dermal", "Only one dermal plating or orthoskin"), "Orthoskin": ("dermal", "Only one dermal plating or orthoskin"),
+}
+DR_GROUP = {k_: (v_ + (1,))[:3] for k_, v_ in DR_GROUP.items()}          # (group, message, how many may count)
+WRIST_SHIELD = "Wrist shield"          # Body Shop p.49: +4 Defense Rating while deployed; one per arm
 from mounts import MOUNTS        # weapon accessory mounts (Core p.260-262, Deadly Arts p.64)
 from vmods import (VMOD_SLOTS, VMOD_HARDPOINTS, VEHICLES_ONLY, EXTRA_HARDPOINTS, NO_EXTRA_HARDPOINTS, SMALL_HARDPOINT_ONLY, BODY_RATED,
                    RATING_MAX_HALF_BODY, RATING_MAX_2X_BODY, VMOD_EXCLUSIVE, STAT_MAX_9, DRONE_AREAS_ALLOWED, HOST_PRICED,
@@ -619,6 +635,9 @@ GEAR = AUDIT.apply(GEAR, _PAGES)          # audit fixes against the PDFs (audit_
 # bonus / notes fixes after the audit, which adds items of its own (e.g. the Body Shop transgenics)
 GEAR = [g_[:14] + _BONUS_FIX[g_[0]] + g_[19:] if g_[0] in _BONUS_FIX else g_ for g_ in GEAR]
 GEAR = [g_[:19] + (_NOTE_FIX[g_[0]],) + g_[20:] if g_[0] in _NOTE_FIX else g_ for g_ in GEAR]
+# the wrist shield's +4 Defense Rating while deployed (Body Shop p.49): the parser read none
+GEAR = [g_[:13] + (4,) + g_[14:19] + ("+4 Defense Rating while deployed (a Minor Action; a Major Action to retract); one per arm; "
+                                       "at most two shields count",) + g_[20:] if g_[0] == WRIST_SHIELD else g_ for g_ in GEAR]
 _PAGES.update(AUDIT.PAGES)
 _PAGES.update({m_[0]: m_[8] for m_ in _DC_MODS})
 _PAGES.update({g_[0]: p_ for g_, p_ in _HAND_GEAR})
@@ -767,6 +786,7 @@ LIMB_GROUP = {**{n_: "arm" for n_ in ["Cyberlimb: Arm (obvious)", "Cyberlimb: Ar
               **{f"Cyberears {n_}": "ears" for n_ in ("1", "2", "3", "4", "5", "5 (expanded)", "6 (expanded)")}}
 assert all(any(g_[0] == n_ for g_ in GEAR) for n_ in LIMB_GROUP)
 assert all(any(g_[0] == n_ for g_ in GEAR) for n_ in QTY_ONE), [n_ for n_ in QTY_ONE if not any(g_[0] == n_ for g_ in GEAR)]
+assert all(any(g_[0] == n_ for g_ in GEAR) for n_ in DR_GROUP), [n_ for n_ in DR_GROUP if not any(g_[0] == n_ for g_ in GEAR)]
 # every ware with a Capacity cost has a body-part kind, every ware with Capacity a list of kinds it accepts (cap_parts.py)
 _ware_ = [g_ for g_ in GEAR if g_[1] in ("Cyberware", "Bioware", "Cyberlimb", "Implant Weapon")]
 _capt_ = lambda g_: "" if g_[12] is None else str(g_[12])
@@ -1139,6 +1159,11 @@ for i, v in enumerate(sorted(QTY_ONE)):
     LS[f"BK{4+i}"] = v
 LS.column_dimensions["BK"].width = 30
 QTY1_RNG = f"Lists!$BK$4:$BK${3+len(QTY_ONE)}"
+# BM-BO: gear adding to Defense Rating, one per group worn (DR_GROUP)
+LS["BM3"], LS["BN3"], LS["BO3"], LS["BP3"] = "Adds to DR", "Group", "Only one", "Max"
+for i, (k_, v_) in enumerate(sorted(DR_GROUP.items())):
+    LS[f"BM{4+i}"], LS[f"BN{4+i}"], LS[f"BO{4+i}"], LS[f"BP{4+i}"] = k_, v_[0], v_[1], v_[2]
+DRGRP_T = f"Lists!$BM$4:$BP${3+len(DR_GROUP)}"
 INJ_DOSES = {"Auto-injector": 1, "Expanded reservoir (auto-injector)": 5, "Killswitch (1 dose)": 1}   # Body Shop p.39
 def GLC(col):  # column range in GearList
     return f"GearList!${col}$4:${col}${NG}"
@@ -2049,6 +2074,8 @@ for ws, _AR, F0, L0, T0 in ((ARM, AREA_ROWS_AR, ARF, ARLR, ART), (WP, AREA_ROWS_
                          f'"Used for DR. ","Not counted (armor doesn\'t stack). "),IF(OR(F{r}="Armor",F{r}="Armor Accessory",F{r}="Melee"),"Adds to DR. ","")),"")&')
         if ws is WP:          # a shield in use adds its Defense
             worn_note = f'IF(AND(CB{r}="Yes",N(Q{r})>0,F{r}="Melee"),"Adds to DR. ","")&'
+        if ws is AU:          # a deployed wrist shield adds its Defense
+            worn_note = f'IF(AND(A{r}="{WRIST_SHIELD}",CR{r}<>"No"),"Adds to DR. ","")&'
         fx(ws[f"L{r}"], f'=IF(S{r}=0,"",{worn_note}IF(AND({inj},W{r}<>""),"Loaded: "&W{r}&" x"&({doses})&". ","")&IF(AND(A{r}="Fake license",W{r}<>""),"On SIN: "&W{r}&". ","")&IF(AND({sided},W{r}<>""),W{r}&" side. ","")&IF(AND(OR(F{r}="Weapon Accessory",F{r}="Vehicle Mod",A{r}="{CUSTOM_FIT}",{cap_item},{comm}),W{r}<>""),"On: "&W{r}&". ","")&IF(AND(CC{r}<>"",N(CD{r})>0),"Capacity "&CD{r}&" of "&CC{r}&" used. ",""){limb_note}{comm_note}&IF(AND(Y{r}<>AD{r},AD{r}<>""),"AR includes accessories (base "&AD{r}&"). ","")&IF(BP{r}<>"","With mods: "&BP{r}&". ","")&{grade_note}&{gl("T")}&"")', center=False)
         ws[f"L{r}"].font = F(size=9)
         fx(ws[f"M{r}"], f'=IF(S{r}=0,"",{gl("M")}&"")')
@@ -2113,12 +2140,38 @@ for ws, _AR, F0, L0, T0 in ((ARM, AREA_ROWS_AR, ARF, ARLR, ART), (WP, AREA_ROWS_
         inp(ws[f"Z{r}"])
         fx(ws[f"AA{r}"], f'=IF(AND(Z{r}="Yes",Career!$B$4="Yes",S{r}>0),1,0)')
         ws[f"AA{r}"].font = F(size=8, color="999999")
+        # CP: the row's Defense Rating group (DR_GROUP); worn = column CB on the Armor / Weapons tabs, always elsewhere (implants)
+        fx(ws[f"CP{r}"], f'=IFERROR(VLOOKUP(A{r},{DRGRP_T},2,FALSE()),"")')
+        ws[f"CP{r}"].font = F(size=8, color="999999")
+        if ws in (ARM, WP):
+            _drworn = f'CB{r}="Yes"'
+        elif ws is AU:          # a wrist shield counts while deployed (column CR: No = retracted); other implants always
+            _drworn = f'OR(A{r}<>"{WRIST_SHIELD}",CR{r}<>"No")'
+        else:
+            _drworn = "TRUE()"
+        # CQ: how many of its group this row puts on (worn / in use x quantity); the group's total over the Armor, Weapons and Ware tabs
+        fx(ws[f"CQ{r}"], f'=IF(AND(CP{r}<>"",{_drworn}),{qty},0)')
+        ws[f"CQ{r}"].font = F(size=8, color="999999")
+        _drcount = "+".join(f"SUMIFS('{t_}'!$CQ${a_}:$CQ${b_},'{t_}'!$CP${a_}:$CP${b_},CP{r})"
+                            for t_, a_, b_ in (("Gear - Armor", ARF, ARLR), ("Gear - Weapons", WF, WLR), ("Gear - Ware", AF, ALR)))
+        if ws is AU and r == F0:          # the wrist shield's Deployed? column
+            ws[f"CR{F0-1}"] = "Deployed? (wrist shield; No = retracted)"
+            ws[f"CR{F0-1}"].font = F(bold=True)
+            dv_list(ws, f"CR{F0}:CR{L0}", "=" + LR["Yes/No"], prompt="Wrist shield only (Body Shop p.49): blank or Yes = deployed, its +4 counts "
+                    "toward Defense Rating; No = retracted.")
+            ws.column_dimensions["CR"].width = 16
+        if ws is AU:
+            inp(ws[f"CR{r}"])
         fx(ws[f"R{r}"], (f'=IF(A{r}="","",IF(AND(Z{r}="Yes",Career!$B$4<>"Yes"),"Bought in play: set Creation finished? on the Career tab",IF(S{r}=0,"Not in GearList",IF(ISNUMBER(MATCH(A{r},{INC_KEY},0)),"Incompatible with "&INDEX({INC_B},MATCH(A{r},{INC_KEY},0)),IF(AND(OR(A{r}="Skill hardwires",A{r}="Reflex recorder (Skill)"),W{r}=""),"Choose the skill (column W)",'
                         # an arm / leg / part: one per row, Left or Right in column W
                         f'IF(AND({sided},W{r}=""),"Choose Left or Right",IF(AND({sided},W{r}<>"Left",W{r}<>"Right"),"Left or Right",IF(AND({sided},{qty}>1),"One limb per row (no quantity)",'
                         + limb_ifs +
                         # treatments, implants and services had once: one per row (qty_one.py)
                         f'IF(AND(COUNTIF({QTY1_RNG},A{r})>0,{qty}>1),"One per row (no quantity)",'
+                        # gear adding to Defense Rating: one of each group worn / in use (DR_GROUP; column CP = its group)
+                        # a wrist shield: one per arm (Body Shop p.49; column W = the cyberarm it's in)
+                        f'IF(AND(A{r}="{WRIST_SHIELD}",W{r}<>"",COUNTIFS($A${F0}:$A${L0},"{WRIST_SHIELD}",$W${F0}:$W${L0},W{r})>1),"Only one wrist shield per arm (Body Shop p.49)",'
+                        + (f'IF(AND(CP{r}<>"",{_drworn},{_drcount}>IFERROR(VLOOKUP(A{r},{DRGRP_T},4,FALSE()),99)),VLOOKUP(A{r},{DRGRP_T},3,FALSE()),') +
                         f'IF(AND(A{r}<>"Skill hardwires",A{r}<>"Reflex recorder (Skill)",A{r}<>"Fake SIN",A{r}<>"Fake license",F{r}<>"Weapon Accessory",F{r}<>"Vehicle Mod",A{r}<>"{CUSTOM_FIT}",NOT({cap_item}),NOT({comm}),NOT({sided}),A{r}<>"{GO_ATTR}",A{r}<>"{GO_SKILL}",NOT({inj}),W{r}<>""),"Column W only for hardwires, recorders, auto-injectors, fake SINs / licenses, weapon accessories, vehicle mods",'
                         f'IF(AND(OR(A{r}="Skill hardwires",A{r}="Reflex recorder (Skill)"),ISNA(MATCH(W{r},Skills!$A$4:$A$22,0))),"Pick a skill in column W",'
                         # Genetic Optimization (attribute): one Physical or Mental attribute, each only once (Body Shop p.95)
@@ -2150,7 +2203,7 @@ for ws, _AR, F0, L0, T0 in ((ARM, AREA_ROWS_AR, ARF, ARLR, ART), (WP, AREA_ROWS_
                         f'IF(AND(F{r}="Weapon Accessory",AC{r}="Top or Under",COUNTIFS($F${F0}:$F${L0},"Weapon Accessory",$W${F0}:$W${L0},W{r},$AC${F0}:$AC${L0},"Top or Under")>'
                         f'(COUNTIFS($F${F0}:$F${L0},"Weapon Accessory",$W${F0}:$W${L0},W{r},$AC${F0}:$AC${L0},"Top")=0)+(COUNTIFS($F${F0}:$F${L0},"Weapon Accessory",$W${F0}:$W${L0},W{r},$AC${F0}:$AC${L0},"Under")=0)),"No free top or under mount on "&W{r},'
                         f'IF({gl("V")}<>"{AREA}","Belongs in "&{gl("V")},IF(AND({rmax}>0,OR({rating}<{rmin},{rating}>{rmax})),"Rating "&{rmin}&"-"&{rmax},'
-                        f'IF(AND({rmax}=0,{rating}>0),"No rating",IF(AND(D{r}<>"",NOT({ware})),"Grade only for ware",IF(AND(G{r}>6,AA{r}=0),"Avail "&G{r}&" > 6","OK")))))))))))))))))))))))))))))))))))))))))' + cap_close + ")"))
+                        f'IF(AND({rmax}=0,{rating}>0),"No rating",IF(AND(D{r}<>"",NOT({ware})),"Grade only for ware",IF(AND(G{r}>6,AA{r}=0),"Avail "&G{r}&" > 6","OK")))))))))))))))))))))))))))))))))))))))))' + cap_close + ")))"))
         if ws is CML:          # Commlinks tab: CL Device Rating, CM Data Processing, CN Firewall, from the stats text
             st_ = gl("T")
             fx(ws[f"CL{r}"], f'=IF(S{r}=0,"",IFERROR(VALUE(MID({st_},SEARCH("Device Rating ",{st_})+14,1)),""))')
@@ -2408,7 +2461,9 @@ for ws, _AR, F0, L0, T0 in ((ARM, AREA_ROWS_AR, ARF, ARLR, ART), (WP, AREA_ROWS_
                      + "".join(f'+SUMIFS(Q{F0}:Q{L0},A{F0}:A{L0},"{c_}"{_w})' for c_ in _cum)
                      + f'+SUMIFS(Q{F0}:Q{L0},F{F0}:F{L0},"Armor Accessory"{_w})+SUMIFS(Q{F0}:Q{L0},F{F0}:F{L0},"Melee"{_w})'
                      # dermal plating / orthoskin add their Rating (Core p.287, 293)
-                     + "".join(f'+SUMIF(A{F0}:A{L0},"{d_}",B{F0}:B{L0})' for d_ in ("Dermal plating", "Orthoskin")), bold=True)
+                     + "".join(f'+SUMIF(A{F0}:A{L0},"{d_}",B{F0}:B{L0})' for d_ in ("Dermal plating", "Orthoskin"))
+                     # deployed wrist shields (Body Shop p.49; column CR on the Ware tab)
+                     + (f'+SUMIFS(Q{F0}:Q{L0},A{F0}:A{L0},"{WRIST_SHIELD}",CR{F0}:CR{L0},"<>No")' if ws is AU else ""), bold=True)
     ws[f"Q{T0}"].comment = Comment("Defense from armor = best body armor + helmets/shields/accessories, counting only what's worn (column E: No = not worn). Armor doesn't stack (Core p.266), except Cumulative armor (Securetech AAS, SecureTech Invisi-Shield; Firing Squad p.49-50). Dermal plating and orthoskin add their Rating (Core p.287, 293).", "Builder")
     ws.freeze_panes = f"B{F0}"
 
