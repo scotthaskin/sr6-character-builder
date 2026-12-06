@@ -67,9 +67,9 @@ GM_RULES = [
      "many for this character.", "show"),
     ("str_close_combat", "Damage and healing", "Strength instead of Agility for close combat", "6WC p.150",
      "Melee attacks may roll Close Combat + Strength instead of Agility. Shows that pool.", "show"),
-    ("str_recoil", "Damage and healing", "High Strength reduces recoil", "6WC p.150",
-     "Firearms used two-handed get +1 Attack Rating at every range past the first with Strength 7+, +2 with Strength 10+. Shows the "
-     "bonus.", "show"),
+    ("str_recoil", "Damage and healing", "High Strength reduces recoil", "6WC p.150 (table variant)",
+     "Firearms used two-handed get +1 Attack Rating at every positive range with Strength 7+, +2 with Strength 10+ (the book "
+     "lessens the firing-mode recoil penalties instead). Shows the bonus.", "show"),
     ("str_damage", "Damage and healing", "High Strength adds to damage", "6WC p.150",
      "Close combat attacks, unarmed ones too, do +1 damage with Strength 7+ and +2 with Strength 10+ (like cyberlimb hardening "
      "does for limbs). Shows the bonus.", "show"),
@@ -174,6 +174,10 @@ GM_RULES = [
      "metasapients, metavariants, monads, shifters, SURGE, Tandorans. Flags the Infected qualities (the others aren't in the builder).",
      "calc"),
 ]
+def gm_origin(src):
+    """'book' for a rule as a book prints it, 'house' for the table's own rules and its changed versions of book rules"""
+    return "house" if src == "Table rule" or "variant" in src else "book"
+GM_ORIGINS = [("book", "Optional rules from the books"), ("house", "House rules (your table's own, or changed from the book)")]
 GM_KEYS = [r[0] for r in GM_RULES]
 assert len(set(GM_KEYS)) == len(GM_KEYS)
 

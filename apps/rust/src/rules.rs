@@ -191,10 +191,14 @@ pub fn is_focus(name: &str) -> bool { data().data["foci"].l().iter().any(|f| f.s
 
 /// Game master's optional rules (builder/gm_rules.py; user's request, Dec 2026; off by default): `ch["gm_rules"]` = {key: true},
 /// `ch["gm_all"]` turns every one on (the sheet's "Turn on every optional rule" cell). An older file's `soak_armor` still counts.
+/// `ch["gm_all_book"]` / `ch["gm_all_house"]` turn on every rule of one block (the sheet's cells on the blocks' title rows).
 pub fn gm_on(ch: &V, key: &str) -> bool {
     ch["gm_all"].truthy() || ch["gm_rules"][key].truthy() || (key == "soak_armor" && ch["soak_armor"].truthy())
+        || gm_rules().iter().any(|g| g["key"].s() == key && ch[format!("gm_all_{}", g["origin"].s()).as_str()].truthy())
 }
 pub fn gm_rules() -> &'static [V] { data().data["gm_rules"].l() }
+/// [origin, title]: the books' optional rules, then the table's house rules
+pub fn gm_origins() -> &'static [V] { data().data["gm_origins"].l() }
 fn gm_data(k: &str) -> &'static V { &data().data["gm_data"][k] }
 fn gm_msg(k: &str) -> String { data().data["gm_msg"][k].py() }
 /// Group Membership level (0 when that rule is off): each initiation / submersion grade costs 2 Karma less per level

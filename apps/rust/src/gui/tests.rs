@@ -1419,7 +1419,7 @@ fn gm_optional_rules() {
     assert_eq!(r["derived"]["Physical boxes"].int(), 11, "8 + 6/2");
     let karma0 = r["karma"]["remaining"].clone();
     // Turn all on / Turn all off
-    pages::set_all_gm(&mut ch, true);
+    pages::set_all_gm(&mut ch, true, None);
     let r = rules::compute(&ch);
     assert_eq!(r["gm_in_use"].l().len(), n_rules);
     assert_eq!(r["derived"]["Physical boxes"].int(), 12, "alternative condition monitors: 6 + Body");
@@ -1427,8 +1427,19 @@ fn gm_optional_rules() {
     assert!(r["gm_show"].l().iter().any(|x| x[0].s() == "Bleeding threshold" && x[1].s().contains("more than 6")));
     assert!(r["gm_show"].l().iter().any(|x| x[0].s() == "Social condition monitor" && x[1].s().starts_with("9 boxes")), "8 + Willpower 1 ÷ 2");
     assert!(crate::sheet::html_sheet(&ch, &r, "test").contains(">Social<"), "printed sheet: Social boxes");
-    pages::set_all_gm(&mut ch, false);
+    pages::set_all_gm(&mut ch, false, None);
     assert!(rules::compute(&ch)["gm_in_use"].l().is_empty());
+    // the books' rules and the house rules turned on apart
+    let n_book = rules::gm_rules().iter().filter(|g| g["origin"].s() == "book").count();
+    assert!(n_book > 10 && n_book < n_rules);
+    pages::set_all_gm(&mut ch, true, Some("book"));
+    let r = rules::compute(&ch);
+    assert_eq!(r["gm_in_use"].l().len(), n_book);
+    assert_eq!(r["derived"]["Physical boxes"].int(), 11, "alternative condition monitors are a house rule: still off");
+    pages::set_all_gm(&mut ch, true, Some("house"));
+    pages::set_all_gm(&mut ch, false, Some("book"));
+    assert_eq!(rules::compute(&ch)["gm_in_use"].l().len(), n_rules - n_book);
+    pages::set_all_gm(&mut ch, false, None);
     // unrestricted skill ranks: no maximum in play (only Karma)
     ch["skills"]["Athletics"].set("pts", 6);
     ch["career"].set("finished", true);
@@ -1440,14 +1451,14 @@ fn gm_optional_rules() {
     let r = rules::compute(&ch);
     let tip = rules::career_raise(&ch, &r, "skill", "Athletics").2;
     assert!(tip.starts_with("Up: 11 costs 55"), "rank 10 can go on up: {tip}");
-    pages::set_all_gm(&mut ch, false);
+    pages::set_all_gm(&mut ch, false, None);
     ch["career"].set("finished", false); ch["career"].set("karma_log", V::list()); ch["skills"]["Athletics"].set("pts", 0);
     // one rule at a time; with every rule on from a file (gm_all), switching one off keeps the others
     ch.set("gm_all", true);
     pages::set_gm(&mut ch, "bleeding", false);
     let r = rules::compute(&ch);
     assert_eq!(r["gm_in_use"].l().len(), n_rules - 1);
-    pages::set_all_gm(&mut ch, false);
+    pages::set_all_gm(&mut ch, false, None);
     // Loyalty 0 contacts: 1 Karma each, no contact points, up to Charisma + 2
     ch["contacts"].push(d! {"name" => "Barkeep", "role" => "bar", "connection" => 1, "loyalty" => 0});
     let st = |ch: &V| rules::compute(ch)["contacts"][0]["status"].py();

@@ -78,18 +78,26 @@ from gm_rules import (GM_RULES, GM_KEYS, GROUP_MEMBERSHIP, SIN_QUALITIES, SIN_BU
                       SUPRATHYROID, LOYALTY0_KARMA)
 GM0 = 19
 GM_ALL = f"'Gear - Summary'!$C${GM0 + 1}"
-GM_ROW, GM_SEC_ROW = {}, {}
+# book rules first, then house rules (gm_rules.gm_origin), each under a title row, grouped by section in list order
+from gm_rules import gm_origin, GM_ORIGINS
+GM_ROW, GM_SEC_ROW, GM_ORIGIN_ROW = {}, {}, {}
 _r = GM0 + 3
-for k_, sec_, *_x in GM_RULES:
-    if sec_ not in GM_SEC_ROW:
-        GM_SEC_ROW[sec_] = _r; _r += 1
-    GM_ROW[k_] = _r; _r += 1
+for o_, _t in GM_ORIGINS:
+    GM_ORIGIN_ROW[o_] = _r; _r += 1
+    for k_, sec_, _ti, src_, *_x in GM_RULES:
+        if gm_origin(src_) != o_:
+            continue
+        if (o_, sec_) not in GM_SEC_ROW:
+            GM_SEC_ROW[(o_, sec_)] = _r; _r += 1
+        GM_ROW[k_] = _r; _r += 1
 GM_NEEDS_MSG = "Optional rule: turn it on in the game master's rulings"
 GM_BANNED_MSG = "Banned (game master's rulings)"
 ALT_MA_MSG = "Alternate mystic adepts can't learn Conjuring or Enchanting"
+GM_KEY_ORIGIN = {k_: gm_origin(src_) for k_, _s, _t, src_, *_x in GM_RULES}
 def GM_ON(k_):
-    """Formula: TRUE when the game master's optional rule k_ is on (its own cell, or every rule turned on)."""
-    return f"OR({GM_ALL}=\"Yes\",'Gear - Summary'!$C${GM_ROW[k_]}=\"Yes\")"
+    """Formula: TRUE when the game master's optional rule k_ is on (its own cell, its block's all-on cell, or every rule turned on)."""
+    return (f"OR({GM_ALL}=\"Yes\",'Gear - Summary'!$C${GM_ORIGIN_ROW[GM_KEY_ORIGIN[k_]]}=\"Yes\","
+            f"'Gear - Summary'!$C${GM_ROW[k_]}=\"Yes\")")
 WRIST_MAX = 2                          # at most two wrist shields (the user's game master's ruling, Dec 2026)
 SHIELD_MAX = f"IF(ISNUMBER('Gear - Summary'!$C${GM0 + 2}),'Gear - Summary'!$C${GM0 + 2},3)"          # shields counting toward DR (Gear - Summary, blank = 3)
 # Qualities only for magic users / technomancers (user's request, Dec 2026; from the quality texts): flagged on a character who can't
@@ -1990,12 +1998,16 @@ _gm_row(GM0 + 1, "Turn on every optional rule below", "Yes turns every optional 
 _gm_row(GM0 + 2, "Shields counting toward DR (blank = 3)", "How many shields count toward Defense Rating at once, the best first "
         "(deployed wrist shields +4, then hand-held ones +2). Body Shop p.49 says two; blank = 3. At most two wrist shields either way.", False)
 _KIND = {"calc": "Changes the build's numbers.", "show": "Shows extra figures in the app.", "table": "For play at the table: recorded only."}
+for o_, t_ in GM_ORIGINS:          # title row: its C cell turns every rule of the block on
+    _gm_row(GM_ORIGIN_ROW[o_], t_.upper(), f"Yes turns every rule in this block on, whatever its own cell says.")
+    G[f"A{GM_ORIGIN_ROW[o_]}"].font = F(bold=True, size=12)
+    G.row_dimensions[GM_ORIGIN_ROW[o_]].height = 30
+for (o_, sec_), r_ in GM_SEC_ROW.items():
+    label(G[f"A{r_}"], sec_.upper(), True)
+    for c in "ABCDEFGHIJKLMNOPQR":
+        G[f"{c}{r_}"].fill = HDR_FILL
+    G[f"A{r_}"].font = F(bold=True, color="FFFFFF")
 for k_, sec_, title_, src_, expl_, kind_ in GM_RULES:
-    if GM_SEC_ROW[sec_] == GM_ROW[k_] - 1 and not any(GM_ROW[x_[0]] < GM_ROW[k_] for x_ in GM_RULES if x_[1] == sec_):
-        label(G[f"A{GM_SEC_ROW[sec_]}"], sec_.upper(), True)
-        for c in "ABCDEFGHIJKLMNOPQR":
-            G[f"{c}{GM_SEC_ROW[sec_]}"].fill = HDR_FILL
-        G[f"A{GM_SEC_ROW[sec_]}"].font = F(bold=True, color="FFFFFF")
     _gm_row(GM_ROW[k_], title_, f"({src_}) {expl_} {_KIND[kind_]}")
 # Totals box (top right of the budget)
 section(G, 3, 7, "TOTALS", 5)

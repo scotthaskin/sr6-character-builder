@@ -1532,30 +1532,42 @@ fn extras(app: &mut App, ui: &mut Ui) {
         });
         ui.hint(format!("At most {} wrist shields either way. Default 3; Body Shop p.49 says two.", rules::WRIST_MAX));
     });
-    // the optional rules (builder/gm_rules.py; user's request, Dec 2026): off by default, a checkbox each with its explanation, and
-    // Turn all on / Turn all off
+    // the optional rules (builder/gm_rules.py; user's request, Dec 2026): off by default, a checkbox each with its explanation; the
+    // books' optional rules and the table's house rules apart (user's request, Dec 2026), each with Turn all on / off
+    let rules_ = rules::gm_rules();
     ui.group(|ui| {
         ui.strong("Optional rules");
-        let rules_ = rules::gm_rules();
         let on = rules_.iter().filter(|g| rules::gm_on(&app.ch, g["key"].s())).count();
         ui.horizontal(|ui| {
             ui.label(format!("{on} of {} optional rules on", rules_.len()));
-            if ui.button("Turn all on").tip("Turns every optional rule below on").clicked() { set_all_gm(&mut app.ch, true); }
-            if ui.button("Turn all off").tip("Back to the book: every optional rule off").clicked() { set_all_gm(&mut app.ch, false); }
+            if ui.button("Turn all on").tip("Turns every optional rule on, from the books and house rules").clicked() { set_all_gm(&mut app.ch, true, None); }
+            if ui.button("Turn all off").tip("Back to the book: every optional rule off").clicked() { set_all_gm(&mut app.ch, false, None); }
         });
-        ui.hint("Optional rules your game master uses, all off by default. \"Changes the build\" rules change what the builder works out; \
-                 \"shows figures\" rules add figures to the Summary page and the printed sheet; the others are for play at the table and \
-                 are only listed on the printed sheet.");
-        let mut sec = "";
-        for g in rules_ {
-            if g["section"].s() != sec { sec = g["section"].s(); ui.label(sec); }
-            let key = g["key"].s();
-            let mut b = rules::gm_on(&app.ch, key);
-            if ui.checkbox(&mut b, &format!("{} ({})", g["title"].s(), g["src"].s())) { set_gm(&mut app.ch, key, b); }
-            let kind = match g["kind"].s() { "calc" => "Changes the build.", "show" => "Shows figures.", _ => "For play at the table." };
-            ui.hint(format!("{} {kind}", g["text"].s()));
-        }
+        ui.hint("All off by default. \"Changes the build\" rules change what the builder works out; \"shows figures\" rules add figures to \
+                 the Summary page and the printed sheet; the others are for play at the table and are only listed on the printed sheet.");
     });
+    for o in rules::gm_origins() {
+        let (origin, title) = (o[0].s(), o[1].s());
+        ui.group(|ui| {
+            ui.strong(title);
+            let mine: Vec<&V> = rules_.iter().filter(|g| g["origin"].s() == origin).collect();
+            let on = mine.iter().filter(|g| rules::gm_on(&app.ch, g["key"].s())).count();
+            ui.horizontal(|ui| {
+                ui.label(format!("{on} of {} on", mine.len()));
+                if ui.button("Turn these on").clicked() { set_all_gm(&mut app.ch, true, Some(origin)); }
+                if ui.button("Turn these off").clicked() { set_all_gm(&mut app.ch, false, Some(origin)); }
+            });
+            let mut sec = "";
+            for g in mine {
+                if g["section"].s() != sec { sec = g["section"].s(); ui.label(sec); }
+                let key = g["key"].s();
+                let mut b = rules::gm_on(&app.ch, key);
+                if ui.checkbox(&mut b, &format!("{} ({})", g["title"].s(), g["src"].s())) { set_gm(&mut app.ch, key, b); }
+                let kind = match g["kind"].s() { "calc" => "Changes the build.", "show" => "Shows figures.", _ => "For play at the table." };
+                ui.hint(format!("{} {kind}", g["text"].s()));
+            }
+        });
+    }
     ui.group(|ui| {
         ui.strong("Shadowrun Missions play (Missions Guide v2.4 p.11, Spending Karma)");
         let off = career || app.ch["manual"].truthy();          // creation limits: ignored in career mode / with manual entry
@@ -1936,16 +1948,20 @@ pub fn export(app: &mut App, what: &str) {
 
 /// one optional rule on or off; with every rule on (`gm_all`, e.g. from a file), the others stay on as their own choice
 pub(crate) fn set_gm(ch: &mut V, key: &str, on: bool) {
-    if ch["gm_all"].truthy() { set_all_gm(ch, true); }
+    if ["gm_all", "gm_all_book", "gm_all_house"].iter().any(|k| ch[*k].truthy()) { set_all_gm(ch, true, Some("-")); }          // makes them each its own choice
     if !ch["gm_rules"].is_dict() { ch.set("gm_rules", V::dict()); }
     if on { ch["gm_rules"].set(key, true); } else { ch["gm_rules"].dm().shift_remove(key); }
     if key == "soak_armor" { ch.set("soak_armor", false); }          // the older field
 }
-/// Turn all on / Turn all off
-pub(crate) fn set_all_gm(ch: &mut V, on: bool) {
-    let mut d = V::dict();
-    if on { for g in rules::gm_rules() { d.set(g["key"].s(), true); } }
-    ch.set("gm_rules", d);
+/// Turn all on / Turn all off: every rule, or only the books' (`Some("book")`) or the house rules (`Some("house")`)
+pub(crate) fn set_all_gm(ch: &mut V, on: bool, origin: Option<&str>) {
+    if !ch["gm_rules"].is_dict() { ch.set("gm_rules", V::dict()); }
+    // every rule on, or a block's (e.g. from a file): each becomes its own choice first
+    for g in rules::gm_rules() { if rules::gm_on(ch, g["key"].s()) { ch["gm_rules"].set(g["key"].s(), true); } }
+    for k in ["gm_all", "gm_all_book", "gm_all_house"] { ch.set(k, false); }
+    for g in rules::gm_rules().iter().filter(|g| origin.is_none_or(|o| g["origin"].s() == o)) {
+        if on { ch["gm_rules"].set(g["key"].s(), true); } else { ch["gm_rules"].dm().shift_remove(g["key"].s()); }
+    }
     ch.set("gm_all", false);
-    ch.set("soak_armor", false);
+    if !on && origin.is_none_or(|o| o == "house") { ch.set("soak_armor", false); }          // the older field (a house rule)
 }

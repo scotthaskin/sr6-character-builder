@@ -23,7 +23,7 @@ sys.argv = [BUILDER + "/build.py", S + "/blank.xlsx"]
 os.chdir(BUILDER)
 exec(compile(open(BUILDER + "/build.py").read(), "build.py", "exec"), g)
 ATT_ROWS, SK_FIRST, KF, PF, NF, CF_, MAF, TH_R, IN_R, MS_R = (g[k] for k in "ATT_ROWS SK_FIRST KF PF NF CF_ MAF TH_R IN_R MS_R".split())
-GM0, GM_ROW, GM_KEYS, GM_Q, SIN_Q = g["GM0"], g["GM_ROW"], g["GM_KEYS"], g["GROUP_MEMBERSHIP"], g["SIN_QUALITIES"]
+GM0, GM_ROW, GM_KEYS, GM_Q, SIN_Q, GM_ORIGIN_ROW = g["GM0"], g["GM_ROW"], g["GM_KEYS"], g["GROUP_MEMBERSHIP"], g["SIN_QUALITIES"], g["GM_ORIGIN_ROW"]
 CAR = g["CAREER"]
 LIMB_SIDED = g["LIMB_SIDED"]
 SHEET_OF = {}
@@ -187,6 +187,7 @@ def rand_char():
     # added now and then so the rules get exercised
     ch["gm_rules"] = {k: True for k in GM_KEYS if rnd.random() < 0.3}
     ch["gm_all"] = rnd.random() < 0.1
+    ch["gm_all_book"] = rnd.random() < 0.1; ch["gm_all_house"] = rnd.random() < 0.1          # a block's all-on cell
     if rnd.random() < 0.3 and len(ch["positive"]) < 6: ch["positive"].append({"name": GM_Q, "detail": "", "level": pick(["", 1, 2, 3]), "override": ""})
     if rnd.random() < 0.3 and len(ch["negative"]) < 6: ch["negative"].append({"name": pick(SIN_Q), "detail": "", "level": "", "override": ""})
     if rnd.random() < 0.3:
@@ -254,6 +255,8 @@ def write(ch, path):
     G["C5"] = blank(ch["lifestyle"]); G["C6"] = ch["months"]
     G[f"C{GM0 + 1}"] = "Yes" if ch.get("gm_all") else pick(["No", None])          # game master's rulings: every optional rule on
     G[f"C{GM0 + 2}"] = blank(ch.get("shield_max", ""))                              # shields counting toward DR (blank = 3)
+    for o, r in GM_ORIGIN_ROW.items():
+        G[f"C{r}"] = "Yes" if ch.get(f"gm_all_{o}") else pick(["No", None])
     for k in GM_KEYS:
         G[f"C{GM_ROW[k]}"] = "Yes" if ch.get("gm_rules", {}).get(k) else pick(["No", None])
     C = wb["Career"]; C["B4"] = "Yes" if ch["career"]["finished"] else "No"

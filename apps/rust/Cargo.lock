@@ -3703,7 +3703,7 @@ dependencies = [
 
 [[package]]
 name = "sr6"
-version = "0.4.24"
+version = "0.4.25"
 dependencies = [
  "bav-core",
  "flate2",
