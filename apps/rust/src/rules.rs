@@ -739,6 +739,54 @@ pub fn host_choices(ch: &V, acc_cat: &str) -> Vec<(String, usize)> {
     }).collect()
 }
 
+// ---------------------------------------------------------------- becoming Mundane
+/// What a character has that a Mundane can't keep (user's request, Dec 2026): choosing Mundane / Magic priority E removes it, which
+/// gives back what it cost. Kept: Magic points (Adjustment Points / Karma) with Astral Sensitive / Explorer / Spark, the Astral skill
+/// with Sensitive / Explorer (Deus ex Arcana p.116), transhumanism (mundanes only), gear (foci and reagents can still be owned).
+fn mundane_plan(ch: &V) -> (Vec<String>, bool, bool) {
+    let pos = ch["positive"].l();
+    let talent = pos.iter().any(|q| has(&ASTRAL_TALENTS, q["name"].s()));
+    let astral_ok = pos.iter().any(|q| q["name"].s() == "Astral Sensitive" || q["name"].s() == "Astral Explorer");
+    let mg = &ch["magic"];
+    let mut out = vec![];
+    let count = |k: &str, one: &str, many: &str, out: &mut Vec<String>| {
+        let c = mg[k].l().iter().filter(|x| x.truthy() && !(x.is_dict() && !x["name"].truthy())).count();
+        if c > 0 { out.push(if c == 1 { format!("1 {one}") } else { format!("{c} {many}") }); }
+    };
+    count("spells", "spell", "spells", &mut out);
+    count("powers", "adept power", "adept powers", &mut out);
+    count("forms", "complex form", "complex forms", &mut out);
+    if mg["tradition"].truthy() { out.push(format!("Tradition: {}", mg["tradition"].py())); }
+    if mg["mentor"].truthy() { out.push(format!("Mentor spirit: {}", mg["mentor"].py())); }
+    if n(&mg["mystic_pp"]).truthy() { out.push(format!("Magic put into powers: {}", fmt_num(&n(&mg["mystic_pp"])))); }
+    if n(&mg["pb_pp"]).truthy() || n(&mg["pb_picks"]).truthy() { out.push("Point Buy power points / spells bought with CP".into()); }
+    let m = &ch["attributes"]["Magic/Resonance"];
+    let pts = ["adj", "pts", "karma", "other"].iter().map(|k| n(&m[*k]).int()).sum::<i64>();
+    if !talent && (pts != 0 || n(&m["set"]).truthy()) { out.push("Points / Karma in Magic / Resonance".into()); }
+    for sk in data().skills.l() {
+        let req = sk["req"].s();
+        if !(req == "MAG" || req == "RES" || (req == "AST" && !astral_ok)) { continue; }
+        let x = &ch["skills"][sk["name"].s()];
+        if n(&x["pts"]).truthy() || n(&x["karma"]).truthy() || n(&x["set"]).truthy() || x["spec"].truthy() { out.push(format!("{} skill", sk["name"].py())); }
+    }
+    if n(&ch["initiation"]).truthy() { out.push(format!("Initiation / submersion grade {}", fmt_num(&n(&ch["initiation"])))); }
+    (out, talent, astral_ok)
+}
+/// what choosing Mundane would remove (empty: nothing to ask about)
+pub fn magic_to_remove(ch: &V) -> Vec<String> { mundane_plan(ch).0 }
+/// remove everything a Mundane can't have (see `mundane_plan`)
+pub fn clear_magic(ch: &mut V) {
+    let (_, talent, astral_ok) = mundane_plan(ch);
+    let base = new_character();
+    for k in ["tradition", "mentor", "mystic_pp", "pb_pp", "pb_picks", "spells", "powers", "forms"] { ch["magic"].set(k, base["magic"][k].clone()); }
+    if !talent { for k in ["adj", "pts", "karma", "other", "set"] { ch["attributes"]["Magic/Resonance"].set(k, base["attributes"]["Magic/Resonance"][k].clone()); } }
+    for sk in data().skills.l() {
+        let req = sk["req"].s();
+        if req == "MAG" || req == "RES" || (req == "AST" && !astral_ok) { ch["skills"].set(sk["name"].s(), base["skills"][sk["name"].s()].clone()); }
+    }
+    ch.set("initiation", 0);
+}
+
 // ---------------------------------------------------------------- character
 pub fn new_character() -> V {
     let dt = data();

@@ -57,6 +57,7 @@ pub enum Act {
     GearRemove { i: usize, with_fitted: Option<bool> },
     FitRow { i: usize, host: usize, split: bool },
     BuyFitted { name: String, host: usize, split: bool },
+    GoMundane(bool),
     SaveThen(Next),
     DiscardThen(Next),
     /// the updater (desktop): download and install this version / open a web page / restart into the new version
@@ -418,6 +419,7 @@ impl App {
             Act::Nothing => {}
             Act::AcceptSpend => self.accept_current(),
             Act::LockPurchases => self.lock_purchases(),
+            Act::GoMundane(via_priority) => pages::go_mundane(self, via_priority),
             Act::PutBack => { let acc = self.accepted.clone(); self.restore(&acc); self.msg("Change put back: nothing was spent"); }
             Act::RemoveQuality(key, i) => { self.ch[key.as_str()].lm().remove(i); }
             Act::GearRemove { i, with_fitted } => pages::gear_remove_price(self, i, with_fitted),

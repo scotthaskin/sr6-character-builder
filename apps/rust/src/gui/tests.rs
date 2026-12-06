@@ -1286,3 +1286,48 @@ fn one_of_each_dr_item_worn() {
     app.ch["gear"][1].set("qty", 2); app.after_change();
     assert_eq!(st(&app, 1), "Only one helmet or ballistic mask can be worn (they don't stack)");
 }
+
+#[test]
+fn going_mundane_removes_magic() {
+    // choosing Mundane / priority E removes the magic (giving back its cost), asking first if there is any (user's request, Dec 2026)
+    setup();
+    let mut app = App::new(None);
+    app.ch.set("magic_type", "Full Magician"); app.ch["priorities"].set("magic", "B");
+    app.ch["magic"].set("tradition", rules::TRADITIONS[0]);
+    app.ch["magic"]["spells"].push("Manabolt");
+    app.ch["skills"]["Sorcery"].set("pts", 4);
+    app.ch["skills"]["Astral"].set("pts", 2);
+    app.ch["attributes"]["Magic/Resonance"].set("adj", 2);
+    app.ch["attributes"]["Body"].set("pts", 3);
+    app.after_change();
+    app.page = 0;
+    let ui = shown(&mut app);
+    let cells: Vec<_> = ui.cells().into_iter().cloned().collect();
+    let at = cells.iter().position(|c| c.text == "Magic / Resonance (rating)").expect("magic priority row");
+    let id = cells[at + 1..].iter().find(|c| c.id != 0).unwrap().id;
+    app.event(Ev::Edit(id, "E".into())); app.view();
+    let asked = match app.dialogs.last() { Some(Dlg::Ask { title, text, .. }) if title == "Make the character Mundane?" => text.clone(), _ => panic!("asked first") };
+    for w in ["1 spell", "Tradition", "Sorcery skill", "Astral skill", "Points / Karma in Magic / Resonance"] { assert!(asked.contains(w), "{w} in {asked}"); }
+    assert_eq!(app.ch["priorities"]["magic"].py(), "B", "nothing changes until answered");
+    click(&mut app, "Cancel");
+    assert_eq!((app.ch["priorities"]["magic"].py(), app.ch["magic_type"].py()), ("B".into(), "Full Magician".into()));
+    assert_eq!(app.ch["magic"]["spells"].l().len(), 1);
+    app.event(Ev::Edit(id, "E".into())); app.view();
+    click(&mut app, "Make Mundane");
+    assert_eq!((app.ch["priorities"]["magic"].py(), app.ch["magic_type"].py()), ("E".into(), "Mundane".into()));
+    assert!(app.ch["magic"]["spells"].l().is_empty() && !app.ch["magic"]["tradition"].truthy());
+    assert_eq!((app.ch["skills"]["Sorcery"]["pts"].int(), app.ch["skills"]["Astral"]["pts"].int()), (0, 0));
+    assert_eq!(app.ch["attributes"]["Magic/Resonance"]["adj"].int(), 0);
+    assert_eq!(app.ch["attributes"]["Body"]["pts"].int(), 3, "other things stay");
+    assert!(rules::magic_to_remove(&app.ch).is_empty());
+    // nothing magic: no question; an Astral Explorer keeps the Astral skill and Magic points (Deus ex Arcana p.116)
+    app.ch.set("magic_type", "Adept"); app.ch["priorities"].set("magic", "C");
+    app.ch["positive"].push(d! {"name" => "Astral Explorer", "detail" => "", "level" => 1});
+    app.ch["skills"]["Astral"].set("pts", 2); app.ch["attributes"]["Magic/Resonance"].set("adj", 1);
+    app.after_change(); app.view();
+    let n0 = app.dialogs.len();
+    app.event(Ev::Edit(id, "E".into())); app.view();
+    assert_eq!(app.dialogs.len(), n0, "nothing to remove: no question");
+    assert_eq!(app.ch["magic_type"].py(), "Mundane");
+    assert_eq!((app.ch["skills"]["Astral"]["pts"].int(), app.ch["attributes"]["Magic/Resonance"]["adj"].int()), (2, 1));
+}

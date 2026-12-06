@@ -61,7 +61,10 @@ fn identity(app: &mut App, ui: &mut Ui) {
             ui.label("Magic / Resonance type");
             let was = app.ch["magic_type"].py();
             if combo(ui, "mtype", &mut app.ch["magic_type"], &mts, 300.0) {
-                if app.ch["magic_type"].s() == "Mundane" { magic_priority_e(app); }
+                if app.ch["magic_type"].s() == "Mundane" {
+                    app.ch.set("magic_type", was.replace("None", "").as_str());          // put back until confirmed (if there's magic to remove)
+                    ask_mundane(app, false);
+                }
                 // no longer Mundane: the magic priority E no longer fits, so it's blanked to be chosen again
                 else if was == "Mundane" && app.ch["priorities"]["magic"].s() == "E" && !app.ch["manual"].truthy() && app.ch["method"].s() != "Point Buy" {
                     app.ch["priorities"].set("magic", "");
@@ -144,7 +147,10 @@ fn identity(app: &mut App, ui: &mut Ui) {
                 } else {
                     let was = app.ch["priorities"][k].py();
                     if combo(ui, ("prio", k), &mut app.ch["priorities"][k], &strs(&["", "A", "B", "C", "D", "E"]), 60.0) && k == "magic" {
-                        if app.ch["priorities"][k].s() == "E" { app.ch.set("magic_type", "Mundane"); }          // E: no magic (Core p.62), so Mundane
+                        if app.ch["priorities"][k].s() == "E" {          // E: no magic (Core p.62), so Mundane
+                            app.ch["priorities"].set(k, was.replace("None", "").as_str());
+                            ask_mundane(app, true);
+                        }
                         // moved off E: no longer Mundane, so the type is blanked to be chosen (a type chosen deliberately stays)
                         else if was == "E" && app.ch["magic_type"].s() == "Mundane" { app.ch.set("magic_type", ""); }
                     }
@@ -611,6 +617,24 @@ fn cell(v: &V) -> String { if v.is_none() { String::new() } else { v.py() } }
 /// a Mundane has Magic / Resonance priority E (Core p.62): set it when Mundane is chosen (Priority / Sum-to-Ten; Point
 /// Buy and manual entry have no letters). With Priority each letter is used once, so a category that had E gets the
 /// magic row's old letter.
+/// Choosing Mundane (or Magic priority E): everything magical is removed, giving back what it cost; if there's anything, ask first
+/// (user's request, Dec 2026)
+fn ask_mundane(app: &mut App, via_priority: bool) {
+    let lose = rules::magic_to_remove(&app.ch);
+    if lose.is_empty() { go_mundane(app, via_priority); return; }
+    app.dialogs.push(Dlg::Ask { title: "Make the character Mundane?".into(),
+        text: format!("{} means no magic or resonance. This removes:\n\n{}\n\nWhat they cost is given back. Make the character Mundane?",
+                      if via_priority { "Magic / Resonance priority E" } else { "Mundane" }, lose.iter().map(|l| format!("• {l}")).collect::<Vec<_>>().join("\n")),
+        buttons: vec![("Make Mundane".into(), Act::GoMundane(via_priority)), ("Cancel".into(), Act::Nothing)] });
+}
+
+/// a dialog's answer (or nothing to ask): Mundane with priority E, and the magic removed
+pub fn go_mundane(app: &mut App, via_priority: bool) {
+    if via_priority { app.ch["priorities"].set("magic", "E"); } else { magic_priority_e(app); }
+    app.ch.set("magic_type", "Mundane");
+    rules::clear_magic(&mut app.ch);
+}
+
 fn magic_priority_e(app: &mut App) {
     let method = app.ch["method"].s().to_string();
     if app.ch["manual"].truthy() || method == "Point Buy" { return; }
