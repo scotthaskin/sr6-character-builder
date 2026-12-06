@@ -786,7 +786,9 @@ GEAR = [g_[:12] + (_ARMOR_MOD_CAP[g_[0]],) + g_[13:] if g_[0] in _ARMOR_MOD_CAP 
 _SENSOR_CAP = {"Glasses (capacity 4)": "4", "Goggles (capacity 6)": "6", "Contacts (capacity 3)": "3", "Binoculars (capacity 3)": "3",
                "Camera (capacity 6)": "6", "Micro-camera": "1", "Earbuds (capacity 3)": "3", "Headphones (capacity 6)": "6",
                "Vision mod: Low-light vision": "[1]", "Vision mod: Thermographic vision": "[1]", "Vision mod: Vision magnification": "[1]",
-               "Vision mod: Smartlink": "[2]", "Vision mod: Vision enhancement": "[2]", "Audio mod: Spatial recognizer": "[2]"}
+               "Vision mod: Smartlink": "[2]", "Vision mod: Vision enhancement": "[2]", "Audio mod: Spatial recognizer": "[2]",
+               "Vision mod: Flare compensation": "[1]", "Vision mod: Image link": "[1]", "Vision mod: Ultrasound link": "[1]",
+               "Audio mod: Audio enhancement": "[1]", "Audio mod: Select sound filter": "[Rating]"}
 assert all(any(g_[0] == n_ and g_[1] == "Misc" for g_ in GEAR) for n_ in _SENSOR_CAP)
 GEAR = [g_[:12] + (_SENSOR_CAP[g_[0]],) + g_[13:] if g_[0] in _SENSOR_CAP and g_[1] == "Misc" else g_ for g_ in GEAR]
 fit_hosts = ",".join('"' + n_ + '"' for n_ in CUSTOM_FIT_HOSTS)
@@ -2277,7 +2279,7 @@ for ws, _AR, F0, L0, T0 in ((ARM, AREA_ROWS_AR, ARF, ARLR, ART), (WP, AREA_ROWS_
             fx(ws[f"CO{r}"], f'=IF(OR(' + ",".join(f'A{r}="{n_}"' for n_ in COMM_HACK) + '),"hack",IF(OR(' + ",".join(f'A{r}="{n_}"' for n_ in COMM_UPG) + '),"upgrade",""))')
             ws[f"CO{r}"].font = F(size=8, color="999999")
         if ws is MSC:          # Misc tab: CA Capacity a mod uses, CC a host's Capacity, CD used in it, CE the mod's kind, CF what a host accepts
-            fx(ws[f"CA{r}"], f'=IF(AND({cap_item},W{r}<>""),IFERROR(VALUE(MID(M{r},2,LEN(M{r})-2)),0)*{qty},0)')
+            fx(ws[f"CA{r}"], f'=IF(AND({cap_item},W{r}<>""),IF(M{r}="[Rating]",{rating},IF(M{r}="[Rating x 2]",2*{rating},IFERROR(VALUE(MID(M{r},2,LEN(M{r})-2)),0)))*{qty},0)')
             fx(ws[f"CC{r}"], f'=IF(AND(S{r}>0,F{r}="Misc",IFERROR(VALUE(M{r})&""=M{r},FALSE())),VALUE(M{r}),"")')
             fx(ws[f"CD{r}"], f'=IF(CC{r}="","",SUMIFS($CA${F0}:$CA${L0},$W${F0}:$W${L0},A{r}))')
             fx(ws[f"CE{r}"], f'=IF({cap_item},IFERROR(VLOOKUP(A{r},{CAPKIND_T},2,FALSE()),""),"")')

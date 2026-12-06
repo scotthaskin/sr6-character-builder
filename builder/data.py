@@ -343,7 +343,9 @@ for n, av, lg, cost in [("Binoculars (capacity 3)", 1, "", 150), ("Camera (capac
                         ("Endoscope", 3, "", 250), ("Imaging scope", 1, "", 300), ("Periscope", 2, "", 50),
                         ("Vision mod: Low-light vision", 2, "", 500), ("Vision mod: Smartlink", 2, "", 2000), ("Vision mod: Thermographic vision", 2, "", 500),
                         ("Vision mod: Vision enhancement", 1, "", 500), ("Vision mod: Vision magnification", 1, "", 250),
+                        ("Vision mod: Flare compensation", 1, "", 250), ("Vision mod: Image link", 1, "", 25), ("Vision mod: Ultrasound link", 1, "", 300),
                         ("Earbuds (capacity 3)", 1, "", 150), ("Headphones (capacity 6)", 1, "", 300), ("Audio mod: Spatial recognizer", 2, "", 1000),
+                        ("Audio mod: Audio enhancement", 1, "", 500),
                         ("Lockpick set", 2, "", 250), ("Keycard copier", 4, "I", 600), ("Monofilament chainsaw", 3, "", 500), ("Miniwelder", 1, "", 250),
                         ("Thermite burning bar", 5, "L", 500), ("Climbing gear", 1, "", 200), ("Diving gear", 3, "", 2000), ("Flashlight", 1, "", 25),
                         ("Gas mask", 1, "", 200), ("Gecko tape gloves", 3, "", 250), ("Hazmat suit", 3, "", 3000), ("Microflare launcher", 1, "", 175),
@@ -351,6 +353,7 @@ for n, av, lg, cost in [("Binoculars (capacity 3)", 1, "", 150), ("Camera (capac
                         ("Biomonitor", 2, "", 300), ("Medkit supplies", 1, "", 100), ("Antidote patch", 3, "", 150), ("Trauma patch", 3, "", 500),
                         ("Metal restraints", 1, "", 20), ("Plasteel restraints", 2, "", 50)]:
     g(n, "Misc", "Misc", av, lg, cost)
+g("Audio mod: Select sound filter", "Misc", "Misc", 3, "", 0, "", rmin=1, rmax=3, cost_r=250)          # Core p.276: Rating 1 to 3
 g("Maglock passkey", "Misc", "B&E", 3, "I", 0, "", rmin=1, rmax=4, cost_r=2000)
 g("Sequencer", "Misc", "B&E", 4, "I", 0, "", rmin=1, rmax=6, cost_r=250)
 g("Medkit", "Misc", "Medical", 3, "", 0, "", rmin=1, rmax=6, cost_r=250)

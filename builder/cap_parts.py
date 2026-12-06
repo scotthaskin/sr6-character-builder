@@ -95,4 +95,6 @@ CAP_KIND = {
     # vision / audio enhancements for worn gear (Core p.276-277)
     "Vision mod: Low-light vision": "vision", "Vision mod: Thermographic vision": "vision", "Vision mod: Vision magnification": "vision",
     "Vision mod: Smartlink": "vision", "Vision mod: Vision enhancement": "vision", "Audio mod: Spatial recognizer": "audio",
+    "Vision mod: Flare compensation": "vision", "Vision mod: Image link": "vision", "Vision mod: Ultrasound link": "vision",
+    "Audio mod: Audio enhancement": "audio", "Audio mod: Select sound filter": "audio",
 }

@@ -198,6 +198,9 @@ _AI_CODEMODS = {"Active Signal Filter": "0.1", "ECM Integration": "0.1", "Contro
 PAGES = {
     # cited pages that pointed at a contents page or an NPC stat block: page of the item's entry instead
     # Firing Squad: the AAS's entry is on p.49 and Mil-Spec Armor's (incl. the helmet) starts on p.47; p.55 is the summary table
+    # Core p.275-276: the vision / audio enhancements for worn gear; the cybereye flare compensation is in the cyberware table (p.285)
+    "Vision mod: Flare compensation": 275, "Vision mod: Image link": 275, "Vision mod: Ultrasound link": 275,
+    "Audio mod: Audio enhancement": 276, "Audio mod: Select sound filter": 276, "Flare compensation": 285,
     "Securetech AAS": 49, "Mil-Spec Armor (Light)": 47, "Mil-Spec Armor (Medium)": 47, "Mil-Spec Helmet": 47,
     "Colt Manhunter": 254, "Grenade, high explosive": 263, "Grenade, stun": 263, "Grenade, fragmentation": 263, "Grenade, gas": 263,
     "Grenade, smoke/thermal": 263, "Flash-pak": 263, "Ruger 101": 256, "Containment manacles": 278,
