@@ -1425,8 +1425,23 @@ fn gm_optional_rules() {
     assert_eq!(r["derived"]["Physical boxes"].int(), 12, "alternative condition monitors: 6 + Body");
     assert!(r["derived_how"]["Physical boxes"].s().contains("optional rule"));
     assert!(r["gm_show"].l().iter().any(|x| x[0].s() == "Bleeding threshold" && x[1].s().contains("more than 6")));
+    assert!(r["gm_show"].l().iter().any(|x| x[0].s() == "Social condition monitor" && x[1].s().starts_with("9 boxes")), "8 + Willpower 1 ÷ 2");
+    assert!(crate::sheet::html_sheet(&ch, &r, "test").contains(">Social<"), "printed sheet: Social boxes");
     pages::set_all_gm(&mut ch, false);
     assert!(rules::compute(&ch)["gm_in_use"].l().is_empty());
+    // unrestricted skill ranks: no maximum in play (only Karma)
+    ch["skills"]["Athletics"].set("pts", 6);
+    ch["career"].set("finished", true);
+    ch["career"].set("karma_log", V::List(vec![d! {"date" => "", "reason" => "run", "earned" => 200, "type" => "Active skill", "what" => "Athletics", "from" => "", "to" => 10, "override" => ""}]));
+    let kst = |ch: &V| rules::compute(ch)["career"]["karma_rows"][0]["status"].py();
+    assert!(kst(&ch).starts_with("Above skill max"));
+    pages::set_gm(&mut ch, "unrestricted_skills", true);
+    assert_eq!(kst(&ch), "OK");
+    let r = rules::compute(&ch);
+    let tip = rules::career_raise(&ch, &r, "skill", "Athletics").2;
+    assert!(tip.starts_with("Up: 11 costs 55"), "rank 10 can go on up: {tip}");
+    pages::set_all_gm(&mut ch, false);
+    ch["career"].set("finished", false); ch["career"].set("karma_log", V::list()); ch["skills"]["Athletics"].set("pts", 0);
     // one rule at a time; with every rule on from a file (gm_all), switching one off keeps the others
     ch.set("gm_all", true);
     pages::set_gm(&mut ch, "bleeding", false);

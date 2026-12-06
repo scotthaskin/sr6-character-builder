@@ -70,6 +70,9 @@ GM_RULES = [
     ("str_recoil", "Damage and healing", "High Strength reduces recoil", "6WC p.150",
      "Firearms used two-handed get +1 Attack Rating at every range past the first with Strength 7+, +2 with Strength 10+. Shows the "
      "bonus.", "show"),
+    ("str_damage", "Damage and healing", "High Strength adds to damage", "6WC p.150",
+     "Close combat attacks, unarmed ones too, do +1 damage with Strength 7+ and +2 with Strength 10+ (like cyberlimb hardening "
+     "does for limbs). Shows the bonus.", "show"),
     ("soak_armor", "Damage and healing", "Defense Rating from armor replaces Body for soak", "Table rule",
      "Damage Resistance rolls the armor part of Defense Rating (Defense Rating less Body) instead of Body, when it's above 0; bone "
      "lacing, bone density and Stone Bones still add. Defense Rating itself is worked out as usual.", "calc"),
@@ -112,6 +115,8 @@ GM_RULES = [
     ("expanded_specs", "Downtime, skills and attributes", "Expanded specializations", "6WC p.153 (table variant)",
      "In play a skill may have up to rank ÷ 3 (rounded up) specializations, plus one expertise, and a second specialization doesn't "
      "need an expertise first (app only: the spreadsheet's Karma log doesn't count specializations).", "calc"),
+    ("unrestricted_skills", "Downtime, skills and attributes", "Unrestricted skill ranks", "6WC p.153",
+     "In play, skills have no maximum rank: only the Karma (and time) it costs limits them. Never at creation.", "calc"),
     ("training_times", "Downtime, skills and attributes", "Training times", "Table rule",
      "Training takes no time if planned: done at the end of a job or in the week after it. Training during a run takes the book's "
      "time.", "table"),
@@ -149,6 +154,9 @@ GM_RULES = [
     ("point_counterpoint", "Social and contacts", "Point and counterpoint", "6WC p.157",
      "A social encounter is two opposed tests: the attacker's Influence or Con, then the other side's counterpoint with Con or "
      "Influence; the difference in net hits decides it.", "table"),
+    ("social_monitor", "Social and contacts", "Social condition monitor", "6WC p.156",
+     "Social encounters are played like combat, with a third condition monitor of Willpower ÷ 2 (rounded up) + 8 boxes; every full "
+     "row is −1 die on social tests, and a full monitor takes you out of the encounter. Shows the boxes.", "show"),
     ("loyalty0", "Social and contacts", "Loyalty 0 contacts", "Table rule",
      "Non-criminal contacts with Connection 1 and Loyalty 0, for 1 Karma each (not contact points), up to Charisma + 2 of them; each "
      "knows up to two knowledge skills.", "calc"),

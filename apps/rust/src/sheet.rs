@@ -92,7 +92,9 @@ pub fn html_sheet(ch: &V, r: &V, version: &str) -> String {
     parts += "<h2>Attributes &amp; derived stats</h2>";
     parts += &format!("<table width=\"100%\" cellspacing=\"0\" cellpadding=\"0\" style=\"border:none\"><tr><td style=\"border:none\" width=\"45%\">{att}</td>\
                        <td style=\"border:none\" width=\"3%\"></td><td style=\"border:none\">{der}</td></tr></table>");
-    let mon: String = [("Physical", &r["derived"]["Physical boxes"]), ("Stun", &r["derived"]["Stun boxes"]), ("Overflow", &r["derived"]["Overflow boxes"])].iter()
+    let mut mons = vec![("Physical", &r["derived"]["Physical boxes"]), ("Stun", &r["derived"]["Stun boxes"]), ("Overflow", &r["derived"]["Overflow boxes"])];
+    if !r["social_boxes"].is_none() { mons.push(("Social", &r["social_boxes"])); }          // optional rule: social condition monitor
+    let mon: String = mons.iter()
         .map(|(nm, v)| format!("<tr><td class='k' width='12%'>{}</td><td style='font-size:13pt;letter-spacing:2px'>{}</td></tr>", esc(nm), "☐".repeat(v.num().max(0.0) as usize))).collect();
     parts += &format!("<table width=\"100%\" cellspacing=\"0\" cellpadding=\"3\">{mon}</table>");
     // the game master's optional rules in use, with the figures some of them show

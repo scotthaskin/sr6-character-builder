@@ -160,7 +160,7 @@ def build(c):
               f'IF(AND(OR({typ}="Attribute",{typ}="Active skill",{typ}="Initiation",{typ}="Submersion",{typ}="Transhumanism"),{Gr}<={Lr}),"To must be above "&{Lr},'
               f'IF(AND({typ}="Transhumanism",Build!$B$9<>"",Build!$B$9<>"Mundane"),"Transhumanism: mundanes only",'
               f'IF(AND({typ}="Attribute",{nm}<>"Magic/Resonance",{Gr}>IFERROR(INDEX({AE},MATCH({nm},{AN},0)),99)),"Above attribute max ("&INDEX({AE},MATCH({nm},{AN},0))&")",'
-              f'IF(AND({typ}="Active skill",{Gr}>IFERROR(INDEX({SV},MATCH({nm},{SN},0)),6)+3),"Above skill max ("&(IFERROR(INDEX({SV},MATCH({nm},{SN},0)),6)+3)&")",'
+              f'IF(AND({typ}="Active skill",NOT({GM_ON("unrestricted_skills")}),{Gr}>IFERROR(INDEX({SV},MATCH({nm},{SN},0)),6)+3),"Above skill max ("&(IFERROR(INDEX({SV},MATCH({nm},{SN},0)),6)+3)&")",'
               f'IF(AND({typ}="Active skill",OR(AND({req}="MAG",ISNA(MATCH(Build!$B$9,{{"Full Magician","Aspected Magician","Mystic Adept"}},0))),'
               f'AND({req}="AST",ISNA(MATCH(Build!$B$9,{{"Full Magician","Aspected Magician","Mystic Adept","Adept"}},0)),NOT({ASTRAL_SE})),AND({req}="RES",Build!$B$9<>"Technomancer"))),"Needs magic / Resonance",'
               f'IF(AND({typ}="Active skill",OR({nm}="Conjuring",{nm}="Enchanting"),Build!$B$9="Mystic Adept",{GM_ON("alt_mystic_adept")}),"{c["ALT_MA_MSG"]}",'

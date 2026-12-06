@@ -1885,6 +1885,11 @@ pub fn compute(ch0: &V) -> V {
     show("str_close_combat", "Close Combat + Strength", format!("{} dice (with Agility: {})", fmt_num(&cc_pool(&str_)), fmt_num(&cc_pool(&av("Agility")))));
     let rec = if str_ >= 10 { 2 } else if str_ >= 7 { 1 } else { 0 };
     show("str_recoil", "Recoil bonus (Strength)", format!("+{rec} Attack Rating past the first range with firearms used two-handed (Strength {})", fmt_num(&str_)));
+    let dmg = if str_ >= 10 { 2 } else if str_ >= 7 { 1 } else { 0 };
+    show("str_damage", "Close combat damage bonus (Strength)", format!("+{dmg} DV on close combat attacks, unarmed too (Strength {})", fmt_num(&str_)));
+    let social = V::Int(8) + roundup(&(av("Willpower") / 2));
+    r.set("social_boxes", if gm_on(&ch, "social_monitor") { social.clone() } else { V::None });
+    show("social_monitor", "Social condition monitor", format!("{} boxes (8 + Willpower ÷ 2, rounded up)", fmt_num(&social)));
     show("twitchy_wires", "Twitchy wires", format!("{} penalty dice on social tests and fine work (initiative dice from gear)", fmt_num(&r["gear_init"])));
     r.set("gm_show", V::List(gshow));
     r.set("gm_in_use", V::List(gm_rules().iter().filter(|g| gm_on(&ch, g["key"].s())).map(|g| g["title"].clone()).collect()));
@@ -2005,7 +2010,8 @@ pub fn career_raise(ch: &V, r: &V, kind: &str, name: &str) -> (V, V, String) {
             else if req == "AST" && !has(&ASTRAL, mt) && !r["astral_skill_ok"].truthy() { "Needs astral access" }
             else if req == "RES" && mt != "Technomancer" { "Needs a technomancer" }
             else if (name == "Conjuring" || name == "Enchanting") && mt == "Mystic Adept" && gm_on(ch, "alt_mystic_adept") { "Alternate mystic adepts can't learn it" } else { "" };
-        let cap = if why.is_empty() { &s["max"] + 3 } else { cur.clone() };
+        // game master's optional rule (unrestricted skill ranks): no maximum in play, only the Karma (99 = the box's limit)
+        let cap = if !why.is_empty() { cur.clone() } else if gm_on(ch, "unrestricted_skills") { V::Int(99) } else { &s["max"] + 3 };
         (cur, cap, why.to_string())
     };
     let mut top = cur.clone();
@@ -2210,7 +2216,8 @@ fn career(ch: &V, r: &V) -> V {
             else if (typ == "Attribute" || typ == "Active skill" || gtyp) && to <= frm { format!("To must be above {}", fmt_num(&frm)) }
             else if typ == "Transhumanism" && !(mt.is_empty() || mt == "Mundane") { "Transhumanism: mundanes only".into() }
             else if typ == "Attribute" && nm != "Magic/Resonance" && to > aa[nm.as_str()]["eff_max"] { format!("Above attribute max ({})", fmt_num(&aa[nm.as_str()]["eff_max"])) }
-            else if typ == "Active skill" && to > (&sk[nm.as_str()]["max"] + 3) { format!("Above skill max ({})", (&sk[nm.as_str()]["max"] + 3).py()) }
+            // game master's optional rule (unrestricted skill ranks, Companion p.153): no maximum in play
+            else if typ == "Active skill" && !gm_on(ch, "unrestricted_skills") && to > (&sk[nm.as_str()]["max"] + 3) { format!("Above skill max ({})", (&sk[nm.as_str()]["max"] + 3).py()) }
             else if typ == "Active skill" && ((req == "MAG" && !has(&MAGICIANS, mt)) || (req == "AST" && !has(&ASTRAL, mt) && !r["astral_skill_ok"].truthy()) || (req == "RES" && mt != "Technomancer")) { "Needs magic / Resonance".into() }
             else if typ == "Active skill" && (nm == "Conjuring" || nm == "Enchanting") && mt == "Mystic Adept" && gm_on(ch, "alt_mystic_adept") { gm_msg("alt_ma") }
             else if typ == "Other" && ov.blank() { "Enter the cost in Cost override".into() }
