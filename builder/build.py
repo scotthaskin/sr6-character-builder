@@ -199,7 +199,7 @@ EARWARE_NAMES = {"Antennae", "Increased spectrum hearing", "Orientation system",
 # vehicles by type and drones by size (Double Clutch / Core vehicle tables); type comes from the book's sub-type label, else from the name
 VEHICLE_TYPES = ["Bikes", "Cars", "Trucks & Vans", "Military & Security Vehicles", "Boats & Submarines", "Fixed-wing Aircraft", "Rotorcraft & VTOL", "Airships (LTAV)", "Gravdrive & Spacecraft"]
 DRONE_TYPES = ["Microdrones", "Minidrones", "Small Drones", "Medium Drones", "Large Drones"]
-_VEH_NAME = {"Gladius 998TI": "Bikes", "BAE Centurion II": "Military & Security Vehicles", "GD-CAS Stonewall-A8": "Military & Security Vehicles",
+_VEH_NAME = {"BAE Centurion II": "Military & Security Vehicles", "GD-CAS Stonewall-A8": "Military & Security Vehicles",
              "Bondsman": "Military & Security Vehicles", "Otokar Jamal": "Military & Security Vehicles", "Devout": "Gravdrive & Spacecraft",
              "GTI Anubis": "Gravdrive & Spacecraft",                                       # Deadly Arts p.139 stealth grav-ship
              # untyped aircraft, by the heading they sit under in the Double Clutch aircraft table (p.89-90) or Core p.302
@@ -621,6 +621,7 @@ _DC_MODS = [
     ("Expanded Drone Storage (Large)", 0, 0, 4, 0, "", 5000, 0, 143, "Chassis 2 slots; +1 large drone in a drone rack"),
     ("Expanded Ammo Bins", 1, 3, 3, 0, "L", 0, 400, 143, "Chassis 0.5 slot per Rating; doubles a weapon mount's ammo (Rating 1/2/3 = small/standard/large mount)"),
     ("Blow-Away Panels", 1, 4, 2, 0, "I", 0, 100, 143, "No slots; hides a weapon mount until blown away (Rating = hardpoint size, 1 small - 4 huge); Perception (2) to spot"),
+    ("Pop-Out Concealment (Small)", 0, 0, 2, 0, "I", 1500, 0, 144, "Chassis 0.5 slot; retractable cover for a small weapon mount; Perception (4) to spot"),
     ("Pop-Out Concealment (Standard)", 0, 0, 3, 0, "I", 3000, 0, 144, "Chassis 1 slot; retractable cover for a standard weapon mount; Perception (4) to spot"),
     ("Pop-Out Concealment (Large)", 0, 0, 3, 0, "I", 4500, 0, 144, "Chassis 2 slots; retractable cover for a large weapon mount; Perception (4) to spot"),
     ("Pop-Out Concealment (Huge)", 0, 0, 4, 0, "I", 6000, 0, 144, "Chassis 3 slots; retractable cover for a huge mount; Perception (4) to spot"),

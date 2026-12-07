@@ -18,6 +18,47 @@ pub struct Data {
     host_priced: V, low_price_areas: V, cost_per_rating_body: V, allowed_areas: V, needs_on_drone: V, cost_per_body: V,
     cost_per_armor: V, host_slots: V, no_slots_areas: V, pilot_min_2x: V, cf: V, incompatible: V,
     pub inj_doses: V, pub inj_extra: V,
+    pub ids: BTreeMap<String, IdMap>,
+}
+
+/// One catalog's permanent ids, UUIDs (builder/catalog_ids.py): saved characters refer to items by name and id
+#[derive(Default)]
+pub struct IdMap { by_id: BTreeMap<String, String>, by_name: BTreeMap<String, String>, merged: BTreeMap<String, String> }
+/// the catalogs whose items carry an id (sr6data.json lists, in the same order as catalog_ids.KINDS)
+pub const ID_KINDS: [&str; 6] = ["gear", "qualities", "spells", "powers", "forms", "martial_arts"];
+fn id_maps(dat: &V) -> BTreeMap<String, IdMap> {
+    let mut out = BTreeMap::new();
+    for k in ID_KINDS {
+        let mut m = IdMap::default();
+        for x in dat[k].l() {
+            if !x["id"].is_str() { continue; }
+            let id = x["id"].s().to_string();
+            m.by_id.entry(id.clone()).or_insert_with(|| x["name"].s().to_string());
+            m.by_name.entry(x["name"].s().to_string()).or_insert(id);
+        }
+        let ci = &dat["catalog_ids"][k];
+        if let Some(a) = ci["alias"].d() { for (n, id) in a { m.by_name.entry(n.clone()).or_insert(id.py()); } }
+        if let Some(a) = ci["merged"].d() { for (o, id) in a { m.merged.insert(o.clone(), id.py()); } }
+        out.insert(k.to_string(), m);
+    }
+    out
+}
+/// a catalog item's id (current names only)
+pub fn catalog_id(kind: &str, name: &str) -> Option<String> {
+    let m = data().ids.get(kind)?;
+    let id = m.by_name.get(name)?;
+    (m.by_id.get(id).map(|s| s.as_str()) == Some(name)).then(|| id.clone())
+}
+/// the current name of what a saved (name, id) refers to: by id (following merges), else the name if it's current, else
+/// the item an old name now goes by; else the name as saved
+pub fn resolve_name(kind: &str, name: &str, id: &V) -> String {
+    let Some(m) = data().ids.get(kind) else { return name.to_string(); };
+    if id.is_str() && !id.s().is_empty() {
+        let mut i = id.s().to_string();
+        for _ in 0..16 { match m.merged.get(&i) { Some(j) => i = j.clone(), None => break } }
+        if let Some(n) = m.by_id.get(&i) { return n.clone(); }
+    }
+    m.by_name.get(name).and_then(|i| m.by_id.get(i)).cloned().unwrap_or_else(|| name.to_string())
 }
 
 static DATA: OnceLock<Data> = OnceLock::new();
@@ -72,6 +113,7 @@ pub fn load_data_text(text: &str) -> Result<(), String> {
         pilot_min_2x: g("pilot_min_2x", V::list()),
         cf: g("cf", d! {"seat_factor" => 1.5, "seat_factor_areas" => V::dict(), "extra_areas" => V::dict(), "add" => V::dict(), "use" => V::dict()}),
         incompatible, inj_doses: dat["inj_doses"].clone(), inj_extra: dat["inj_extra"].clone(),
+        ids: id_maps(&dat),
         data: dat,
     };
     let _ = DATA.set(d_);
@@ -2434,10 +2476,102 @@ pub fn load(path: &str) -> Result<V, String> {
     let mut ch = V::parse(&text)?;
     if !ch.is_dict() { return Err("not a character file".into()); }
     ch.remove_key("app_version");
+    resolve_ids(&mut ch);
     Ok(normalize(ch))
 }
-pub fn save(ch: &V, path: &str, version: &str) -> Result<(), String> {
+
+/// rows of a list field (empty if it isn't a list)
+fn rows_mut<'a>(v: &'a mut V, k: &str) -> Option<&'a mut Vec<V>> { if v[k].is_list() { Some(v[k].lm()) } else { None } }
+
+/// For saving: every catalog reference gets its id next to its name (gear, qualities, powers, martial arts, vehicle and
+/// deck designs: an "id" field on the row, a vehicle design's base "base_id", a deck design's case "case_id"; spells and complex forms, kept as names: lists
+/// "spell_ids" / "form_ids" beside them). An item the data doesn't know is saved by name only.
+pub fn with_ids(ch: &V) -> V {
     let mut out = ch.clone();
+    let tag = |row: &mut V, kind: &str, key: &str, idk: &str| {
+        if !row.is_dict() { return; }
+        match catalog_id(kind, row[key].s()) { Some(i) => row.set(idk, i.as_str()), None => { row.remove_key(idk); } }
+    };
+    for (list, kind, key) in [("gear", "gear", "name"), ("positive", "qualities", "name"), ("negative", "qualities", "name"),
+                              ("martial_arts", "martial_arts", "style")] {
+        if let Some(rows) = rows_mut(&mut out, list) { for r in rows { tag(r, kind, key, "id"); } }
+    }
+    if out["magic"].is_dict() {
+        if let Some(rows) = rows_mut(&mut out["magic"], "powers") { for r in rows { tag(r, "powers", "name", "id"); } }
+        for (list, kind, idk) in [("spells", "spells", "spell_ids"), ("forms", "forms", "form_ids")] {
+            if out["magic"][list].is_list() {
+                let ids: Vec<V> = out["magic"][list].l().iter().map(|x| catalog_id(kind, x.s()).map(V::Str).unwrap_or(V::None)).collect();
+                out["magic"].set(idk, V::List(ids));
+            }
+        }
+    }
+    if let Some(designs) = rows_mut(&mut out, "vehicle_designs") {
+        for d in designs {
+            tag(d, "gear", "base", "base_id");
+            if let Some(mods) = rows_mut(d, "mods") { for m in mods { tag(m, "gear", "name", "id"); } }
+        }
+    }
+    if let Some(designs) = rows_mut(&mut out, "deck_designs") {
+        for d in designs {
+            tag(d, "gear", "case", "case_id");
+            if let Some(b) = rows_mut(d, "builtins") { for m in b { tag(m, "gear", "name", "id"); } }
+        }
+    }
+    out
+}
+
+/// For opening: each saved reference becomes the item's current name (by its id, else by its name or an old name, see
+/// resolve_name), and the ids are dropped (the character in memory refers to items by name). A fitted item's contents
+/// naming a renamed host follow the rename.
+pub fn resolve_ids(ch: &mut V) {
+    let mut renamed: BTreeMap<String, String> = BTreeMap::new();
+    let fix = |row: &mut V, kind: &str, key: &str, idk: &str, renamed: &mut BTreeMap<String, String>| {
+        if !row.is_dict() { return; }
+        let old = row[key].py();
+        let id = row.remove_key(idk);
+        if old.is_empty() { return; }
+        let new = resolve_name(kind, &old, &id);
+        if new != old { row.set(key, new.as_str()); if kind == "gear" { renamed.insert(old, new); } }
+    };
+    for (list, kind, key) in [("gear", "gear", "name"), ("positive", "qualities", "name"), ("negative", "qualities", "name"),
+                              ("martial_arts", "martial_arts", "style")] {
+        if let Some(rows) = rows_mut(ch, list) { for r in rows { fix(r, kind, key, "id", &mut renamed); } }
+    }
+    if ch["magic"].is_dict() {
+        if let Some(rows) = rows_mut(&mut ch["magic"], "powers") { for r in rows { fix(r, "powers", "name", "id", &mut renamed); } }
+        for (list, kind, idk) in [("spells", "spells", "spell_ids"), ("forms", "forms", "form_ids")] {
+            let ids = ch["magic"].remove_key(idk);
+            if !ch["magic"][list].is_list() { continue; }
+            let names: Vec<V> = ch["magic"][list].l().iter().enumerate()
+                .map(|(i, x)| if x.is_str() { V::Str(resolve_name(kind, x.s(), if ids.is_list() && i < ids.len() { ids.at(i) } else { &V::None })) } else { x.clone() })
+                .collect();
+            ch["magic"].set(list, V::List(names));
+        }
+    }
+    if let Some(designs) = rows_mut(ch, "vehicle_designs") {
+        for d in designs {
+            fix(d, "gear", "base", "base_id", &mut BTreeMap::new());
+            if let Some(mods) = rows_mut(d, "mods") { for m in mods { fix(m, "gear", "name", "id", &mut BTreeMap::new()); } }
+        }
+    }
+    if let Some(designs) = rows_mut(ch, "deck_designs") {
+        for d in designs {
+            fix(d, "gear", "case", "case_id", &mut BTreeMap::new());
+            if let Some(b) = rows_mut(d, "builtins") { for m in b { fix(m, "gear", "name", "id", &mut BTreeMap::new()); } }
+        }
+    }
+    if renamed.is_empty() { return; }
+    if let Some(rows) = rows_mut(ch, "gear") {
+        let labels: std::collections::BTreeSet<String> = rows.iter().map(|r| r["label"].py()).filter(|l| !l.is_empty()).collect();
+        for r in rows {
+            let c = r["contents"].py();
+            if let Some(n) = renamed.get(&c) { if !labels.contains(&c) { r.set("contents", n.as_str()); } }
+        }
+    }
+}
+
+pub fn save(ch: &V, path: &str, version: &str) -> Result<(), String> {
+    let mut out = with_ids(ch);
     out.set("app_version", version);          // records the app version that saved it
     let tmp = format!("{path}.tmp");
     crate::fsx::write(&tmp, out.to_json(Some(1))).map_err(|e| e.to_string())?;

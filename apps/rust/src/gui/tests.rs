@@ -1,6 +1,7 @@
 //! Interaction tests: the app driven through its widgets and dialogs, the same way the window does (each widget found by
 //! its text, then an edit / click event with its id), without opening a window. cargo test --release
 use super::*;
+use crate::l;
 
 fn setup() { if !rules::loaded() { rules::load_data_text(include_str!("../../../../shared/sr6data.json")).unwrap(); } }
 /// the cells shown now (the top dialog if one is open, else the page)
@@ -176,6 +177,56 @@ fn save_and_reopen() {
     let b = App::new(Some(p));
     assert_eq!(snapshot(&b.ch), snap);
     assert_eq!(b.r["checks"], app.r["checks"]);
+}
+
+#[test]
+fn saved_by_name_and_id() {
+    // a save gives every catalog reference its id; opening finds the item by id, else by name, else by an old name
+    setup();
+    let mut ch = rules::example_character();
+    let gun = ch["gear"].l().iter().find(|g| g["name"].s() == "Ares Predator VI").map(|g| g["name"].py()).unwrap_or_else(|| ch["gear"].at(0)["name"].py());
+    let gun_id = rules::catalog_id("gear", &gun).expect("example gear has an id");
+    ch["magic"].set("spells", l!["Stunbolt"]);
+    let saved = rules::with_ids(&ch);
+    assert!(saved["gear"].l().iter().all(|g| g["id"].is_str() && g["id"].s().len() == 36), "every gear row saved with its UUID");
+    assert!(saved["positive"].l().iter().chain(saved["negative"].l()).all(|q| q["id"].is_str()));
+    assert_eq!(saved["magic"]["spell_ids"].at(0).s(), rules::catalog_id("spells", "Stunbolt").unwrap());
+    // opening: ids dropped, names unchanged
+    let mut back = saved.clone();
+    rules::resolve_ids(&mut back);
+    assert_eq!(crate::gui::snapshot(&back), crate::gui::snapshot(&ch));
+    // a name the data no longer has, but its id: found by the id
+    let mut f = saved.clone();
+    let i = f["gear"].l().iter().position(|g| g["name"].s() == gun).unwrap();
+    f["gear"].lm()[i].set("name", "Some name from an older version");
+    rules::resolve_ids(&mut f);
+    assert_eq!(f["gear"].at(i)["name"].s(), gun);
+    assert!(!f["gear"].at(i).has("id"));
+    let _ = gun_id;
+    // a file from before ids, holding renamed and merged items: found by their old names; an accessory follows its host
+    let mut old = rules::new_character();
+    old["gear"].push(d! {"name" => "Taser/Stun Gun", "rating" => 0, "qty" => 1});
+    old["gear"].push(d! {"name" => "Gladius 998TI", "rating" => 0, "qty" => 1});
+    old["gear"].push(d! {"name" => "Laser sight", "rating" => 0, "qty" => 1, "contents" => "Taser/Stun Gun"});
+    rules::resolve_ids(&mut old);
+    assert_eq!(old["gear"].at(0)["name"].s(), "Horizon-Flynn Defense-Com Taser/Stun Gun");
+    assert_eq!(old["gear"].at(1)["name"].s(), "Saab Gladius 998TI");
+    assert_eq!(old["gear"].at(2)["contents"].s(), "Horizon-Flynn Defense-Com Taser/Stun Gun");
+    // designs: a vehicle design's base and mods, a deck design's case and built-ins
+    let mut des = rules::new_character();
+    des.set("vehicle_designs", l![d! {"name" => "V", "base" => "Gladius 998TI", "mods" => l![d! {"name" => "Nitro Boost", "rating" => 0, "qty" => 1}]}]);
+    des.set("deck_designs", l![d! {"name" => "D", "case" => "Keytar Case", "builtins" => l![d! {"name" => "SHADOW Microdeck Watchman", "rating" => 0}]}]);
+    let s2 = rules::with_ids(&des);
+    assert!(s2["deck_designs"].at(0)["case_id"].is_str());
+    rules::resolve_ids(&mut des);
+    assert_eq!(des["vehicle_designs"].at(0)["base"].s(), "Saab Gladius 998TI");
+    assert_eq!(des["deck_designs"].at(0)["builtins"].at(0)["name"].s(), "Microdeck Watchman");
+    // a name nobody knows stays as it was
+    let mut odd = rules::new_character();
+    odd["gear"].push(d! {"name" => "Homebrew gizmo", "rating" => 0, "qty" => 1});
+    assert!(rules::with_ids(&odd)["gear"].at(0).get("id").is_none());
+    rules::resolve_ids(&mut odd);
+    assert_eq!(odd["gear"].at(0)["name"].s(), "Homebrew gizmo");
 }
 
 #[test]

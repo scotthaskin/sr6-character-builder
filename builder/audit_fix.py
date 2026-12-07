@@ -23,7 +23,28 @@ _JUNK = {("Firing Squad", "Clewear"), ("Firing Squad", "Medium"), ("Hack & Slash
          # Ares-DocWagon First Responder (Double Clutch p.96) whose name lost its second line
          ("Body Shop", "Natural Weapon"), ("Body Shop", "Physical Attribute"), ("Double Clutch", "Ares-DocWagon"),
          # the critter "Corrosive Spit Glands" (Body Shop p.139), which took the bioware's page and so missed the critter filter
-         ("Body Shop", "Corrosive Spit")}   # Revolution's stats under a sentence from the text; SU-41 Fixer = summary-table copy of Sukhoi Su-41 Fixer (p.87)   # last: duplicate of the dataterm row
+         ("Body Shop", "Corrosive Spit"),
+         # book audit (Dec 2026): "Accepted" is a copy of the minor transgenic cosmetic infusion (Body Shop p.104, a table
+         # heading read as a name); Deadly Arts' "Pistol" / "H. Pistol" / "Launcher" are the Firebolt (p.63), Ferrus Minor
+         # (p.61) and M8330 mortar (p.60) rows cut in two; Firing Squad's p.152-156 summary tables repeat weapons listed from
+         # their own pages, with the name run into the next row's (Roaring Thunder, Black Knight, Ultimax 83, Model 73,
+         # War Hound = Gun Rack's card, Tactical Model 72); "Gunstock Clubs" is the Gunstock Warclub's p.16 row, garbled
+         ("Body Shop", "Accepted"), ("Deadly Arts", "Pistol"), ("Deadly Arts", "H. Pistol"), ("Deadly Arts", "Launcher"),
+         ("Firing Squad", "Crackshot Arms Roaring"), ("Firing Squad", "Thunder Ingram Black Knight"), ("Firing Squad", "Model 69 Ultimax 83"),
+         ("Firing Squad", "“Springfield” Shiawase Arms Model 73"), ("Firing Squad", "Alpha/Beta Onotari Arms War Hound"),
+         ("Firing Squad", "Emergency Responder Shiawase Arms Tactical"), ("Firing Squad", "Gunstock Clubs"),
+         # second copies of an item under a cut or run-together name (same book, page and price): Increased spectrum hearing,
+         # Cosmetic Body Makeover, Microdeck Watchman (the Electronics row; the cyberdeck row is renamed below), Pulmonary
+         # arcane arrester, Saab Gladius 998TI, Ranger Arms M-1400 "Springfield", Krime Kaltrops, the chemical gland options,
+         # Dassault Alpenstock (Firing Squad p.13), the Carl Gustaf shell (missing_gear.py), and Deadly Arts p.143's missiles
+         # (listed as "Missile: <name> (<type>)" below; "Pilum ATM" / "Vespae SAM" are their p.58 launcher-table rows)
+         ("Body Shop", "Increased spectrum nor Action"), ("Body Shop", "SHADO Cosmetic Body Makeover"), ("Hack & Slash", "Microdeck Watchman"),
+         ("Body Shop", "Pulmonary arcane"), ("Double Clutch", "Gladius 998TI"), ("Firing Squad", "Ranger Arms M-1400"),
+         ("Firing Squad", "Kaltrops"), ("Body Shop", "Exhalation spray"), ("Body Shop", "Mimic option"), ("Body Shop", "Weapon reservoir"),
+         ("Firing Squad", "Assault Alpenstock"), ("Deadly Arts", "Gustaf"), ("Deadly Arts", "Pilum ATM"), ("Deadly Arts", "Vespae SAM"),
+         *{("Deadly Arts", m_) for m_ in ("Ares Warhawk", "Krupp Bombard", "Krupp Onager", "Krupp Trebuchet", "Loral-Vaught Pit Viper",
+                                          "MCT-GM Kiba", "Northrop-Lockheed Pilum", "Northrop-Lockheed Scorpio", "Northrop-Lockheed Vespae",
+                                          "Saab-Saaker AIM-11V")}}   # Revolution's stats under a sentence from the text; SU-41 Fixer = summary-table copy of Sukhoi Su-41 Fixer (p.87)   # last: duplicate of the dataterm row
 
 # ---- 3. armor: (DR, Social, Capacity, Avail, legality, cost, extra note) from the books' armor tables
 _ARMOR = {  # Firing Squad p.55 summary table
@@ -59,11 +80,29 @@ _RENAME = {("Deadly Arts", "LK1"): "Railgun ammo LK1 (each)", ("Deadly Arts", "L
            ("Hack & Slash", "SLOTS Eastern Electronics"): "Eastern Electronics Term", ("Hack & Slash", "Term Xiao Homestation"): "Xiao Homestation",
            ("Deadly Arts", "Haym"): "Ergonomic Optimization",
            ("Companion", "Roto-Drone PACK"): "Grenade Barrage Roto-Drone PACK",     # Companion p.68 (name lost its first line)
+           # Firing Squad p.33: the Horizon-Flynn Defense-Com line (hold-out pistol, taser, garrote; the light pistol and knife
+           # are added in missing_gear.py); the p.154 summary table lost the line's name
+           ("Firing Squad", "Hold-out Pistol"): "Horizon-Flynn Defense-Com Hold-out Pistol",
+           ("Firing Squad", "Taser/Stun Gun"): "Horizon-Flynn Defense-Com Taser/Stun Gun",
+           ("Firing Squad", "Garrote"): "Horizon-Flynn Defense-Com Garrote",
+           ("Hack & Slash", "SHADOW Microdeck Watchman"): "Microdeck Watchman",          # Hack & Slash p.53 (a page header ran into the name)
            ("Firing Squad", "Mark I"): "M-TOC Mark I", ("Firing Squad", "Mark II"): "M-TOC Mark II", ("Firing Squad", "Mark III"): "M-TOC Mark III"}
 _DATATERM = {"Eastern Electronics Term": (1, "1/0", 1), "Xiao Homestation": (2, "1/1", 1), "Novatech Edge": (3, "2/1", 1), "Spectrum VVX": (4, "2/2", 2),
              "Leviathan Executive": (5, "3/2", 2), "Hermes Home Connect": (6, "3/3", 3)}   # Hack & Slash p.52 dataterms
 # garbled sub-category labels -> readable ones
-_SUBFIX = {"Kind patter": "Armor", "Rms": "Dataterm", "Re": "Cyberware", "Rugs": "Drug", "Mos": "Electronics", "Stats": "Tactical network", "Essor codemods": "AI codemods"}
+_SUBFIX = {"Kind patter": "Armor", "Rms": "Dataterm", "Re": "Cyberware", "Rugs": "Drug", "Mos": "Electronics", "Stats": "Tactical network", "Essor codemods": "AI codemods",
+           "Posits racial quality.": "Body modification", "Er impulse": "Bioware", "Ity and restraints": "Security and restraints",
+           "Nanotech": "Nanotech", "Incendiary grenade": "Grenade", "Horizon-flynn defense-com weap": "Horizon-Flynn Defense-Com",
+           "Crackshot arms roaring thunder": "Machine gun",
+           "Ld hunt": "Armor", "Tial tr": "Armor", "Wireless l": "Military armor", "Allow o": "Bioweapons", "Erminals": "Cyberterminal",
+           "Used)": "Cyberdeck part", "Digitally": "Cyberware", "Gital weapon codemods": "Digital weapon codemods", "Ink apps": "Link apps",
+           "P stats": "Tac-app", "Re codemods": "Core codemods", "Nd entering gear": "Breaking and entering gear", "Aunchers": "Launchers",
+           "These": "Machine gun", "To explosive": "Grenade", "And drugs": "Toxins and drugs", "Icle modding": "Vehicle Mod",
+           "To which it": "Vehicle Mod", "Steel tiger": "Sniper rifle", "Red fox": "Special", "Cheetah": "SMG", "Cavalier marshal": "Heavy pistol",
+           "Colt ms-27": "Shotgun", "Iron bull": "Shotgun", "Krime kaltrops": "Grenade", "Ultimax 71": "Machine pistol",
+           "Ingram black knight": "Machine gun", "Molotov cocktail": "Grenade", "Biosenses table": "Biosenses", "Symbiont table": "Symbionts",
+           "Command console table": "Rigger command console", "Odachi (long sword)": "Blades", "Assault alpenstock": "Clubs",
+           "Pitchfork": "Blades", "Torch": "Clubs", "Btl and ripjacks": "BTL"}   # keys without the trailing spaces some labels carry
 _STATS = {"Ergonomic Optimization": "Weapon modification: 1 slot",
           # Body Shop p.72 Bioweapons Stats table (the parsed stats were scraps of the next column's text)
           "Biospike, blade": "Close Combat (Unarmed): DV 3P, AR 7/—/—/—/—", "Biospike, claws": "Close Combat (Unarmed): DV 2P, AR 7/—/—/—/—",
@@ -83,7 +122,43 @@ _STATS = {"Ergonomic Optimization": "Weapon modification: 1 slot",
           "M-TOC Mark III": "Tactical network: Device Rating 7, D/F 7/6, 6 active program slots",
           "Guided option (Class 0 rocket)": "Upgrade for a rocket: Avail +1 (I), +2,500¥",
           "Railgun ammo LK1 (each)": "Vehicle railgun ammo (Estolica)", "Railgun ammo LK2 (each)": "Vehicle railgun ammo (Xicohtencatl)",
-          "Railgun ammo LK3 (each)": "Vehicle railgun ammo (Relampago)", "Railgun ammo LK4 (each)": "Vehicle railgun ammo (Mixcoatl, Dornenwerfer)"}
+          "Railgun ammo LK3 (each)": "Vehicle railgun ammo (Relampago)", "Railgun ammo LK4 (each)": "Vehicle railgun ammo (Mixcoatl, Dornenwerfer)",
+          # book audit (Dec 2026): notes that were scraps of the next column's text, replaced by the table's stats (or left
+          # empty where the row has none beyond its price)
+          # Companion p.50, p.61-62: PACKs whose notes held another PACK's contents (or only their end)
+          "Cyberears PACK C": "Essence 0.3. Contains: cyberears (Rating 4) with audio enhancement, damper, select sound filter 4 and spatial recognizer",
+          "Cyberears PACK D": "Essence 0.3. Contains: cyberears (Rating 3) with audio enhancement, balance augmenter, damper and spatial recognizer",
+          "Cyberears PACK E": "Essence 0.2. Contains: cyberears (Rating 2) with audio enhancement, damper and spatial recognizer",
+          "Dirt Poor PACK": "Contains: armor vest (chemical protection 1, cold resistance 1, electricity resistance 2, fire resistance 2); contacts (Rating 3: flare compensation, image link, low-light or thermographic); Defiance Super-Shock Taser with hidden arm slide and taser darts x10; Low lifestyle (1 month); micro-transceiver; shock gloves; Sony Emperor commlink",
+          "Full Magician PACK": "Contains: armor jacket (chemical protection 2, cold resistance 2, electricity resistance 2, fire resistance 2); Chrysler-Nissan Jackrabbit (Maneuvering 2); contacts (flare compensation, image link, low-light or thermographic); fake licenses (Rating 4: Magician, Stun Grenades); fragmentation grenades x2; helmet; magical lodge materials (Force 6); mage-sight goggles; Medium lifestyle (1 month); optical binoculars; periscope; reagents x100; Shadowrunner Starter PACK; stim patches (Rating 6) x10; stun grenades x2; thermal smoke grenades x2; throwing knives x4. Suggested skills: Athletics, Conjuring, Enchanting, Sorcery",
+          "Ranger Arms M-1400 “Springfield”": "Rifle, DV 5P, SA/BF, AR 1/7/10/9/8, Ammo 20(m)",
+          "Katar": "Unarmed, DV 3P, AR 8/—/—/—/—", "War Fan": "Exotic, DV 1P, AR 6/—/—/—/—",
+          "Tomahawk": "Blades, DV 2P, AR 10/9*/—/—/— (* thrown, max range 20 m)",
+          "Chakram": "Thrown, DV 2P, AR 10/9/3/—/— (max range 100 m)",
+          "Gunstock Warclub": "Clubs, DV 4S, AR 10/6/—/—/— (Near: thrown)",
+          "Steel Tiger": "Sniper rifle, DV 5P, SA, AR 1/8/8/12/12, Ammo 10(c)",
+          "FN MAG-6 MMG": "MMG, DV 5P, BF/FA, AR 2/11/11/8/7, Ammo 50(c) or 100(belt); gas vent, internal smartgun",
+          "Ingram Black Knight": "HMG, DV 6P, BF/FA, AR 1/10/11/8/8, Ammo 10(m)",
+          "Shiawase Arms Model 73": "DV 4P, SA/BF/FA, AR 4/11/10/8/3, Ammo 100(c)",
+          "Shiawase Arms Tactical Model 72": "SMG, DV 2P, SA/BF/FA, AR 10/11/9/—/—, Ammo 28(c)",
+          "Crackshot Arms Roaring Thunder": "DV 3P, BF/FA, AR 4/12/10/—/—, Ammo 100(belt)",
+          "Ultimax 83": "DV 5P, FA, AR 4/8/8/6/4, Ammo 48(c)",
+          "Caltrops": "DV 1P, blast 2 m", "Incendiary": "DV 6P/4P/2P (GZ/Close/Near), blast 15 m; fire damage",
+          "Horizon-Flynn Defense-Com Taser/Stun Gun": "DV 5S(e), SS, AR 8/8/6/—/— (max range 20 m), Ammo 4(m); looks like a commlink",
+          "Horizon-Flynn Defense-Com Hold-out Pistol": "DV 2P, SS, AR 10/10/—/—/—, Ammo 8(m); looks like a commlink",
+          "Horizon-Flynn Defense-Com Garrote": "Exotic, DV 3P, AR 8/—/—/—/—; uses the wild die; looks like a commlink",
+          **{n_: "" for n_ in ("Antennae", "Translation ear", "Knowledge infusion", "Metatype change", "Minor modification",
+                                "Moderate modification", "Severe modification", "Myonuclear permanence", "Neuro-retention amplification",
+                                "Troll/ork reduction", "Replacement limb (cultured), finger/nose/toe", "Replacement limb (cultured), full arm/leg",
+                                "Replacement limb (cultured), hand/foot", "Replacement limb (cultured), partial arm/leg",
+                                "Demolisher Spray Kit", "Demolisher Spray Refill", "Dynamic Handprint Kit", "Dynamic Handprint Refill",
+                                "Nanocosmetics Kit", "Nanocosmetics Refill", "Nanopaste Disguise Kit", "Nanopaste Disguise Refill",
+                                "Universal Sealant Refill", "Nanoscanner", "Biometric reader", "Card reader", "Keypad", "Lock", "Maglock",
+                                "Chem patch", "MD-3X", "MD-9")}}
+# notes that only repeat the row's Essence / Capacity / Availability (or a dash) as read from the table: dropped
+_TOK = r"(?:[\d.]+|\[\d+\]|\d+\([LI]\)|\d+[LI]|—)"
+_ECHO = re.compile(r"^[—–\s,•]*(?:" + _TOK + r"[\s,]*)*$")
+_ECHO_CATS = {"Cyberware", "Bioware", "Geneware", "Nanotech", "Implant Weapon"}
 
 # ---- 5. Double Clutch p.137 secondary propulsion: cost is Body x N; rating = the vehicle's Body
 _PROP = {"Amphibious, Submarine": (5, 5, 10, 40, 4, 6, "L", 3000), "Amphibious, Surface": (4, 10, 15, 60, 3, 3, "", 1000),
@@ -219,11 +294,23 @@ PAGES = {
          **{f"Railgun ammo LK{i} (each)": 142 for i in range(1, 5)}, **{f"Explosive package ({r})": 305 for r in ("1-3", "4-6", "7-9", "10-12", "13-15", "16-18", "19-20")},
          **{f"{n} (pre-built)": 87 for n in _PREBUILT}, **{f"Missile: {m[0]} ({m[1]})": 143 for m in _MISSILES}, **_ARMOR_PAGE}
 PAGES.update(_AMMO_PAGES)
+# book audit (Dec 2026): pages that pointed elsewhere (another item's table, the summary tables, the contents page)
+PAGES.update({"Rocket, anti-vehicle": 264, "Rocket, fragmentation": 264, "Rocket, high explosive": 264,     # Core
+              "Grapple gun implant": 288, "Cyberlimb: Arm (obvious)": 288, "Cyberlimb: Arm (synthetic)": 288,
+              "Cyberlimb attribute increase (Agility)": 289, "Cyberlimb attribute increase (Strength)": 289, "Cyberlimb armor": 289,
+              "Cyberarm: Secret Handshake PACK": 63,                                                           # Companion
+              "Bayonet (retractable)": 70, "Ash Arms Monofilament Combat Chainsaw": 14, "Iron Bear Axe": 39,  # Firing Squad
+              "Gunstock Warclub": 16, "Horizon-Flynn Defense-Com Hold-out Pistol": 33, "Horizon-Flynn Defense-Com Taser/Stun Gun": 33,
+              "Horizon-Flynn Defense-Com Garrote": 33, "Directional mine": 38, "Noise": 38,
+              "Paint Grenade (standard)": 35, "Paint Grenade (large)": 35, "Paint Grenade (mini)": 35,
+              "Behemoth MMG": 42, "Juggernaut HMG": 42, "Rhino LMG": 42,
+              "Ares Thunderstruck Gauss Rifle": 61})                                                         # Deadly Arts
 
 def _clean_mod_stats(s):
     """Vehicle-mod stat lines that only repeat the price or hold cut-off text."""
     s2 = re.sub(r'\+?[\d,]+¥(\s*x Rating|/[\d,]+¥)?', '', s).strip(' ,;')
     if re.search(r'\(\s|\sx\s*\)|\(\s*\)', s2): return s          # a price inside a sentence ("cost Body x 250¥"): keep it
+    if re.search(r'x [\d,]+¥|[\d,]+¥ x|¥ (drone|car)|¥ per', s): return s   # a hand-written price rule ("cost 1,500¥ x Armor")
     return "" if len(s2) < 6 or re.search(r'\b(MOD SL|are Acceleration|out any additi|motorcycle tire)\b|\($', s2) else s2
 
 def apply(GEAR, pages):
@@ -235,8 +322,8 @@ def apply(GEAR, pages):
             g = (_RENAME[(g[20], g[0])],) + g[1:]
         if g[20] == "Double Clutch" and g[0] == "Ares-DocWagon" and g[1] == "Vehicle":   # listed among the drones (medium walker drone)
             g = g[:1] + ("Drone", "medium walker drone") + g[3:]
-        if g[2] in _SUBFIX:
-            g = g[:2] + (_SUBFIX[g[2]],) + g[3:]
+        if g[2].strip() in _SUBFIX:
+            g = g[:2] + (_SUBFIX[g[2].strip()],) + g[3:]
         if g[20] == "Hack & Slash" and g[0] in _DATATERM:
             dr_, df_, sl_ = _DATATERM[g[0]]
             g = g[:19] + (f"Dataterm: Device Rating {dr_}, D/F {df_}, {sl_} active program slot{'s' if sl_ > 1 else ''}",) + g[20:]
@@ -248,12 +335,22 @@ def apply(GEAR, pages):
             g = g[:8] + (500,) + g[9:19] + ("Blade, DV 4P, Attack Rating 10/—/—/—/—; uses the wild die",) + g[20:]
         if g[20] == "No Future" and g[0] == "Pitchfork":
             g = g[:19] + ("DV 3P, Close 10, Near 4, Medium —, Far —, Extreme —",) + g[20:]
+        if g[0] == "Heavy weapon mount" and g[1] == "Vehicle Mod":   # Core p.295 table 5(I) (p.200's text says 6I; Double Clutch's Large Weapon Mount is 5(I))
+            g = g[:5] + (5,) + g[6:]
         if g[0] == "Ergonomic Optimization":
             g = g[:1] + ("Weapon Accessory", "Weapon Accessory") + g[3:5] + (3,) + g[6:]
         if g[0].startswith("IC specialization: ") and re.match(r"^\+\d$", g[19]):
             g = g[:19] + (f"Avail {g[19]} to the IC",) + g[20:]
         if g[0] in _STATS:
             g = g[:19] + (_STATS[g[0]],) + g[20:]
+        elif g[1] in _ECHO_CATS and g[19] and _ECHO.match(g[19]):
+            g = g[:19] + ("",) + g[20:]
+        if re.search(r"[a-z]- [a-z]", g[19]):          # words split by the book's line hyphenation ("compen- sation")
+            g = g[:19] + (re.sub(r"([a-z])- ([a-z])", r"\1\2", g[19]),) + g[20:]
+        if g[1] == "Drug" and g[20] == "Body Shop":    # Power, then scraps of the text or the Avail column: keep the Power
+            m_ = re.match(r"(?:Power )?(Rating \+ \d+|\d+)\b", g[19])
+            if m_ and not re.fullmatch(r"Power (Rating \+ )?\d+", g[19]):
+                g = g[:19] + ("Power " + m_.group(1),) + g[20:]
         if g[1] in ("Armor", "Armor Accessory") and g[0] in _ARMOR and g[20] in _ARMOR_SRC:
             dr, so, cap, av, lg, cost, note = _ARMOR[g[0]]
             g = g[:5] + (av, 0, lg, cost, 0) + g[10:12] + (cap, dr) + g[14:19] + (f"DR +{dr}, Social {so}{note}",) + g[20:]

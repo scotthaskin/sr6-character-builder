@@ -333,7 +333,7 @@ g("Jammer, area", "Electronics", "Countermeasure", 4, "L", 0, "", rmin=1, rmax=6
 g("Jammer, directional", "Electronics", "Countermeasure", 4, "L", 0, "", rmin=1, rmax=6, cost_r=200)
 g("White noise generator", "Electronics", "Countermeasure", 3, "", 0, "", rmin=1, rmax=6, cost_r=50)
 g("Activesoft", "Electronics", "Skillsoft", 4, "", 0, "", rmin=1, rmax=6, cost_r=5000)
-g("Linguasoft", "Electronics", "Skillsoft", 1, "", 0, "", rmin=1, rmax=6, cost_r=1500)
+g("Linguasoft", "Electronics", "Skillsoft", 1, "", 0, "", rmin=1, rmax=4, cost_r=1500)   # Core p.272: no higher than Rating 4
 g("Fake SIN", "ID", "Identification", 4, "I", 0, "", rmin=1, rmax=6, cost_r=2500)
 g("Fake license", "ID", "Identification", 4, "I", 0, "", rmin=1, rmax=6, cost_r=200)
 for n, av, cost in [("Tool kit", 1, 500), ("Tool shop", 4, 5000)]:

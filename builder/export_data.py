@@ -122,6 +122,14 @@ data = {
     "cf": {"seat_factor": g["CF_SEAT_FACTOR"], "seat_factor_areas": g["CF_SEAT_FACTOR_AREAS"], "extra_areas": g["CF_EXTRA_AREAS"],
            "add": g["CF_ADD"], "use": {k: list(v) for k, v in g["CF_USE"].items()}},          # weapon accessory -> Top / Barrel / Under / Top or Under (mounts.py)
 }
+# permanent ids for what a saved character refers to (catalog_ids.py): each item gets "id"; old names and merged ids
+# go in "catalog_ids" so the app can still find an item that was renamed or merged
+import catalog_ids as CID_   # noqa: E402
+_ids, _alias, _merged = CID_.assign({k: [x["name"] for x in data[k]] for k in CID_.KINDS})
+for k_ in CID_.KINDS:
+    for x_ in data[k_]:
+        x_["id"] = _ids[k_][x_["name"]]
+data["catalog_ids"] = {k_: {"alias": _alias[k_], "merged": _merged[k_]} for k_ in CID_.KINDS}
 # printed pages of spells, adept powers, complex forms and martial arts styles (find_pages.py; facts only), so the app can
 # point to them and read their text from the user's own PDFs
 _ITEM_PAGES = os.path.join(BUILDER, "item_pages.json")

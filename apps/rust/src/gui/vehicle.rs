@@ -9,7 +9,7 @@
 use super::ui::*;
 use super::widgets::*;
 use super::{App, Dlg};
-use crate::d;
+use crate::{d, l};
 use crate::rules;
 use crate::value::*;
 
@@ -81,7 +81,9 @@ pub fn show(app: &mut App, ui: &mut Ui, d: &mut V) -> Done {
                 let name = p.rsplit(['/', '\\']).next().unwrap_or(&p).to_string();
                 match crate::fsx::read_to_string(&p).ok().and_then(|t| V::parse(&t).ok()).filter(|v| v["vehicle_design"].is_dict()) {
                     Some(v) => {
-                        if let Some(super::Dlg::Vehicle { d }) = app.dialogs.last_mut() { let mut x = blank(); x.update(&v["vehicle_design"]); *d = x; }
+                        let mut w = d! {"vehicle_designs" => l![v["vehicle_design"].clone()]};      // names by id, as in a character file
+                        rules::resolve_ids(&mut w);
+                        if let Some(super::Dlg::Vehicle { d }) = app.dialogs.last_mut() { let mut x = blank(); x.update(w["vehicle_designs"].at(0)); *d = x; }
                         app.msg(&format!("Loaded design from {name}"));
                     }
                     None => app.info("Load design", &format!("{name} isn't a vehicle design file.")),
@@ -91,7 +93,8 @@ pub fn show(app: &mut App, ui: &mut Ui, d: &mut V) -> Done {
         if ui.button_e(!d["name"].py().trim().is_empty(), "Save to file…").tip("Save this design to a file you can load into any character").clicked() {
             let base = d["name"].py().trim().replace(['/', '\\'], "-");
             if let Some(p) = app.files.as_ref().and_then(|f| f.save(&app.start_dir_pub(), &format!("{base}.json"), "Vehicle design", "json")) {
-                match crate::fsx::write(&p, d! {"vehicle_design" => d.clone()}.to_json(Some(1))) {
+                let w = rules::with_ids(&d! {"vehicle_designs" => l![d.clone()]});
+                match crate::fsx::write(&p, d! {"vehicle_design" => w["vehicle_designs"].at(0).clone()}.to_json(Some(1))) {
                     Ok(()) => app.msg(&format!("Saved design to {p}")),
                     Err(e) => app.info("Save design", &format!("Couldn't save {p}:\n{e}")),
                 }

@@ -52,7 +52,8 @@ VMOD_SLOTS = {
     "Expanded Drone Storage (Small)": ("Chassis", 1, 0),
     "Expanded Drone Storage (Medium)": ("Chassis", 1, 0),
     "Expanded Drone Storage (Large)": ("Chassis", 2, 0),
-    "Pop-Out Concealment (Standard)": ("Chassis", 1, 0),         # p.144: same slots as the matching hardpoint
+    "Pop-Out Concealment (Small)": ("Chassis", 0.5, 0),          # p.144: same slots as the matching hardpoint
+    "Pop-Out Concealment (Standard)": ("Chassis", 1, 0),
     "Pop-Out Concealment (Large)": ("Chassis", 2, 0),
     "Pop-Out Concealment (Huge)": ("Chassis", 3, 0),
     "Gun Ports": ("Chassis", 0.5, 0),                            # p.123

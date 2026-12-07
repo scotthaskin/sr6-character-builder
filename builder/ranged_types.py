@@ -17,9 +17,9 @@ BY_LABEL = {
     "heavy weapon": "Heavy & Vehicle Weapons", "assault cannon": "Heavy & Vehicle Weapons",
 }
 BY_NAME = {
-    "Tasers": ["Taser/Stun Gun"],
-    "Hold-out Pistols": ["Fire Ant", "Hold-out Pistol"],
-    "Light Pistols": ["Raven"],
+    "Tasers": ["Horizon-Flynn Defense-Com Taser/Stun Gun"],
+    "Hold-out Pistols": ["Fire Ant", "Horizon-Flynn Defense-Com Hold-out Pistol"],
+    "Light Pistols": ["Raven", "Horizon-Flynn Defense-Com Light Pistol"],
     "Heavy Pistols": ["Iron Eagle", "Cavalier Marshal", "Nemesis Arms Praetorian II"],
     "Machine Pistols": ["Ocelot", "Ultimax 71"],
     "Submachine Guns": ["Cheetah", "Emergency Responder", "Shiawase Arms Tactical Model 72"],
@@ -31,7 +31,7 @@ BY_NAME = {
                      "Crackshot Arms Roaring Thunder", "FN MAG-6 MMG"],
     "Launchers": ["ArmTech MGL-12", "Krime Thumper", "Honey Badger", "Tarantula Hawk"],
     "Rockets & Missiles": ["Missile, AAM", "Missile, ATG", "Missile, ATM", "Missile, GRA", "Missile, RA", "Missile, SAM"],
-    "Grenades & Explosives": ["Caltrops", "Kaltrops", "Chemical", "Glitter", "Incendiary", "Zapper", "Molotov", "Directional mine",
+    "Grenades & Explosives": ["Caltrops", "Krime Kaltrops", "Chemical", "Glitter", "Incendiary", "Zapper", "Molotov", "Directional mine",
                               "Landmine modification", "Paint Grenade (large)", "Paint Grenade (mini)", "Paint Grenade (standard)"],
     "Bows & Crossbows": ["Steel Falcon Crossbow", "Bolt", "Bolt (Steel Falcon)"],
     "Heavy & Vehicle Weapons": ["BAE - LG105", "BAE - LG155", "BAE - LG203", "Black Mamba M40", "Bushmaster M25", "Copperhead M30",

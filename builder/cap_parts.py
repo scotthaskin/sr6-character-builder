@@ -82,7 +82,7 @@ CAP_KIND = {
     "Attention coprocessor": "skull", "Commlink implant": "skull", "Cortex area bomb": "skull", "Cortex bomb, area": "skull",
     "Cortex bomb, kink": "skull", "Cortex bomb, micro": "skull", "Cortex kink bomb": "skull", "Cortex microbomb": "skull",
     "Cosmetic implants": "skull", "Cranial sculpting": "skull", "Cyberdeck implant": "skull", "Electrochromic hair": "skull",
-    "False face": "skull", "Fangs": "skull", "Goring horns": "skull", "Increased spectrum nor Action": "skull",
+    "False face": "skull", "Fangs": "skull", "Goring horns": "skull",
     "Infrasound emitter": "skull", "Math SPU": "skull", "Oral slasher": "skull", "Radar sensor": "skull", "Ultrasound sensor": "skull",
     "Biomonitor (cyberware)": "torso", "Biowaste storage": "torso", "Chameleon processor": "torso", "Internal air tank": "torso",
     "Fingertip compartment": "hand", "Keypad sequencing fingers": "hand", "Morphing fingerprints": "hand", "Retractable claws": "hand",

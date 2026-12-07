@@ -106,7 +106,7 @@ MISSING = [
     _g(_FS, 65, "Underbarrel grapple gun", _WA, _WA, 200, 2, "", "Underbarrel weapon: grapple line, SS, AR 2/4/8/—/—, Ammo 1"),
     _g(_FS, 65, "Underbarrel weight / heavy barrel", _WA, _WA, 70, 2, "", "Modification: AR –2/+1/+1/—/—; SA / BF AR penalty reduced by 1"),
     _g(_FS, 66, "Weapon commlink", _WA, _WA, 2000, 4, "L", "Modification: a built-in commlink, Device Rating 1, D/F 1/2"),
-    _g(_FS, 66, "Flashing blade", _WA, _WA, 350, 4, "L", "Melee modification: a flash of light can leave the target Blinded (five charges)"),
+    _g(_FS, 66, "Flashing blade", _WA, _WA, 150, 4, "L", "Melee modification: a flash of light can leave the target Blinded (five charges)"),
     _g(_FS, 66, "Spikes", _WA, _WA, 40, 1, "", "Melee modification: a club does Physical damage instead of Stun"),
     _g(_FS, 66, "Spikes, retractable", _WA, _WA, 115, 2, "", "Melee modification: switch Stun / Physical damage with a Minor Action"),
     _g(_FS, 66, "Zapper coating", _WA, _WA, 275, 3, "", "Melee modification: +1 electrical damage per hit, three charges, recharges in 15 minutes"),
@@ -137,6 +137,15 @@ MISSING = [
     _g(_FS, 74, "Ranger Arms Eagle-Eye targeting sensor suite", _WA, _WA, 550, 5, "L", "Accessory (any slot): AR –4/–3/–2/+2/+4 (long range)"),
     _g(_FS, 74, "Regular sling", _WA, _WA, 50, 3, "", "Accessory (no slot): carry a long weapon"),
     _g(_FS, 74, "Ruthenium rifle sheath", _WA, _WA, 1000, 4, "", "Accessory (no slot): concealability threshold +1; +4 to spot it when not moving"),
+    # ---- found by the book audit (Dec 2026)
+    _g(_FS, 16, "Heritage Line Tonfa", "Melee", "Clubs", 125, 3, "L", "Clubs, DV 2S, AR 7/—/—/—/—; Zoé Heritage Line (made to order, two free modifications)"),
+    _g(_FS, 33, "Horizon-Flynn Defense-Com Light Pistol", "Ranged", "Light pistol", 350, 3, "L", "DV 2P, SS/SA, AR 8/10/4/—/—, Ammo 6(m); looks like a commlink (and works as a bare-bones one)"),
+    _g(_FS, 33, "Horizon-Flynn Defense-Com Knife", "Melee", "Blades", 200, 3, "", "Blades, DV 2P, AR 6/—/—/—/—; looks like a commlink (and works as a bare-bones one)"),
+    # Firing Squad p.33: all stats as the grenade; not stun, gas, smoke or flash-pak; the grenade's price + 50% (Core p.263:
+    # 150¥); the combat handle's 100¥ is in the text, its Availability isn't given (our choice: the grenade's)
+    _g(_FS, 33, "Crackshot Arms Thrust Grenade (fragmentation)", "Ranged", "Grenade", 225, 4, "L", "As a fragmentation grenade; needs a Called Shot (Vitals) with Close Combat; explodes a Combat Round later"),
+    _g(_FS, 33, "Crackshot Arms Thrust Grenade (high explosive)", "Ranged", "Grenade", 225, 4, "L", "As a high explosive grenade; needs a Called Shot (Vitals) with Close Combat; explodes a Combat Round later"),
+    _g(_FS, 33, "Crackshot Arms Thrust Grenade combat handle", "Ranged", "Grenade", 100, 4, "L", "Reusable handle holding one thrust grenade; detaches (arming it) once the grenade is in the target"),
 ]
 
 
@@ -291,6 +300,14 @@ PACKS = [
     _g(_SWC, 70, 'Recon Autosoft PACK (Pilot 4)', 'Misc', 'PACK (gear bundle)', 6000, 0, '', 'Contains: [specific drone] Maneuvering 4; [specific drone] Stealth 4; Clearsight 4'),
     _g(_SWC, 70, 'Recon Autosoft PACK (Pilot 5)', 'Misc', 'PACK (gear bundle)', 7500, 0, '', 'Contains: [specific drone] Maneuvering 5; [specific drone] Stealth 5; Clearsight 5'),
     _g(_SWC, 70, 'Recon Autosoft PACK (Pilot 6)', 'Misc', 'PACK (gear bundle)', 9000, 0, '', 'Contains: [specific drone] Maneuvering 6; [specific drone] Stealth 6; Clearsight 6'),
+    _g(_SWC, 66, 'Armed Ares Roadmaster PACK', 'Misc', 'PACK (gear bundle)', 84000, 0, '', 'Contains: Ares Roadmaster; pop-up heavy weapon mount; rigger adaptation; RPK HMG with explosive rounds x250, gas-vent system, gel rounds x250 and internal smartgun system (vision magnification)'),
+    _g(_SWC, 67, 'Armed YMC Delfin PACK', 'Misc', 'PACK (gear bundle)', 139800, 0, '', 'Contains: anti-vehicle rockets x6; Aztechnology Striker with airburst link; front-facing heavy weapon mount; rigger adaptation; YMC Delfin (choose torpedo or above-water launcher)'),
+    _g(_SWC, 69, 'Crowd Control Steel Lynx PACK', 'Misc', 'PACK (gear bundle)', 40360, 0, '', 'Contains: Ares Super Squirt with external smartgun system and Narcoject x20 (standard mount); ArmTech MGL-12 with airburst link, smoke grenades x12 and stun grenades x12 (heavy mount); Mossberg CMDT with external smartgun system and gel rounds x100 (standard mount); Steel Lynx Combat Drone. Suggested autosofts (not included): Maneuvering; Targeting for each weapon'),
+    _g(_SWC, 69, 'Elite Airstrike Drone PACK', 'Misc', 'PACK (gear bundle)', 66400, 0, '', 'Contains: Ares Black Sky; heavy weapon mount; high explosive rockets x8; Onotari Interceptor with airburst link. Suggested autosofts (not included): Clearsight, Maneuvering, Stealth, Targeting (Onotari Interceptor)'),
+    _g(_SWC, 69, 'Backup RCC PACK', 'Misc', 'PACK (gear bundle)', 22240, 0, '', 'Contains: autosofts Rating 3 (Clearsight, Maneuvering, Stealth, Targeting); cyberprograms Encryption, Signal Scrubber, Toolbox, Virtual Machine; Essy Motors Dronemaster RCC'),
+    *[_g(_SWC, 71, f'Sniper Autosoft PACK (Pilot {r})', 'Misc', 'PACK (gear bundle)', 2000 * r, 0, '', f'Contains: Clearsight {r}; [specific drone] Maneuvering {r}; [specific drone] Stealth {r}; [specific weapon] Targeting {r}') for r in (3, 4, 5, 6)],
+    _g(_SWC, 71, "Rigger's Baby Vehicle PACK", 'Misc', 'PACK (gear bundle)', 116000, 0, '', 'Vehicle Body 10+; mod slots Chassis 7, Skin 1, Powertrain 10. Contains: electromagnetically shielded smuggling compartment (4 CF); elemental hardening 2 (electricity); improved acceleration 2; improved handling 2; improved stability 2; nitro boost; rigger adaptation; rigger cocoon; top speed increase 2'),
+    _g(_SWC, 71, 'Combat Biker Vehicle PACK', 'Misc', 'PACK (gear bundle)', 59000, 0, '', 'Vehicle Body 4+; mod slots Chassis 4, Skin 1, Powertrain 4. Contains: elemental hardening 2 (electricity); improved handling 2; improved stability 1; nitro boost; rigger adaptation'),
     _g(_SWC, 71, 'Combat Autosoft PACK (Pilot 3)', 'Misc', 'PACK (gear bundle)', 3000, 0, '', 'Contains: [specific drone] Maneuvering 3; [specific weapon] Targeting 3'),
     _g(_SWC, 71, 'Combat Autosoft PACK (Pilot 4)', 'Misc', 'PACK (gear bundle)', 4000, 0, '', 'Contains: [specific drone] Maneuvering 4; [specific weapon] Targeting 4'),
     _g(_SWC, 71, 'Combat Autosoft PACK (Pilot 5)', 'Misc', 'PACK (gear bundle)', 5000, 0, '', 'Contains: [specific drone] Maneuvering 5; [specific weapon] Targeting 5'),

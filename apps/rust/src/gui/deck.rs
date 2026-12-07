@@ -9,7 +9,7 @@
 use super::ui::*;
 use super::widgets::*;
 use super::{App, Dlg};
-use crate::d;
+use crate::{d, l};
 use crate::rules;
 use crate::rules::fmt_num;
 use crate::value::*;
@@ -184,7 +184,9 @@ pub fn show(app: &mut App, ui: &mut Ui, d: &mut V) -> Done {
                 let name = p.rsplit(['/', '\\']).next().unwrap_or(&p).to_string();
                 match crate::fsx::read_to_string(&p).ok().and_then(|t| V::parse(&t).ok()).filter(|v| v["deck_design"].is_dict()) {
                     Some(v) => {
-                        if let Some(super::Dlg::Deck { d }) = app.dialogs.last_mut() { let mut x = blank(); x.update(&v["deck_design"]); *d = x; }
+                        let mut w = d! {"deck_designs" => l![v["deck_design"].clone()]};      // names by id, as in a character file
+                        rules::resolve_ids(&mut w);
+                        if let Some(super::Dlg::Deck { d }) = app.dialogs.last_mut() { let mut x = blank(); x.update(w["deck_designs"].at(0)); *d = x; }
                         app.msg(&format!("Loaded design from {name}"));
                     }
                     None => app.info("Load design", &format!("{name} isn't a deck design file.")),
@@ -196,7 +198,8 @@ pub fn show(app: &mut App, ui: &mut Ui, d: &mut V) -> Done {
             if let Some(p) = app.files.as_ref().and_then(|f| f.save(&app.start_dir_pub(), &format!("{base}.json"), "Deck design", "json")) {
                 let mut x = d.clone();
                 x.set("karma", 0);
-                match crate::fsx::write(&p, d! {"deck_design" => x}.to_json(Some(1))) {
+                let w = rules::with_ids(&d! {"deck_designs" => l![x]});
+                match crate::fsx::write(&p, d! {"deck_design" => w["deck_designs"].at(0).clone()}.to_json(Some(1))) {
                     Ok(()) => app.msg(&format!("Saved design to {p}")),
                     Err(e) => app.info("Save design", &format!("Couldn't save {p}:\n{e}")),
                 }
