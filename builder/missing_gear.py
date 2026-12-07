@@ -7,6 +7,7 @@ Rating, cost per Rating, Essence)
 FIXES: corrections to parsed items: name -> {field: value}
 """
 _C, _BS, _SWC, _FS = "Core (HK)", "Body Shop", "Companion", "Firing Squad"
+_HS = "Hack & Slash"
 _WA = "Weapon Accessory"
 
 
@@ -27,6 +28,50 @@ MISSING = [
     _g(_C, 259, "ArmTech MGL-6", "Ranged", "Launchers", 1800, 4, "I", "DV Grenade, SA, AR —/8/8/3/—, Ammo 6(c)"),
     _g(_C, 264, "Rocket, gas", "Ranged", "Rockets and missiles", 750, 4, "I", "Plus 100 doses of the gas payload; uses the gas attack rules (Core p.116)"),
     _g(_C, 264, "Rocket, smoke / thermal smoke", "Ranged", "Rockets and missiles", 1200, 4, "I", "Smoke rules (Core p.263)"),
+    # Core: small gear the parsers missed (found Dec 2026 by scanning the books for priced rows; user's request "add all")
+    _g(_C, 279, "Glue solvent", "Misc", "Misc", 90, 1, "", "Dissolves the glue from a glue sprayer"),
+    _g(_C, 280, "Light stick", "Misc", "Misc", 25, 1, "", "Chemical light, lasts a few hours"),
+    _g(_C, 280, "Microflares", "Misc", "Misc", 25, 1, "", "Ammunition for the microflare launcher"),
+    _g(_C, 281, "Microwire (100m)", "Misc", "Misc", 50, 2, "", "Thin, very strong wire"),
+    _g(_C, 281, "Standard rope (100m)", "Misc", "Misc", 50, 1, "", "Ordinary climbing rope"),
+    _g(_C, 282, "Disposable syringe", "Misc", "Medical", 10, 2, "", "One-use syringe"),
+    # Body Shop
+    _g(_BS, 87, "Taggants", "Nanotech", "Nanotech", 800, 3, "", "Transient nanites, per unit volume: mark a person or item so they can be traced"),
+    # p.93: corrective gene therapy for one genetic disorder; the book gives 5,000-90,000¥ and Avail 4-7 by how rare the disorder is.
+    # Our choice: Rating 1-18 = cost Rating x 5,000¥ (the game master picks it for the disorder), Avail 4
+    _g(_BS, 93, "Gene Therapy (corrective)", "Geneware", "Geneware", 0, 4, "",
+       "Treatment Time 1 month; cures one genetic disorder (one per row); Rating x 5,000¥ for its rarity, Avail 4-7 by the game master", 1, 18, 0, 5000, 0.1),
+    # Double Clutch p.162: renting a workshop by the day (quantity = days)
+    _g("Double Clutch", 162, "Shop rental (1 day)", "Tools", "Tools", 500, 3, "", "A vehicle workshop for a day (shop-level tools)"),
+    _g("Double Clutch", 162, "Facility rental (1 day)", "Tools", "Tools", 5000, 5, "", "A vehicle facility for a day (facility-level tools)"),
+    # Hack & Slash p.56: the smallest coding library
+    _g(_HS, 56, "Coding Kit", "Electronics", "Electronics", 50, 2, "", "Coding library: tools for writing software (kit level)"),
+    # Hack & Slash p.61: cyberkits, ready-made agent boxes with an agent of their Rating loaded (Rating x 2 hours for a contact to find one);
+    # rebooting one wipes the agent, which the reload puts back
+    *[_g(_HS, 61, f"Cyberkit (Rating {r_})", "Electronics", "Electronics", c_, r_, "I",
+         f"Agent box with a Rating {r_} agent loaded: Attack / Sleaze {a_}, Data Processing / Firewall {d_}, dice pool {p_} ({h_} hits bought)")
+      for r_, a_, d_, p_, h_, c_ in ((2, 1, 1, 4, 1, 1100), (3, 2, 1, 6, 1, 1600), (4, 2, 2, 8, 2, 3700), (5, 3, 2, 10, 2, 6000), (6, 4, 2, 12, 3, 9200))],
+    _g(_HS, 61, "Cyberkit reload", "Electronics", "Electronics", 0, 0, "I",
+       "Reloads a wiped cyberkit's agent; Rating = the cyberkit's (Avail as the cyberkit: our choice)", 2, 6, 1, 100),
+    # Hack & Slash p.57-59: new cyberprograms, priced as Core's basic (60¥, Avail 1) and hacking programs (250¥, Avail 4(I)), p.272
+    *[_g(_HS, pg_, f"Cyberprogram: {n_}", "Software", "Software", 60, 1, "", f"Basic cyberprogram: {t_}") for pg_, n_, t_ in (
+        (57, "Autosoft Host", "lets an agent use autosofts (and skillsofts) loaded in the deck's other program slots"),
+        (57, "Emulator", "runs Device Rating commlink apps in one program slot of a cyberdeck"))],
+    *[_g(_HS, pg_, f"Cyberprogram: {n_}", "Software", "Software", 250, 4, "I", f"Hacking cyberprogram: {t_}") for pg_, n_, t_ in (
+        (57, "Blaster-Charger", "Minor Actions spent charging lower the Edge cost of Data Spike boosts"),
+        (58, "Bomb Kit", "a wild die when setting a Data Bomb; bombs can travel with copied files"),
+        (58, "Defense Pods", "each running copy can cut Matrix damage by 1 once (Minor Action), then crashes"),
+        (58, "Directional Shield", "after Full Defense, add Data Processing to defend against one icon (Minor Action each)"),
+        (58, "Double Agent", "a crashed IC respawns under your control until your overwatch rises"),
+        (58, "Drone Master", "with an RCC cabled to the deck, the agent can jump into a drone slaved to it"),
+        (59, "Quartermaster", "gives an agent its own Edge pool, filled by your Edge"),
+        (59, "Rocket Launcher", "+2 Matrix damage to one Data Spike (+1 per extra copy), then crashes"),
+        (59, "Secret Agent", "an agent in a host gains overwatch more slowly (1D6 per hour)"),
+        (59, "Smoke Bomb", "a wild die on one Hide action (Minor Action), then crashes"),
+        (59, "Special Agent", "+2 dice for the agent with one Cracking or Electronics specialization"),
+        (59, "Spin Doctor", "each running copy raises your Overwatch limit by 2 (needs a Baby Monitor running)"),
+        (59, "Spineshield", "each running copy stops 1 damage from Spines P-ICE, then crashes"),
+        (59, "Tapeworm", "uploaded to a device, records the Matrix actions and data there, then sends them on"))],
     # ---- Firing Squad: weapon modifications (p.56-68) and accessories (p.68-74)
     _g(_FS, 56, "Accessory rails", _WA, _WA, 75, 3, "L", "Modification: two more accessory slots (not on pistols)"),
     _g(_FS, 57, "Barrel extension", _WA, _WA, 350, 3, "L", "Modification: AR –2/—/+1/+2/+2 (adds a range that starts at 0); concealability threshold –1"),

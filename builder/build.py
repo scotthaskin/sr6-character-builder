@@ -357,6 +357,12 @@ _HAND_GEAR = [
         stats="Commlink hack (column W: the commlink): your Overwatch Score goes to it instead; at Rating x 2 overwatch it explodes (4P fire); Major Action to start"),
     _hg(_HS, 44, "Persona Booster", "Electronics", "Electronics", 0, 3, "I", rmin=1, rmax=3, cost_r=100,
         stats="Commlink hack (column W: the commlink): Rating = half its Device Rating, rounded up; a Minor Action adds Rating wild dice to the next Matrix action (half wireless); -1 Rating per use; the wild dice add to Overwatch"),
+    # Hack & Slash p.60: an agent program (user's request, Dec 2026); it runs on a cyberdeck (column W: the deck, or a custom deck's
+    # Core) or on a commlink hacked into an Agent Box (column W: the commlink), with a Rating at most the deck's Device Rating / the box's Rating;
+    # one agent per deck or box at a time (p.60); an agent not named in column W is just owned
+    _hg(_HS, 60, "Agent", "Software", "Software", 0, 0, "L", rmin=1, rmax=6, av_r=1, cost_r=1500,
+        stats="Agent program (column W: the cyberdeck, or the commlink hacked into an Agent Box, it runs on): Charisma, Intuition, Logic, "
+              "Willpower and Cracking / Electronics ranks = Rating; Matrix initiative Rating x 2 + 2D6; Matrix attributes and damage are its deck's"),
     _hg(_HS, 37, "Keytar Case", "Electronics", "Electronics", 2000, 3, "I", stats="Cyberdeck case: Capacity 10 for case mods (4 with a cyberhack too); a working keytar synth"),
     _hg(_HS, 36, "Gonzo Case", "Electronics", "Electronics", 1000, 5, "I", stats="Cyberdeck case built into another device (e.g. a weapon): Capacity 2 for case mods"),
     _hg(_HS, 38, "Shock Shield", "Electronics", "Electronics", 750, 5, "I", rmin=0, rmax=4, cost_r=250,
@@ -993,6 +999,24 @@ COMM_UPG, COMM_HACK = ("Armorlink", "Securelink", "Stealthlink"), ("Agent Box", 
 _cml_l, _elx_l = EXTRA["Gear - Commlinks"][2], EXTRA["Gear - Electronics"][2]
 CML_A, CML_DR, CML_DP, CML_FW, CML_C = (f"'Gear - Commlinks'!${c_}$12:${c_}${_cml_l}" for c_ in ("A", "CL", "CM", "CN", "C"))
 ELX_A, ELX_B, ELX_W = (f"'Gear - Electronics'!${c_}$12:${c_}${_elx_l}" for c_ in ("A", "B", "W"))          # worn optics / audio and their enhancements (Capacity, Core p.274-276)
+# agents (Hack & Slash p.60) on the Software tab run on a cyberdeck (Cyberdecks tab; CL = its Device Rating, a custom deck's Core: its Rating)
+# or a commlink hacked into an Agent Box; Software tab CO = how many agents a row holds
+DCK, SWT = EXW["Gear - Cyberdecks"], EXW["Gear - Software"]
+_dck_l = EXTRA["Gear - Cyberdecks"][2]
+DCK_A, DCK_DR, DCK_CS = (f"'Gear - Cyberdecks'!${c_}$12:${c_}${_dck_l}" for c_ in ("A", "CL", "CS"))
+# programs (user's request, Dec 2026) run in program slots: a cyberdeck's Programs (a custom deck's Core: its Rating + the internal /
+# dedicated program slots, Hack & Slash p.35-38), an RCC's Data Processing (Core p.197), a vehicle / drone's Pilot / 2 rounded up
+# (Core p.201); helper columns CS (slots) and CT (used) on the Cyberdecks, Electronics and Vehicles tabs. Software tab: CS = slots a
+# program / agent row uses, CU = the Rating a skillsoft puts on its skilljack (Core p.284; a knowsoft has no Rating: 1, our choice)
+PROGRAMS = ["Cyberprogram, basic", "Cyberprogram, hacking", "Autosoft"] + [e_[2] for e_ in MG_.MISSING if e_[2].startswith("Cyberprogram: ")]
+SKILLSOFTS = ("Activesoft", "Knowsoft", "Linguasoft")
+AUTOSOFT_HOST = "Cyberprogram: Autosoft Host"
+_swt_l = EXTRA["Gear - Software"][2]
+SWT_A, SWT_W, SWT_CS, SWT_CU = (f"'Gear - Software'!${c_}$12:${c_}${_swt_l}" for c_ in ("A", "W", "CS", "CU"))
+ELX_CS = f"'Gear - Electronics'!$CS$12:$CS${_elx_l}"
+VEH_A, VEH_CS = (f"'Gear - Vehicles'!${c_}${VF}:${c_}${VLR}" for c_ in ("A", "CS"))
+DCK_CT, ELX_CT, VEH_CT = f"'Gear - Cyberdecks'!$CT$12:$CT${_dck_l}", f"'Gear - Electronics'!$CT$12:$CT${_elx_l}", f"'Gear - Vehicles'!$CT${VF}:$CT${VLR}"
+AU_A, AU_B = (f"'Gear - Ware'!${c_}${AF}:${c_}${ALR}" for c_ in ("A", "B"))
 AU = sheet("Gear - Ware")
 CS = sheet("Character Sheet")
 CR = sheet("Career")
@@ -2166,6 +2190,8 @@ for ws, _AR, F0, L0, T0 in ((ARM, AREA_ROWS_AR, ARF, ARLR, ART), (WP, AREA_ROWS_
         gcol = lambda k: f"IFERROR(VLOOKUP({grade},{GRADE_T},{k},FALSE),{1 if k < 4 else 0})"
         rating = f"N(B{r})"
         comm = "OR(" + ",".join(f'A{r}="{n_}"' for n_ in COMM_UPG + COMM_HACK) + ")"          # a commlink upgrade / hack
+        prog_ = "OR(" + ",".join(f'A{r}="{n_}"' for n_ in PROGRAMS) + ")"          # a program (runs in a program slot)
+        skso_ = "OR(" + ",".join(f'A{r}="{n_}"' for n_ in SKILLSOFTS) + ")"          # a skillsoft (on a skilljack)
         # a commlink's notes: the upgrades / hack on it (Hack & Slash p.44)
         comm_note = ((f'&IF(SUMIFS({ELX_B},{ELX_A},"Armorlink",{ELX_W},A{r})>0,"Armorlink: +"&SUMIFS({ELX_B},{ELX_A},"Armorlink",{ELX_W},A{r})&" dice vs Matrix damage. ","")'
                       f'&IF(SUMIFS({ELX_B},{ELX_A},"Securelink",{ELX_W},A{r})>0,"Securelink: +"&SUMIFS({ELX_B},{ELX_A},"Securelink",{ELX_W},A{r})&" Firewall vs Hack actions. ","")'
@@ -2291,6 +2317,33 @@ for ws, _AR, F0, L0, T0 in ((ARM, AREA_ROWS_AR, ARF, ARLR, ART), (WP, AREA_ROWS_
                         f'IF(IFERROR(AND(A{r}="Agent Box",{rating}<>{at(CML_DR)}),FALSE()),"Rating "&{at(CML_DR)}&" (the commlink\'s Device Rating)",'
                         f'IF(IFERROR(AND(A{r}="Persona Booster",{rating}<>ROUNDUP({at(CML_DR)}/2,0)),FALSE()),"Rating "&ROUNDUP({at(CML_DR)}/2,0)&" (half the commlink\'s Device Rating, rounded up)",')
             cap_close = cap_close + ")))))))))"
+        if ws is SWT:          # Software tab: an agent on a cyberdeck or an agent box (Hack & Slash p.60)
+            ag_ = f'AND(A{r}="Agent",W{r}<>"")'
+            dk_ = f"COUNTIFS({DCK_A},W{r},{DCK_DR},\">0\")>0"
+            ddr_ = f"INDEX({DCK_DR},MATCH(W{r},{DCK_A},0))"
+            box_ = f'SUMIFS({ELX_B},{ELX_A},"Agent Box",{ELX_W},W{r})'
+            comm_ifs = (f'IF(AND({ag_},NOT({dk_}),COUNTIF({CML_A},W{r})=0),"No cyberdeck or commlink named "&W{r},'
+                        f'IF(AND({ag_},NOT({dk_}),COUNTIFS({ELX_A},"Agent Box",{ELX_W},W{r})=0),W{r}&" isn\'t an agent box (hack it into one first)",'
+                        f'IF(IFERROR(AND({ag_},{dk_},{rating}>{ddr_}),FALSE()),"Rating at most "&{ddr_}&" (the cyberdeck\'s Device Rating)",'
+                        f'IF(AND({ag_},NOT({dk_}),{rating}>{box_}),"Rating at most "&{box_}&" (the agent box\'s Rating)",'
+                        f'IF(AND({ag_},SUMIFS($CO${F0}:$CO${L0},$W${F0}:$W${L0},W{r})>1),W{r}&" runs only one agent at a time",')
+            pg_ = f'AND({prog_},W{r}<>"")'
+            rc_ = f'COUNTIFS({ELX_A},W{r},{ELX_CS},">=0")>0'
+            vh_ = f'COUNTIFS({VEH_A},W{r},{VEH_CS},">=0")>0'
+            at_ = lambda d_, e_, v_: (f"IF({dk_},INDEX({d_},MATCH(W{r},{DCK_A},0)),IF({rc_},INDEX({e_},MATCH(W{r},{ELX_A},0)),"
+                                      f"INDEX({v_},MATCH(W{r},{VEH_A},0))))")
+            slots_, used_ = at_(DCK_CS, ELX_CS, VEH_CS), at_(DCK_CT, ELX_CT, VEH_CT)
+            ss_ = f'AND({skso_},W{r}<>"")'
+            jk_ = f'AND(LOWER(W{r})="skilljack",COUNTIF({AU_A},"Skilljack")>0)'
+            jr_ = f'N(INDEX({AU_B},MATCH("Skilljack",{AU_A},0)))'
+            sstot_ = f"SUMIFS($CU${F0}:$CU${L0},$W${F0}:$W${L0},W{r})"
+            comm_ifs += (f'IF(AND({pg_},NOT({dk_}),NOT({rc_}),NOT({vh_})),"No cyberdeck, RCC, vehicle or drone named "&W{r},'
+                         f'IF(AND(A{r}="Autosoft",W{r}<>"",{dk_},COUNTIFS($A${F0}:$A${L0},"{AUTOSOFT_HOST}",$W${F0}:$W${L0},W{r})=0),"Run an Autosoft Host on "&W{r}&" first (Hack & Slash p.57)",'
+                         f'IF(IFERROR(AND(OR({pg_},AND({ag_},{dk_})),{used_}>{slots_}),FALSE()),"Not enough program slots in "&W{r}&" ("&{used_}&" of "&{slots_}&" used)",'
+                         f'IF(AND({ss_},NOT({jk_})),"No skilljack named "&W{r},'
+                         f'IF(IFERROR(AND({ss_},A{r}<>"Knowsoft",{rating}>{jr_}),FALSE()),"Rating at most "&{jr_}&" (the skilljack\'s Rating)",'
+                         f'IF(IFERROR(AND({ss_},{sstot_}>4*{jr_}),FALSE()),"Skillsofts on "&W{r}&": Rating "&{sstot_}&", at most "&4*{jr_}&" (skilljack Rating x 4 with its wireless bonus, x 2 without)",')
+            cap_close = cap_close + ")))))))))))"
         if ws is ARM:          # Armor tab: an armor mod in a piece of armor with Capacity (column W), with enough Capacity left
             cap_ifs = (f'IF(AND({cap_item},W{r}<>"",OR(COUNTIF($A${F0}:$A${L0},W{r})=0,IFERROR(INDEX($CC${F0}:$CC${L0},{hm_}),"")="")),"No armor with Capacity named "&W{r},'
                        f'IF(AND({cap_item},W{r}<>"",IFERROR(N(INDEX($CD${F0}:$CD${L0},{hm_}))>N(INDEX($CC${F0}:$CC${L0},{hm_})),FALSE())),"Not enough Capacity in "&INDEX($A${F0}:$A${L0},{hm_})&" ("&INDEX($CD${F0}:$CD${L0},{hm_})&" of "&INDEX($CC${F0}:$CC${L0},{hm_})&" used)",')
@@ -2351,7 +2404,7 @@ for ws, _AR, F0, L0, T0 in ((ARM, AREA_ROWS_AR, ARF, ARLR, ART), (WP, AREA_ROWS_
                         + (f'IF(AND(CP{r}<>"",{_drworn},{_drcount}>IFERROR(VLOOKUP(A{r},{DRGRP_T},4,FALSE()),99)),VLOOKUP(A{r},{DRGRP_T},3,FALSE()),') +
                         # foci only work for the Awakened (user's request, Dec 2026: kept, but flagged)
                         f'IF(AND(COUNTIF({FOCI_RNG},A{r})>0,OR(Build!$B$9="Mundane",Build!$B$9="Technomancer")),"Foci only work for the Awakened",'
-                        f'IF(AND(A{r}<>"Skill hardwires",A{r}<>"Reflex recorder (Skill)",A{r}<>"Fake SIN",A{r}<>"Fake license",F{r}<>"Weapon Accessory",F{r}<>"Vehicle Mod",A{r}<>"{CUSTOM_FIT}",NOT({cap_item}),NOT({comm}),NOT({sided}),A{r}<>"{GO_ATTR}",A{r}<>"{GO_SKILL}",NOT({inj}),W{r}<>""),"Column W only for hardwires, recorders, auto-injectors, fake SINs / licenses, weapon accessories, vehicle mods",'
+                        f'IF(AND(A{r}<>"Skill hardwires",A{r}<>"Reflex recorder (Skill)",A{r}<>"Fake SIN",A{r}<>"Fake license",F{r}<>"Weapon Accessory",F{r}<>"Vehicle Mod",A{r}<>"{CUSTOM_FIT}",NOT({cap_item}),NOT({comm}),A{r}<>"Agent",NOT({prog_}),NOT({skso_}),NOT({sided}),A{r}<>"{GO_ATTR}",A{r}<>"{GO_SKILL}",NOT({inj}),W{r}<>""),"Column W only for hardwires, recorders, auto-injectors, fake SINs / licenses, weapon accessories, vehicle mods",'
                         f'IF(AND(OR(A{r}="Skill hardwires",A{r}="Reflex recorder (Skill)"),ISNA(MATCH(W{r},Skills!$A$4:$A$22,0))),"Pick a skill in column W",'
                         # Genetic Optimization (attribute): one Physical or Mental attribute, each only once (Body Shop p.95)
                         f'IF(AND(A{r}="{GO_ATTR}",W{r}=""),"Choose the attribute",IF(AND(A{r}="{GO_ATTR}",ISNA(MATCH(W{r},{{"Body","Agility","Reaction","Strength","Willpower","Logic","Intuition","Charisma"}},0))),"Pick a Physical or Mental attribute",'
@@ -2389,6 +2442,28 @@ for ws, _AR, F0, L0, T0 in ((ARM, AREA_ROWS_AR, ARF, ARLR, ART), (WP, AREA_ROWS_
             fx(ws[f"CM{r}"], f'=IF(S{r}=0,"",IFERROR(VALUE(MID({st_},SEARCH("D/F ",{st_})+4,1)),""))')
             fx(ws[f"CN{r}"], f'=IF(S{r}=0,"",IFERROR(VALUE(MID({st_},SEARCH("D/F ",{st_})+6,1)),""))')
             for c_ in ("CL", "CM", "CN"):
+                ws[f"{c_}{r}"].font = F(size=8, color="999999")
+        if ws is DCK:          # Cyberdecks tab: CL Device Rating (a custom deck's Core: its Rating), for the agents running on it;
+            st_ = gl("T")      # CS its program slots, CT the slots used, CU the row's quantity
+            fx(ws[f"CL{r}"], f'=IF(S{r}=0,"",IF(A{r}="Core",{rating},IFERROR(VALUE(MID({st_},SEARCH("Device Rating ",{st_})+14,1)),"")))')
+            num2_ = lambda k_: (f'IFERROR(VALUE(MID({st_},SEARCH("{k_}",{st_})+{len(k_)},2)),IFERROR(VALUE(MID({st_},SEARCH("{k_}",{st_})+{len(k_)},1)),""))')
+            fx(ws[f"CS{r}"], f'=IF(N(CL{r})<=0,"",IF(A{r}="Core",{rating}+SUMIFS($CU${F0}:$CU${L0},$A${F0}:$A${L0},"Internal Program Slot")'
+                             f'+SUMIFS($CU${F0}:$CU${L0},$A${F0}:$A${L0},"Dedicated Program Slot"),IF({num2_("Programs ")}<>"",{num2_("Programs ")},{num2_("Active Program ")})))')
+            fx(ws[f"CT{r}"], f'=IF(CS{r}="","",SUMIFS({SWT_CS},{SWT_W},A{r}))')
+            fx(ws[f"CU{r}"], f'=IF(S{r}=0,0,{qty})')
+            for c_ in ("CL", "CS", "CT", "CU"):
+                ws[f"{c_}{r}"].font = F(size=8, color="999999")
+        if ws is SWT:          # Software tab: CO agents in the row (its quantity), CS program slots it uses, CU skillsoft Rating on a skilljack
+            fx(ws[f"CO{r}"], f'=IF(AND(A{r}="Agent",W{r}<>""),{qty},0)')
+            fx(ws[f"CS{r}"], f'=IF(AND(OR({prog_},A{r}="Agent"),W{r}<>""),{qty},0)')
+            fx(ws[f"CU{r}"], f'=IF(AND({skso_},W{r}<>""),IF(A{r}="Knowsoft",1,{rating})*{qty},0)')
+            for c_ in ("CO", "CS", "CU"):
+                ws[f"{c_}{r}"].font = F(size=8, color="999999")
+        if ws is ELX:          # Electronics tab: an RCC's program slots (its Data Processing, Core p.197) and the slots used
+            st_ = gl("T")
+            fx(ws[f"CS{r}"], f'=IF(AND(S{r}>0,LEFT(A{r},5)="RCC: "),IFERROR(VALUE(MID({st_},SEARCH("Data Processing ",{st_})+16,1)),""),"")')
+            fx(ws[f"CT{r}"], f'=IF(CS{r}="","",SUMIFS({SWT_CS},{SWT_W},A{r}))')
+            for c_ in ("CS", "CT"):
                 ws[f"{c_}{r}"].font = F(size=8, color="999999")
         if ws is ELX:          # Electronics tab: CO hack / upgrade
             fx(ws[f"CO{r}"], f'=IF(OR(' + ",".join(f'A{r}="{n_}"' for n_ in COMM_HACK) + '),"hack",IF(OR(' + ",".join(f'A{r}="{n_}"' for n_ in COMM_UPG) + '),"upgrade",""))')
@@ -2553,6 +2628,11 @@ for ws, _AR, F0, L0, T0 in ((ARM, AREA_ROWS_AR, ARF, ARLR, ART), (WP, AREA_ROWS_
             fx(ws[f"BZ{r}"], f'=IF(F{r}="Vehicle Mod",IFERROR(VLOOKUP(A{r},{CFUSE_T},2,FALSE)+VLOOKUP(A{r},{CFUSE_T},3,FALSE)*N(B{r}),0),0)')
             seat_ = f'SUBSTITUTE(SUBSTITUTE({tok_(f"AX{r}", "Seats")},";"," "),"*"," ")&" "'
             fx(ws[f"BU{r}"], f'=IF(AX{r}="","",LEFT({seat_},FIND(" ",{seat_})-1))')
+            # program slots (Core p.201): half the Pilot (with Improved Pilot) rounded up; CT the slots the Software tab's programs use
+            fx(ws[f"CS{r}"], f'=IF(AND(AX{r}<>"",{num_("BE")}),ROUNDUP((VALUE(BE{r})+BN{r})/2,0),"")')
+            fx(ws[f"CT{r}"], f'=IF(CS{r}="","",SUMIFS({SWT_CS},{SWT_W},A{r}))')
+            for c_ in ("CS", "CT"):
+                ws[f"{c_}{r}"].font = F(size=8, color="999999")
             a_ = f'LEFT(BU{r},FIND("/",BU{r}&"/")-1)'
             b_ = f'IF(ISERROR(FIND("/",BU{r})),"",MID(BU{r},FIND("/",BU{r})+1,99))'
             isn_ = lambda x_: f'IFERROR(VALUE({x_})&""={x_},FALSE())'
@@ -2606,6 +2686,10 @@ for ws, _AR, F0, L0, T0 in ((ARM, AREA_ROWS_AR, ARF, ARLR, ART), (WP, AREA_ROWS_
         if ws is ELX:          # Electronics tab: free text, the commlink an upgrade / hack is on
             dv_list(ws, f"W{_a}:W{_b}", "=" + LR["Skill / contents"], strict=False,
                     prompt="Commlink upgrades / hacks: the commlink (on the Commlinks tab) they're on. Auto-injector etc.: the drug.")
+            continue
+        if ws is SWT:          # Software tab: free text, the cyberdeck / commlink an agent runs on
+            dv_list(ws, f"W{_a}:W{_b}", "=" + LR["Skill / contents"], strict=False,
+                    prompt="Agent: the cyberdeck (a custom deck: Core) or commlink hacked into an Agent Box it runs on. Programs / autosofts: the cyberdeck, RCC, vehicle or drone running them. Skillsofts: Skilljack. Blank = just owned.")
             continue
         if ws is MSC:          # Misc tab: free text, the glasses / goggles / earbuds ... a vision or audio mod sits in
             dv_list(ws, f"W{_a}:W{_b}", "=" + LR["Skill / contents"], strict=False,

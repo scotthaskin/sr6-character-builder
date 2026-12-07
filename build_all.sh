@@ -6,6 +6,7 @@
 #   ./build_all.sh python-qt    only the named app(s), frozen ones too
 set -uo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
+export TMPDIR="${SR6_TMPDIR:-$HOME/.cache/sr6-tmp}"; mkdir -p "$TMPDIR"          # temp files on disk, not the small RAM /tmp
 FROZEN="python-qt cpp-qt"          # no longer developed (Nov 2026): built only when named
 if [ $# -gt 0 ]; then IMPLS=("$@"); else
     IMPLS=(); for d in "$HERE"/apps/*/; do n="$(basename "$d")"; case " $FROZEN " in *" $n "*) echo "== $n: frozen, skipped (name it to build it)";; *) IMPLS+=("$n");; esac; done

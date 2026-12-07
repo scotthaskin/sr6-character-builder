@@ -895,6 +895,71 @@ fn commlink_upgrades_and_hacks() {
 }
 
 #[test]
+fn agents_on_a_deck_or_agent_box() {
+    // Hack & Slash p.60: an agent runs on a cyberdeck (Rating up to its Device Rating) or an agent box (up to the box's Rating),
+    // one per deck or box; an agent named nowhere is just owned
+    setup();
+    let mut ch = rules::new_character();
+    let it = |name: &str, contents: &str, rating: i64| d! {"name" => name, "rating" => rating, "qty" => "", "grade" => "", "capacity" => false,
+                                                          "contents" => contents, "label" => "", "in_play" => false};
+    let (deck, e) = ("Erika MCD-6", "Erika Elite");          // Device Rating 1; a commlink with Device Rating 4
+    ch["gear"] = crate::l![it(deck, "", 0), it(e, "", 0), it("Agent", "", 3)];
+    let r = rules::compute(&ch);
+    assert_eq!(r["gear"][2]["status"].py(), "OK");
+    assert_eq!(r["gear"][2]["total"].num(), 4500.0);          // Rating x 1,500
+    // the host dropdown offers the deck and the commlink, not the agent itself
+    let hosts: Vec<String> = rules::host_choices(&ch, rules::AGENT).into_iter().map(|x| x.0).collect();
+    assert!(hosts.contains(&deck.to_string()) && hosts.contains(&e.to_string()) && hosts.len() == 2, "{hosts:?}");
+    ch["gear"][2]["contents"] = V::from(deck);
+    assert_eq!(rules::compute(&ch)["gear"][2]["status"].py(), "Rating at most 1 (the cyberdeck's Device Rating)");
+    ch["gear"][2]["contents"] = V::from(e);
+    assert_eq!(rules::compute(&ch)["gear"][2]["status"].py(), "Erika Elite isn't an agent box (hack it into one first)");
+    ch["gear"].lm().push(it("Agent Box", e, 4));
+    assert_eq!(rules::compute(&ch)["gear"][2]["status"].py(), "OK");
+    ch["gear"].lm().push(it("Agent", e, 1));
+    let r = rules::compute(&ch);
+    assert_eq!(r["gear"][4]["status"].py(), "Erika Elite runs only one agent at a time");
+    // a custom deck's Core counts as the deck, its Rating as the Device Rating
+    ch["gear"] = crate::l![it("Core", "", 2), it("Agent", "Core", 2)];
+    assert_eq!(rules::compute(&ch)["gear"][1]["status"].py(), "OK");
+}
+
+#[test]
+fn programs_in_slots_and_skillsofts_on_a_skilljack() {
+    // programs run in program slots (deck Programs, RCC Data Processing, drone Pilot / 2 up); autosofts on a deck need an Autosoft
+    // Host (Hack & Slash p.57); skillsofts on a skilljack (Core p.284); anything not running is just owned
+    setup();
+    let mut ch = rules::new_character();
+    let it = |name: &str, contents: &str, rating: i64, qty: i64| d! {"name" => name, "rating" => rating, "qty" => qty, "grade" => "", "capacity" => false,
+                                                          "contents" => contents, "label" => "", "in_play" => false};
+    let deck = "Erika MCD-6";          // Programs 2
+    ch["gear"] = crate::l![it(deck, "", 0, 1), it("Cyberprogram: Bomb Kit", deck, 0, 1), it("Agent", deck, 1, 1)];
+    assert_eq!(rules::compute(&ch)["gear"][1]["status"].py(), "OK");
+    ch["gear"][1]["qty"] = V::Int(2);
+    let r = rules::compute(&ch);
+    assert_eq!(r["gear"][1]["status"].py(), "Not enough program slots in Erika MCD-6 (3 of 2 used)");
+    assert_eq!(r["gear"][2]["status"].py(), "Not enough program slots in Erika MCD-6 (3 of 2 used)");
+    assert_eq!(r["gear"][1]["total"].num(), 500.0);          // a program isn't priced per host item
+    ch["gear"] = crate::l![it(deck, "", 0, 1), it("Autosoft", deck, 3, 1)];
+    assert_eq!(rules::compute(&ch)["gear"][1]["status"].py(), "Run an Autosoft Host on Erika MCD-6 first (Hack & Slash p.57)");
+    ch["gear"].lm().push(it(rules::AUTOSOFT_HOST, deck, 0, 1));
+    assert_eq!(rules::compute(&ch)["gear"][1]["status"].py(), "OK");
+    // a drone with Pilot 2: one slot; the host dropdown offers it
+    ch["gear"] = crate::l![it("MCT Gnat", "", 0, 1), it("Autosoft", "", 2, 2)];
+    assert!(rules::host_choices(&ch, rules::PROGRAM).iter().any(|x| x.0 == "MCT Gnat"));
+    assert_eq!(rules::compute(&ch)["gear"][1]["status"].py(), "OK");
+    ch["gear"][1]["contents"] = V::from("MCT Gnat");
+    assert_eq!(rules::compute(&ch)["gear"][1]["status"].py(), "Not enough program slots in MCT Gnat (2 of 1 used)");
+    // skillsofts: Rating up to the skilljack's, all together up to its Rating x 4
+    ch["gear"] = crate::l![it("Skilljack", "", 2, 1), it("Activesoft", "Skilljack", 3, 1)];
+    assert_eq!(rules::compute(&ch)["gear"][1]["status"].py(), "Rating at most 2 (the skilljack's Rating)");
+    ch["gear"][1]["rating"] = V::Int(2);
+    ch["gear"].lm().push(it("Knowsoft", "Skilljack", 0, 7));
+    assert_eq!(rules::compute(&ch)["gear"][1]["status"].py(),
+               "Skillsofts on Skilljack: Rating 9, at most 8 (skilljack Rating x 4 with its wireless bonus, x 2 without)");
+}
+
+#[test]
 fn custom_vehicle_builder() {
     use super::vehicle;
     setup();

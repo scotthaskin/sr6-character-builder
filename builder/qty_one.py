@@ -8,7 +8,7 @@ is left alone."""
 
 QTY_ONE = {
     # Geneware
-    'Adapsin Therapy', 'Age Rejuvenation: Leónization', 'Aggression pack', 'Allergen Tolerance', 'Alpha Factor', 'Animal olfaction',
+    'Adapsin Therapy', 'Gene Therapy (corrective)', 'Age Rejuvenation: Leónization', 'Aggression pack', 'Allergen Tolerance', 'Alpha Factor', 'Animal olfaction',
     'Arcane Inhibitor', 'Cancer Prevention', 'Catlike reflexes', 'Cellular Repair', 'Cerebellum Booster Enhancer',
     'Cerebral Booster Enhancer', 'Claws/talons', 'Cold Adaptation', 'Cosmetic Alteration', 'Cosmetic Body Makeover', 'Daredrenaline II',
     'Digitigrade legs', 'DNA masking: GeneClear', 'DNA masking: Masque', 'DNA masking: Reprint', 'DNA masking: Shuffle', 'Enhanced Senses',

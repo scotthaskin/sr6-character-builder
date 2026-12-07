@@ -123,6 +123,86 @@ const ARMOR_CATS: [&str; 2] = ["Armor", "Armor Accessory"];
 pub const SENSOR_CAP: &str = "Sensor capacity";
 /// commlink upgrades and hacks on a commlink (Hack & Slash p.43-44)
 pub const COMM_MOD: &str = "Commlink mod";
+/// an agent program (Hack & Slash p.60; user's request, Dec 2026) runs on a cyberdeck (or a custom deck's Core) or on a commlink
+/// hacked into an Agent Box (contents = the deck / commlink); an agent without contents is just owned
+pub const AGENT: &str = "Agent";
+/// programs (user's request, Dec 2026) run in a program slot of a cyberdeck, RCC, vehicle or drone (contents = the host; none = just owned)
+pub const PROGRAM: &str = "Program";
+/// skillsofts run on a skilljack (contents = "Skilljack"; none = just stored), Core p.284
+pub const SKILLSOFT: &str = "Skillsoft";
+pub const SKILLSOFTS: [&str; 3] = ["Activesoft", "Knowsoft", "Linguasoft"];
+pub const AUTOSOFT_HOST: &str = "Cyberprogram: Autosoft Host";
+/// Core's generic programs and autosofts, and Hack & Slash's named cyberprograms (p.57-59, "Cyberprogram: ...")
+pub fn is_program(name: &str) -> bool { ["Cyberprogram, basic", "Cyberprogram, hacking", "Autosoft"].contains(&name) || name.starts_with("Cyberprogram: ") }
+/// the number after `key` in a stats text (up to `max` digits, as the sheet reads it)
+fn num_after(st: &str, key: &str, max: usize) -> Option<i64> {
+    let i = st.find(key)? + key.len();
+    let d: String = st[i..].chars().take(max).take_while(|c| c.is_ascii_digit()).collect();
+    d.parse().ok()
+}
+/// a host of programs (Core p.197, p.201; Hack & Slash p.35-38): a cyberdeck (Device Rating above 0, or a custom deck's Core),
+/// an RCC (its Data Processing), a vehicle or drone with a Pilot
+fn is_program_host(item: &V) -> bool {
+    let g = &data().gear[item["name"].s()];
+    match g["cat"].s() {
+        "Cyberdeck" => agent_host_dr(item).is_some(),
+        "Vehicle" | "Drone" => tok_int(&stat_token(g["stats"].s(), "Pilot")).is_some(),
+        _ => item["name"].s().starts_with("RCC: ") && num_after(g["stats"].s(), "Data Processing ", 1).is_some(),
+    }
+}
+fn qty1(x: &V) -> i64 { if x["qty"].blank() { 1 } else { n(&x["qty"]).int() } }
+/// host row j's program slots: a deck's Programs (a custom deck's Core: its Rating + the internal / dedicated program slots),
+/// an RCC's Data Processing, a vehicle / drone's Pilot (with Improved Pilot) / 2 rounded up
+fn program_slots(ch: &V, on: &BTreeMap<usize, usize>, j: usize) -> i64 {
+    let gear = ch["gear"].l();
+    let h = &gear[j];
+    let g = &data().gear[h["name"].s()];
+    let st = g["stats"].s();
+    match g["cat"].s() {
+        "Cyberdeck" if h["name"].s() == "Core" => n(&h["rating"]).int()
+            + gear.iter().filter(|x| ["Internal Program Slot", "Dedicated Program Slot"].contains(&x["name"].s())).map(qty1).sum::<i64>(),
+        "Cyberdeck" => num_after(st, "Programs ", 2).or_else(|| num_after(st, "Active Program ", 2)).unwrap_or(0),
+        "Vehicle" | "Drone" => {
+            let p = tok_int(&stat_token(st, "Pilot")).unwrap_or(0)
+                + on.iter().filter(|(&k, &hh)| hh == j && gear[k]["name"].s() == "Improved Pilot").map(|(&k, _)| n(&gear[k]["rating"]).int()).sum::<i64>();
+            (p + 1).div_euclid(2)
+        }
+        _ => num_after(st, "Data Processing ", 1).unwrap_or(0),
+    }
+}
+/// the program slots used on host row j (programs and agents, by quantity)
+fn program_used(ch: &V, on: &BTreeMap<usize, usize>, j: usize) -> i64 {
+    let gear = ch["gear"].l();
+    on.iter().filter(|(&k, &h)| h == j && (is_program(gear[k]["name"].s()) || gear[k]["name"].s() == AGENT)).map(|(&k, _)| qty1(&gear[k])).sum()
+}
+fn slots_msg(ch: &V, on: &BTreeMap<usize, usize>, i: usize) -> Option<String> {
+    let j = *on.get(&i)?;
+    let (u, s) = (program_used(ch, on, j), program_slots(ch, on, j));
+    (u > s).then(|| format!("Not enough program slots in {} ({u} of {s} used)", ch["gear"][i]["contents"].py()))
+}
+/// a program on its host: an autosoft on a deck needs an Autosoft Host there (Hack & Slash p.57); enough program slots
+fn program_check(ch: &V, on: &BTreeMap<usize, usize>, i: usize) -> Option<String> {
+    let gear = ch["gear"].l();
+    let j = *on.get(&i)?;
+    let contents = gear[i]["contents"].py();
+    if gear[i]["name"].s() == "Autosoft" && data().gear[gear[j]["name"].s()]["cat"].s() == "Cyberdeck"
+        && !on.iter().any(|(&k, &h)| h == j && gear[k]["name"].s() == AUTOSOFT_HOST) {
+        return Some(format!("Run an Autosoft Host on {contents} first (Hack & Slash p.57)"));
+    }
+    slots_msg(ch, on, i)
+}
+/// a skillsoft on its skilljack (Core p.284): Rating at most the jack's; all of them at most its Rating x 4 (wireless; x 2 without);
+/// a knowsoft has no Rating and counts 1 (our choice)
+fn skillsoft_check(ch: &V, on: &BTreeMap<usize, usize>, i: usize, rating: &V) -> Option<String> {
+    let gear = ch["gear"].l();
+    let j = *on.get(&i)?;
+    let contents = gear[i]["contents"].py();
+    let jr = n(&gear[j]["rating"]).int();
+    if gear[i]["name"].s() != "Knowsoft" && n(rating).int() > jr { return Some(format!("Rating at most {jr} (the skilljack's Rating)")); }
+    let tot: i64 = on.iter().filter(|(&k, &h)| h == j && SKILLSOFTS.contains(&gear[k]["name"].s()))
+        .map(|(&k, _)| (if gear[k]["name"].s() == "Knowsoft" { 1 } else { n(&gear[k]["rating"]).int() }) * qty1(&gear[k])).sum();
+    (tot > 4 * jr).then(|| format!("Skillsofts on {contents}: Rating {tot}, at most {} (skilljack Rating x 4 with its wireless bonus, x 2 without)", 4 * jr))
+}
 /// a vehicle or drone designed from scratch (Double Clutch "Build Your Dream", p.147-157): its gear row carries the design
 /// (`design`, a ShadowrunBAV `Design`), and ShadowrunBAV's rules (`bav_core`) work out its price, Availability and stats.
 /// The spreadsheet can't, so there the item is a 0¥ placeholder: the app and the sheet differ on purpose for designed vehicles.
@@ -266,7 +346,7 @@ pub fn is_qty_one(name: &str) -> bool {
     static SET: std::sync::OnceLock<std::collections::HashSet<String>> = std::sync::OnceLock::new();
     SET.get_or_init(|| data().data["qty_one"].l().iter().map(|v| v.py()).collect()).contains(name)
 }
-pub const ACC_KINDS: [&str; 7] = ["Weapon Accessory", "Vehicle Mod", CUSTOM_FIT, CAPACITY, ARMOR_CAP, SENSOR_CAP, COMM_MOD];
+pub const ACC_KINDS: [&str; 10] = ["Weapon Accessory", "Vehicle Mod", CUSTOM_FIT, CAPACITY, ARMOR_CAP, SENSOR_CAP, COMM_MOD, AGENT, PROGRAM, SKILLSOFT];
 
 /// an item's Capacity as the spreadsheet shows it ("15", "[2]", "[Rating]", "+Rating", "" ...)
 fn cap_text(g: &V) -> String { if g["cap"].is_none() { String::new() } else { g["cap"].py() } }
@@ -318,12 +398,18 @@ pub fn acc_host(kind: &str) -> Option<(&'static [&'static str], &'static str, &'
         ARMOR_CAP => Some((&[], "armor with Capacity", "armor with Capacity")),
         SENSOR_CAP => Some((&[], "optics or audio gear with Capacity", "optics or audio gear with Capacity")),
         COMM_MOD => Some((&["Commlink"], "a commlink", "commlink")),
+        AGENT => Some((&[], "a cyberdeck or commlink", "cyberdeck or commlink")),          // hosts: agent_host_dr
+        PROGRAM => Some((&[], "a cyberdeck, RCC, vehicle or drone", "cyberdeck, RCC, vehicle or drone")),          // hosts: is_program_host
+        SKILLSOFT => Some((&["Skilljack"], "a skilljack", "skilljack")),
         _ => None,
     }
 }
 /// the accessory kind of an item name: Custom fitted cyberlimb by name, weapon accessories / vehicle mods by category
 pub fn acc_kind(name: &str) -> Option<String> {
     if name == CUSTOM_FIT { return Some(CUSTOM_FIT.into()); }
+    if name == AGENT { return Some(AGENT.into()); }
+    if is_program(name) { return Some(PROGRAM.into()); }
+    if SKILLSOFTS.contains(&name) { return Some(SKILLSOFT.into()); }
     if COMM_UPG.contains(&name) || COMM_HACK.contains(&name) { return Some(COMM_MOD.into()); }
     let g = &data().gear[name];
     let c = g["cat"].py();
@@ -338,6 +424,8 @@ fn hosts_ok(kind: &str, item: &V) -> bool {
         let fam = if has(&ARMOR_CATS, g["cat"].s()) { ARMOR_CAP } else if g["cat"].s() == "Misc" { SENSOR_CAP } else { CAPACITY };
         return is_cap_host(g) && fam == kind;
     }
+    if kind == AGENT { return agent_host_dr(item).is_some(); }
+    if kind == PROGRAM { return is_program_host(item); }
     // a designed vehicle's mods are part of its design (ShadowrunBAV), not ours; a "Designed vehicle" row without a design
     // is the spreadsheet's plain placeholder and takes mods as there
     if kind == "Vehicle Mod" && item["name"].s() == DESIGNED && item["design"].is_dict() { return false; }
@@ -665,6 +753,43 @@ fn mount_clashes(ch: &V, mounted: &BTreeMap<usize, usize>) -> BTreeMap<usize, St
 /// a gear row's ware grade (blank = Standard)
 pub fn grade_of(item: &V) -> String { if item["grade"].truthy() { item["grade"].py() } else { "Standard".to_string() } }
 
+/// what an agent may run on (Hack & Slash p.60): a cyberdeck -> Some(its Device Rating; a custom deck's Core: its Rating),
+/// a commlink -> Some(0) (it needs an Agent Box hack, checked in agent_check); anything else None
+fn agent_host_dr(item: &V) -> Option<i64> {
+    let g = &data().gear[item["name"].s()];
+    match g["cat"].s() {
+        "Commlink" => Some(0),
+        "Cyberdeck" => {
+            let dr = if item["name"].s() == "Core" { n(&item["rating"]).int() } else { comm_stats(g).0 };
+            (dr > 0).then_some(dr)
+        }
+        _ => None,
+    }
+}
+/// agent row i on its cyberdeck / agent box: what's wrong with it, if anything (Hack & Slash p.60: Rating at most the deck's
+/// Device Rating or the box's Rating; one agent per deck or box at a time)
+fn agent_check(ch: &V, on: &BTreeMap<usize, usize>, i: usize, rating: &V) -> Option<String> {
+    let gear = ch["gear"].l();
+    let j = *on.get(&i)?;
+    let contents = gear[i]["contents"].py();
+    let r = n(rating).int();
+    let qn = |x: &V| if x["qty"].blank() { 1 } else { n(&x["qty"]).int() };
+    if data().gear[gear[j]["name"].s()]["cat"].s() == "Commlink" {
+        let boxes: Vec<usize> = on.iter().filter(|(_, &h)| h == j).map(|(&k, _)| k).filter(|&k| gear[k]["name"].s() == "Agent Box").collect();
+        if boxes.is_empty() { return Some(format!("{contents} isn't an agent box (hack it into one first)")); }
+        let b: i64 = boxes.iter().map(|&k| super_n(&gear[k]["rating"])).sum();
+        if r > b { return Some(format!("Rating at most {b} (the agent box's Rating)")); }
+    } else {
+        let dr = agent_host_dr(&gear[j]).unwrap_or(0);
+        if r > dr { return Some(format!("Rating at most {dr} (the cyberdeck's Device Rating)")); }
+    }
+    let agents: i64 = on.iter().filter(|(&k, &h)| h == j && gear[k]["name"].s() == AGENT).map(|(&k, _)| qn(&gear[k])).sum();
+    if agents > 1 { return Some(format!("{contents} runs only one agent at a time")); }
+    // on a deck it takes a program slot (p.60)
+    if data().gear[gear[j]["name"].s()]["cat"].s() == "Cyberdeck" { return slots_msg(ch, on, i); }
+    None
+}
+
 /// commlink upgrade / hack row i on its commlink: what's wrong with it, if anything
 fn comm_check(ch: &V, on: &BTreeMap<usize, usize>, i: usize, name: &str, rating: &V) -> Option<String> {
     let gear = ch["gear"].l();
@@ -971,7 +1096,8 @@ fn gear_row(item: &V, ch: &V, ctx: &Ctx, i: usize) -> V {
     let qty_sheet = if item["qty"].blank() { V::Int(1) } else { n(&item["qty"]) };          // as the sheet's quantity (blank = 1)
     let worn = if item["name"].s() == WRIST_SHIELD { is_worn(item) }          // deployed (it sits in a cyberarm, which has no choice)
         else { !["Armor", "Weapons"].contains(&dt.area_tab.get_or(g["area"].s(), V::from("Misc")).s()) || is_worn(ctx.on.get(&i).map(|&h| &ch["gear"][h]).unwrap_or(item)) };
-    let host_qty = ctx.on.get(&i).map(|&h| { let hv = &ch["gear"][h]["qty"]; if hv.blank() || (hv.is_num() && hv.num() == 0.0) { V::Int(1) } else { n(hv) } }).unwrap_or(V::Int(1));
+    // an agent / program / skillsoft is one program, whatever it runs on (the sheet doesn't multiply it either)
+    let host_qty = ctx.on.get(&i).filter(|_| ![Some(AGENT.to_string()), Some(PROGRAM.into()), Some(SKILLSOFT.into())].contains(&acc_kind(item["name"].s()))).map(|&h| { let hv = &ch["gear"][h]["qty"]; if hv.blank() || (hv.is_num() && hv.num() == 0.0) { V::Int(1) } else { n(hv) } }).unwrap_or(V::Int(1));
     let gcat = g["cat"].s().to_string();
     let ware = has(&WARE_CATS, &gcat);
     let grade_name = if item["grade"].truthy() { item["grade"].py() } else { "Standard".to_string() };
@@ -1072,10 +1198,13 @@ fn gear_row(item: &V, ch: &V, ctx: &Ctx, i: usize) -> V {
         else if name == "Fake license" && contents.is_empty() { "Assign to a Fake SIN".into() }
         else if name == "Fake license" && lic_sin.is_none() { format!("No Fake SIN named {contents}") }
         else if name == "Fake license" && rating > lic_sin { format!("Rating above its SIN's ({})", fmt_num(&lic_sin)) }
-        else if acc.is_some() && kind != CAPACITY && kind != ARMOR_CAP && kind != SENSOR_CAP && contents.is_empty() { format!("Attach to {}", acc.unwrap().1) }
+        else if acc.is_some() && kind != CAPACITY && kind != ARMOR_CAP && kind != SENSOR_CAP && kind != AGENT && kind != PROGRAM && kind != SKILLSOFT && contents.is_empty() { format!("Attach to {}", acc.unwrap().1) }
         else if acc.is_some() && !contents.is_empty() && !vin(&V::from(contents.to_lowercase()), &ctx.hosts[kind.as_str()]) { format!("No {} named {contents}", acc.unwrap().2) }
         // Hack & Slash p.43-44: one hack per commlink, none with upgrades; ratings limited by the commlink
         else if let Some(msg) = (kind == COMM_MOD && !contents.is_empty()).then(|| comm_check(ch, &ctx.on, i, &name, &rating)).flatten() { msg }
+        else if let Some(msg) = (kind == AGENT && !contents.is_empty()).then(|| agent_check(ch, &ctx.on, i, &rating)).flatten() { msg }
+        else if let Some(msg) = (kind == PROGRAM && !contents.is_empty()).then(|| program_check(ch, &ctx.on, i)).flatten() { msg }
+        else if let Some(msg) = (kind == SKILLSOFT && !contents.is_empty()).then(|| skillsoft_check(ch, &ctx.on, i, &rating)).flatten() { msg }
         else if acc.is_some() && ctx.fit_clash.contains_key(&i) { ctx.fit_clash[&i].clone() }
         // its Rating: 1 to the points the limb matches (unaugmented Strength and Agility above 2, Body Shop p.44-45)
         else if name == CUSTOM_FIT && vmax(&ctx.fit_attrs.0, &ctx.fit_attrs.1) < 2 { "Strength and Agility are below 2".into() }

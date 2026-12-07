@@ -11,6 +11,8 @@ HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))              
 BUILDER = os.path.join(os.path.dirname(os.path.dirname(HERE)), "builder")          # spreadsheet generator
 EXE = os.path.abspath(sys.argv[3] if len(sys.argv) > 3 else os.path.join(HERE, "target", "host", "quick", "sr6compute"))
 S = tempfile.mkdtemp(prefix="sr6fuzz")
+if not os.environ.get("SR6_KEEP"):          # the workbooks take hundreds of MB: removed at the end (SR6_KEEP=1 keeps them)
+    import atexit; atexit.register(shutil.rmtree, S, True)
 sys.path.insert(0, os.path.join(HERE, "tests")); sys.path.insert(0, BUILDER)
 import pyrules as rules                                                             # data helpers only
 import openpyxl
@@ -60,6 +62,9 @@ SPECIAL_GEAR = ["Skill hardwires", "Reflex recorder (Skill)", "Auto-injector", "
                 "Flare compensation", "Low-light vision (eye)", "Damper", "Cyberlimb armor", "Cyberlimb gyromount", "Bulk modification",
                 "Cyberlimb holster", "Microscopic lenses", "Audio Enhancement (4-6)", "Cyberlimb attribute increase (Strength)", "Cyberlimb attribute increase (Agility)",
                 "Erika Elite", "Transys Avalon", "Armorlink", "Securelink", "Stealthlink", "Agent Box", "Decoy Pod", "Persona Booster",
+                "Agent", "Agent", "Erika MCD-6", "Core", "Fairlight Excalibur",
+                "Autosoft", "Autosoft", "Cyberprogram, basic", "Cyberprogram: Autosoft Host", "Cyberprogram: Bomb Kit", "Internal Program Slot",
+                "RCC: Scratch-built junk", "Skilljack", "Activesoft", "Knowsoft", "Linguasoft",
                 "Glasses (capacity 4)", "Earbuds (capacity 3)", "Micro-camera", "Vision mod: Smartlink", "Vision mod: Vision enhancement",
                 "Vision mod: Low-light vision", "Audio mod: Spatial recognizer", "Armor jacket", "Helmet", "Armor mod: Chemical seal", "Mystic Weave", "Holster", "Thermal Dissipation", "ToughWeave", "MEMS Medkit Pouch",
                 "Lower body replacement", "Cyberlimb: Torso (synthetic)", "Cyberlimb: Skull (obvious)", "Cyberlimb: Torso (obvious)", "Cyberlimb: Foot (obvious)", "Cyberlimb: Lower leg (synthetic)", "Cybereyes 3", "Cyberears 2",
@@ -159,6 +164,15 @@ def rand_char():
         if n in COMM_MODS:          # commlink upgrades / hacks (Hack & Slash p.43-44): on a commlink
             cs = [x["name"] for x in gear if rules.GEAR[x["name"]]["cat"] == "Commlink"]
             cont = pick(cs * 3 + ["", "Nope"])
+        elif n == "Agent":          # an agent (Hack & Slash p.60): on a cyberdeck / Core or a commlink (with an Agent Box), or just owned
+            hs = [x["name"] for x in gear if rules.GEAR[x["name"]]["cat"] in ("Cyberdeck", "Commlink")]
+            cont = pick(hs * 3 + ["", "", "Nope"])
+        elif n in ("Autosoft", "Cyberprogram, basic", "Cyberprogram, hacking") or n.startswith("Cyberprogram: "):
+            # programs: in a cyberdeck / Core, an RCC, a vehicle or drone (program slots), or just owned
+            hs = [x["name"] for x in gear if rules.GEAR[x["name"]]["cat"] in ("Cyberdeck", "Vehicle", "Drone") or x["name"].startswith("RCC: ")]
+            cont = pick(hs * 3 + ["", "", "Nope"])
+        elif n in ("Activesoft", "Knowsoft", "Linguasoft"):          # skillsofts: on a skilljack, or stored
+            cont = pick(["Skilljack", "Skilljack", "skilljack", "", "Nope"])
         elif rules.acc_kind(n):
             wns = [x["name"] for x in gear if rules._hosts_ok(rules.acc_kind(n), x)]
             cont = pick(wns * 3 + [w.lower() for w in wns] + ["", "Nope", "Ares Predator VI"])
@@ -324,7 +338,8 @@ def compare(ch, xlsx, locs, R=None):
         c(f"power {p['name']} status", M[f"I{45+i}"].value, p["status"])
     c("drain", M["B8"].value, R["drain_pool"]); c("fading", M["B9"].value, R["fading_pool"])
     wnames = [x["name"].lower() for x in ch["gear"] if rules.is_weapon(x) or rules._cat(x) in ("Vehicle", "Drone") or x["name"] in rules.CUSTOM_FIT_HOSTS
-              or is_cap_host(rules.GEAR[x["name"]]) or rules.GEAR[x["name"]]["cat"] == "Commlink"]
+              or is_cap_host(rules.GEAR[x["name"]]) or rules.GEAR[x["name"]]["cat"] in ("Commlink", "Cyberdeck")
+              or x["name"].startswith("RCC: ") or x["name"] == "Skilljack"]
     dup_weapons = {n for n in wnames if wnames.count(n) > 1}     # the sheet matches accessories to weapons by name only
     for (sh, r), gr, it in zip(locs, R["gear"], ch["gear"]):
         ws = wb[sh]
@@ -332,7 +347,8 @@ def compare(ch, xlsx, locs, R=None):
             if key == "ar" and rules.is_weapon(it) and it["name"].lower() in dup_weapons:
                 continue                 # accessories: the app changes the copy they're fitted to, the sheet every copy with that name
             c(f"gear {gr['name']} {key}", ws[f"{col}{r}"].value, gr[key])
-        if (rules.is_accessory(it) or is_cap_item(rules.GEAR[it["name"]])) and (it.get("contents") or "").lower() in dup_weapons:
+        if (rules.is_accessory(it) or it["name"] in ("Agent", "Autosoft", "Cyberprogram, basic", "Activesoft", "Knowsoft", "Linguasoft")
+                or it["name"].startswith("Cyberprogram: ") or is_cap_item(rules.GEAR[it["name"]])) and (it.get("contents") or "").lower() in dup_weapons:
             continue                     # mount check: the app checks each copy of the weapon, the sheet all copies together
         if gr.get("cat") in ("Vehicle", "Drone") and it["name"].lower() not in dup_weapons:
             c(f"gear {gr['name']} vstats", ws[f"BP{r}"].value or "", gr.get("vstats") or "")

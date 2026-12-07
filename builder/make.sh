@@ -8,6 +8,7 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 OUT="$(dirname "$HERE")/target/spreadsheet"
 mkdir -p "$OUT"
 PY="${PYTHON:-python3}"
+export TMPDIR="${SR6_TMPDIR:-$HOME/.cache/sr6-tmp}"; mkdir -p "$TMPDIR"          # temp files on disk, not the small RAM /tmp
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 BLANK="$TMP/Shadowrun 6E - Character Builder.xlsx"

@@ -5,12 +5,14 @@ set -uo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 cd "$HERE"
 mkdir -p dist
+export TMPDIR="${SR6_TMPDIR:-$HOME/.cache/sr6-tmp}"; mkdir -p "$TMPDIR"          # temp files on disk, not the small RAM /tmp
 T="$HERE/.toolchain"
 [ -x "$T/linux-sys/bin/pkg-config" ] || "$HERE/tools/setup_linux_sys.sh"
 export RUSTUP_HOME="$T/rustup" PATH="$T/linux-sys/bin:$T/node/bin:$T/venv/bin:$T/cargo/bin:$PATH"
 OLD="$(sed -n 's/^version = "\([0-9.]*\)"/\1/p' Cargo.toml | head -1)"
 IFS=. read -r MA MI PA <<< "$OLD"
-NEW="$MA.$MI.$((PA + 1))"
+case "${SR6_BUMP:-patch}" in          # SR6_BUMP=minor / major (the user asks for those); default patch
+    minor) NEW="$MA.$((MI + 1)).0";; major) NEW="$((MA + 1)).0.0";; *) NEW="$MA.$MI.$((PA + 1))";; esac
 [ -n "${SR6_NO_BUMP:-}" ] && NEW="$OLD"
 sed -i "0,/^version = \"$OLD\"/s//version = \"$NEW\"/" Cargo.toml
 echo "Version $OLD -> $NEW"
