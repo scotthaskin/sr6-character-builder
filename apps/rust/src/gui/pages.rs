@@ -1544,7 +1544,7 @@ fn extras(app: &mut App, ui: &mut Ui) {
             if ui.button("Turn all off").tip("Back to the book: every optional rule off").clicked() { set_all_gm(&mut app.ch, false, None); }
         });
         ui.hint("All off by default. \"Changes the build\" rules change what the builder works out; \"shows figures\" rules add figures to \
-                 the Summary page and the printed sheet; the others are for play at the table and are only listed on the printed sheet.");
+                 the Summary page and the printed sheet.");
     });
     for o in rules::gm_origins() {
         let (origin, title) = (o[0].s(), o[1].s());
@@ -1563,7 +1563,7 @@ fn extras(app: &mut App, ui: &mut Ui) {
                 let key = g["key"].s();
                 let mut b = rules::gm_on(&app.ch, key);
                 if ui.checkbox(&mut b, &format!("{} ({})", g["title"].s(), g["src"].s())) { set_gm(&mut app.ch, key, b); }
-                let kind = match g["kind"].s() { "calc" => "Changes the build.", "show" => "Shows figures.", _ => "For play at the table." };
+                let kind = match g["kind"].s() { "calc" => "Changes the build.", _ => "Shows figures." };
                 ui.hint(format!("{} {kind}", g["text"].s()));
             }
         });

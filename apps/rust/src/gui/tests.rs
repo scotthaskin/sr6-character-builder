@@ -1531,7 +1531,7 @@ fn gm_optional_rules() {
     ch["attributes"]["Body"].set("adj", 0); ch["attributes"]["Body"].set("pts", 5);          // Body 6
     let r = rules::compute(&ch);
     let n_rules = rules::gm_rules().len();
-    assert!(n_rules > 40 && r["gm_in_use"].l().is_empty() && r["gm_show"].l().is_empty(), "all off by default");
+    assert!(n_rules == 19 && r["gm_in_use"].l().is_empty() && r["gm_show"].l().is_empty(), "all off by default");
     assert_eq!(r["derived"]["Physical boxes"].int(), 11, "8 + 6/2");
     let karma0 = r["karma"]["remaining"].clone();
     // Turn all on / Turn all off

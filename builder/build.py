@@ -2022,7 +2022,7 @@ def _gm_row(r_, text, expl, yesno=True):
 _gm_row(GM0 + 1, "Turn on every optional rule below", "Yes turns every optional rule below on, whatever its own cell says.")
 _gm_row(GM0 + 2, "Shields counting toward DR (blank = 3)", "How many shields count toward Defense Rating at once, the best first "
         "(deployed wrist shields +4, then hand-held ones +2). Body Shop p.49 says two; blank = 3. At most two wrist shields either way.", False)
-_KIND = {"calc": "Changes the build's numbers.", "show": "Shows extra figures in the app.", "table": "For play at the table: recorded only."}
+_KIND = {"calc": "Changes the build's numbers.", "show": "Shows extra figures in the app."}
 for o_, t_ in GM_ORIGINS:          # title row: its C cell turns every rule of the block on
     _gm_row(GM_ORIGIN_ROW[o_], t_.upper(), f"Yes turns every rule in this block on, whatever its own cell says.")
     G[f"A{GM_ORIGIN_ROW[o_]}"].font = F(bold=True, size=12)
