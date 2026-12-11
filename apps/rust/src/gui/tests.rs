@@ -1609,3 +1609,130 @@ fn gm_optional_rules() {
     pages::set_gm(&mut ch, "alt_sin", true);
     assert_eq!((nst(&ch), rules::compute(&ch)["contact_avail"].int()), ("OK".to_string(), avail0 + 3));
 }
+
+#[test]
+fn generate_page_choices() {
+    // Generate Character page: archetype dropdown or Random; the character's name, concept, metatype, magic type and creation
+    // method with their Random buttons (the Identity page's rows); the settings generation follows
+    setup();
+    let mut app = App::new(None);
+    app.ch = rules::example_character();
+    app.ch.set("prime", true);
+    app.after_change();
+    app.page = PAGES.len() - 1;
+    assert_eq!(PAGES[app.page], "Generate Character");
+    let ui = shown(&mut app);
+    let texts: Vec<String> = ui.cells().iter().map(|c| c.text.clone()).collect();
+    assert!(texts.iter().any(|t| t == "Prime runner: Yes, starting Karma 100"), "prime runner shown");
+    assert!(texts.iter().any(|t| t.starts_with("Optional rules on: none")));
+    assert!(texts.iter().any(|t| t == "Character name") && !texts.iter().any(|t| t == "Player"), "identity rows, no player");
+    let randoms: Vec<i32> = ui.cells().iter().filter(|c| c.text == "Random" && c.id != 0).map(|c| c.id).collect();
+    assert_eq!(randoms.len(), 6, "archetype, name, concept, metatype, magic type, method");
+    app.event(Ev::Click(randoms[0])); app.view();
+    assert!(app.st.gen_arch.unwrap() < super::generate::ARCHETYPES.len());
+    let name = app.ch["name"].py();
+    app.event(Ev::Click(randoms[1])); app.view();
+    assert_ne!(app.ch["name"].py(), name, "a random name here too");
+    assert_eq!(app.st.name_hist, vec![name.clone()], "the same Undo history as the Identity page");
+    let combos: Vec<i32> = shown(&mut app).cells().iter().filter(|c| c.kind == super::ui::K_COMBO).map(|c| c.id).collect();
+    assert_eq!(combos.len(), 4, "archetype, metatype, magic type, method");
+    app.event(Ev::Edit(combos[0], super::generate::label(3))); app.view();
+    assert_eq!(app.st.gen_arch, Some(3));
+    app.event(Ev::Edit(combos[3], "Point Buy".into())); app.view();
+    assert_eq!(app.ch["method"].s(), "Point Buy", "the character's own creation method");
+    app.page = 0;
+    let ui = shown(&mut app);
+    assert!(ui.cells().iter().any(|c| c.kind == super::ui::K_COMBO && c.value == "Point Buy"), "and the Identity page shows it");
+    assert_eq!(super::generate::label(0), "Adept (Core p.81)");
+    assert_eq!(super::generate::label(36), "Occult Investigator (not from a book)");
+}
+
+#[test]
+fn runner_name_words() {
+    // names.rs: 21 categories of at least 50 words (lists may grow), each word in one category only
+    use super::names::*;
+    assert_eq!(CATEGORIES.len(), 21);
+    let mut seen = std::collections::HashSet::new();
+    for (title, ws) in CATEGORIES {
+        assert!(ws.len() >= 50, "{title}");
+        for w in ws.iter() { assert!(seen.insert(w.to_lowercase()), "{w} twice"); }
+    }
+    assert!(is_book_handle("Steel") && !is_book_handle("Steel Moth") && MATERIALS.contains(&"Steel"), "a handle can still be a word");
+}
+
+#[test]
+fn random_name_and_undo() {
+    // Identity page: Random puts a runner name in the name box; Undo goes back, up to 10 names
+    setup();
+    let mut app = App::new(None);
+    app.ch.set("name", "Original");
+    app.after_change();
+    app.page = 0;
+    let mut seen = vec!["Original".to_string()];
+    for _ in 0..12 {
+        click(&mut app, "Random");
+        let n = app.ch["name"].py();
+        assert!(!n.is_empty() && !seen.contains(&n), "a new name each time: {n}");
+        assert!(!super::names::is_book_handle(&n));
+        seen.push(n);
+    }
+    assert_eq!(app.st.name_hist.len(), pages::NAME_HISTORY, "the last 10 kept");
+    for k in 0..10 { click(&mut app, "Undo"); assert_eq!(app.ch["name"].py(), seen[11 - k]); }
+    assert!(app.st.name_hist.is_empty());
+    let id = find(&mut app, "Undo");
+    let ui = shown(&mut app);
+    assert!(!ui.cells().iter().find(|c| c.id == id).unwrap().enabled, "nothing more to undo");
+    assert_eq!(app.ch["name"].py(), seen[2], "10 back from the 12th name");
+    // many names: one word or two, from all categories
+    let names: Vec<String> = (0..300).map(|_| super::names::random_name(&[])).collect();
+    assert!(names.iter().any(|n| n.contains(' ')) && names.iter().any(|n| !n.contains(' ')));
+    let distinct: std::collections::HashSet<_> = names.iter().collect();
+    assert!(distinct.len() > 280, "varied: {}", distinct.len());
+}
+
+#[test]
+fn random_identity_choices() {
+    // Generate page: Random beside concept / role, metatype, magic type and creation method (no undo for these); the
+    // Identity page has only the name's Random; the Generate page is hidden from the navigation for now
+    setup();
+    let mut app = App::new(None);
+    let randoms = |app: &mut App| -> Vec<i32> { shown(app).cells().iter().filter(|c| c.text == "Random" && c.id != 0).map(|c| c.id).collect() };
+    app.page = 0;
+    assert_eq!(randoms(&mut app).len(), 1, "Identity page: the name's Random only");
+    assert!(app.view()["nav"].as_array().unwrap().len() == SHOWN_PAGES && SHOWN_PAGES == PAGES.len() - 1, "Generate page hidden");
+    app.page = PAGES.len() - 1;
+    assert_eq!(randoms(&mut app).len(), 6, "archetype, name, concept, metatype, magic type, method");
+    let names: Vec<&str> = super::generate::ARCHETYPES.iter().map(|a| a.0).collect();
+    app.ch["priorities"].set("metatype", "A");          // Priority A: metatypes available at A only
+    app.after_change();
+    for _ in 0..20 {
+        let ids = randoms(&mut app);
+        let (concept, meta, method) = (app.ch["concept"].py(), app.ch["metatype"].py(), app.ch["method"].py());
+        app.event(Ev::Click(ids[2])); app.view();
+        assert!(names.contains(&app.ch["concept"].s()) && app.ch["concept"].py() != concept, "an archetype, a new one");
+        app.ch.set("method", if rules::METHODS.contains(&method.as_str()) && method != "Point Buy" { method.as_str() } else { "Priority" });          // Point Buy: any metatype
+        app.after_change();
+        let method = app.ch["method"].py();
+        let ids = randoms(&mut app);
+        app.event(Ev::Click(ids[3])); app.view();
+        let m = app.ch["metatype"].py();
+        assert!(m != meta && !rules::data().metatype[m.as_str()]["A"].is_none(), "{m} at priority A");
+        let ids = randoms(&mut app);
+        app.event(Ev::Click(ids[5])); app.view();
+        assert!(rules::METHODS.contains(&app.ch["method"].s()) && app.ch["method"].py() != method);
+    }
+    // magic type: goes through the same steps as the dropdown (Mundane with nothing to remove just happens)
+    app.ch.set("method", "Priority");
+    app.after_change();
+    let mut kinds = std::collections::HashSet::new();
+    for _ in 0..40 {
+        let ids = randoms(&mut app);
+        let was = app.ch["magic_type"].py();
+        app.event(Ev::Click(ids[4])); app.view();
+        let now = app.ch["magic_type"].py();
+        assert!(now != was && rules::magic_types().contains(&now), "{was} -> {now}");
+        if was == "Mundane" && app.ch["priorities"]["magic"].s() == "E" { panic!("priority E left on a magic type"); }
+        kinds.insert(now);
+    }
+    assert!(kinds.len() >= 5, "several types: {kinds:?}");
+}

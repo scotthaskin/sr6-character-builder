@@ -8,7 +8,7 @@ use std::rc::Rc;
 pub fn show(app: &mut App, ui: &mut Ui) {
     match app.page {
         0 => identity(app, ui), 1 => attributes(app, ui), 2 => skills(app, ui), 3 => qualities(app, ui), 4 => contacts(app, ui),
-        5 => magic(app, ui), 6 => gear(app, ui), 7 => extras(app, ui), 8 => summary(app, ui), 9 => career(app, ui), _ => sheet_page(app, ui),
+        5 => magic(app, ui), 6 => gear(app, ui), 7 => extras(app, ui), 8 => summary(app, ui), 9 => career(app, ui), 10 => sheet_page(app, ui), _ => super::generate::page(app, ui),
     }
     if let Some(k) = app.st.undo_req.take() { app.undo_purchase(&k); }          // after drawing: it changes the character
 }
@@ -31,6 +31,9 @@ fn undo_spend(app: &mut App, ui: &mut Ui, kind: &str) {
     }
 }
 
+/// how many names the character name's Undo can go back (Random keeps the names it replaces)
+pub const NAME_HISTORY: usize = 10;
+
 fn chk(r: &V, i: usize) -> &str { r["checks"][i][1].s() }
 pub fn issues(page: usize, r: &V) -> bool {
     let any = |ix: &[usize]| ix.iter().any(|&i| chk(r, i) != "OK");
@@ -43,6 +46,91 @@ pub fn issues(page: usize, r: &V) -> bool {
     }
 }
 
+/// the identity rows (name, player, concept, metatype, magic type, creation method), in a grid; drawn on the Identity &
+/// Priorities page and the Generate Character page; the name's Random / Undo on both, the player only on Identity, the
+/// other rows' Random buttons only on the Generate page (user's request, Dec 2026)
+pub fn identity_rows(app: &mut App, ui: &mut Ui, generate: bool) {
+    let dt = rules::data();
+    let manual = app.ch["manual"].truthy();
+    ui.label("Character name");
+    ui.horizontal(|ui| {
+        text(ui, &mut app.ch["name"], "Street name", 320.0);
+        // a random runner name (names.rs); the names replaced are kept, the last 10, for Undo
+        if ui.button("Random").tip("A random runner name").clicked() {
+            let cur = app.ch["name"].py();
+            let mut avoid = app.st.name_hist.clone(); avoid.push(cur.clone());
+            app.st.name_hist.push(cur);
+            if app.st.name_hist.len() > NAME_HISTORY { app.st.name_hist.remove(0); }
+            app.ch["name"] = V::from(super::names::random_name(&avoid));
+        }
+        let n = app.st.name_hist.len();
+        let tip = match app.st.name_hist.last() {
+            Some(p) => format!("Back to {} ({n} name{} to go back to)", if p.is_empty() { "no name".to_string() } else { format!("\"{p}\"") }, if n == 1 { "" } else { "s" }),
+            None => "No earlier name to go back to".into(),
+        };
+        if ui.button_e(n > 0, "Undo").tip(&tip).clicked() {
+            if let Some(p) = app.st.name_hist.pop() { app.ch["name"] = V::from(p); }
+        }
+    });
+    ui.end_row();
+    if !generate { ui.label("Player"); text(ui, &mut app.ch["player"], "", 320.0); ui.end_row(); }
+    // Random beside concept, metatype, magic type and method (user's request, Dec 2026; no undo for these; Generate page only)
+    use super::generate::random_below as rb;
+    ui.label("Concept / role");
+    ui.horizontal(|ui| {
+        text(ui, &mut app.ch["concept"], "e.g. Street samurai, Decker, Face", 320.0);
+        if generate && ui.button("Random").tip("A random archetype (the Generate Character page's list)").clicked() {
+            let others: Vec<&str> = super::generate::ARCHETYPES.iter().map(|a| a.0).filter(|a| *a != app.ch["concept"].s()).collect();
+            app.ch["concept"] = V::from(others[rb(others.len())]);
+        }
+    });
+    ui.end_row();
+    let metas = app.az(&[vec![String::new()], dt.metatype.keys()].concat());
+    ui.label("Metatype");
+    ui.horizontal(|ui| {
+        combo(ui, "meta", &mut app.ch["metatype"], &metas, 300.0);
+        if generate && ui.button("Random").tip("A random metatype; with Priority or Sum-to-Ten and a metatype priority chosen, one available at that priority").clicked() {
+            let lt = app.ch["priorities"]["metatype"].py();
+            let by_prio = !manual && app.ch["method"].s() != "Point Buy" && "ABCDE".contains(lt.as_str()) && !lt.is_empty();
+            let cur = app.ch["metatype"].py();
+            let c: Vec<String> = dt.metatype.keys().into_iter().filter(|m| *m != cur && (!by_prio || !dt.metatype[m.as_str()][lt.as_str()].is_none())).collect();
+            if !c.is_empty() { app.ch["metatype"] = V::from(c[rb(c.len())].as_str()); }
+        }
+    });
+    ui.end_row();
+    let mts = app.az(&[vec![String::new()], rules::magic_types()].concat());
+    ui.label("Magic / Resonance type");
+    let was = app.ch["magic_type"].py();
+    let mut changed = false;
+    ui.horizontal(|ui| {
+        changed = combo(ui, "mtype", &mut app.ch["magic_type"], &mts, 300.0);
+        if generate && ui.button("Random").tip("A random Magic / Resonance type (Mundane asks first if there's magic to remove, as when chosen)").clicked() {
+            let c: Vec<String> = rules::magic_types().into_iter().filter(|t| *t != was).collect();
+            app.ch["magic_type"] = V::from(c[rb(c.len())].as_str()); changed = true;
+        }
+    });
+    if changed {
+        if app.ch["magic_type"].s() == "Mundane" {
+            app.ch.set("magic_type", was.replace("None", "").as_str());          // put back until confirmed (if there's magic to remove)
+            ask_mundane(app, false);
+        }
+        // no longer Mundane: the magic priority E no longer fits, so it's blanked to be chosen again
+        else if was == "Mundane" && app.ch["priorities"]["magic"].s() == "E" && !app.ch["manual"].truthy() && app.ch["method"].s() != "Point Buy" {
+            app.ch["priorities"].set("magic", "");
+        }
+    }
+    ui.end_row();
+    ui.label("Creation method");
+    ui.enabled(!manual, |ui| ui.horizontal(|ui| {
+        combo(ui, "method", &mut app.ch["method"], &strs(&rules::METHODS), 300.0);
+        if generate && ui.button("Random").tip("A random creation method").clicked() {
+            let c: Vec<&str> = rules::METHODS.iter().copied().filter(|m| *m != app.ch["method"].s()).collect();
+            app.ch["method"] = V::from(c[rb(c.len())]);
+        }
+    }));
+    ui.end_row();
+}
+
 // ============================================================================================== Identity & Priorities
 fn identity(app: &mut App, ui: &mut Ui) {
     let r = app.r.clone();
@@ -52,28 +140,7 @@ fn identity(app: &mut App, ui: &mut Ui) {
     ui.heading("Identity");
     ui.side(|ui| {
         ui.col(|ui| ui.grid(false, |ui| {
-            ui.label("Character name"); text(ui, &mut app.ch["name"], "Street name", 320.0); ui.end_row();
-            ui.label("Player"); text(ui, &mut app.ch["player"], "", 320.0); ui.end_row();
-            ui.label("Concept / role"); text(ui, &mut app.ch["concept"], "e.g. Street samurai, Decker, Face", 320.0); ui.end_row();
-            let metas = app.az(&[vec![String::new()], dt.metatype.keys()].concat());
-            ui.label("Metatype"); combo(ui, "meta", &mut app.ch["metatype"], &metas, 300.0); ui.end_row();
-            let mts = app.az(&[vec![String::new()], rules::magic_types()].concat());
-            ui.label("Magic / Resonance type");
-            let was = app.ch["magic_type"].py();
-            if combo(ui, "mtype", &mut app.ch["magic_type"], &mts, 300.0) {
-                if app.ch["magic_type"].s() == "Mundane" {
-                    app.ch.set("magic_type", was.replace("None", "").as_str());          // put back until confirmed (if there's magic to remove)
-                    ask_mundane(app, false);
-                }
-                // no longer Mundane: the magic priority E no longer fits, so it's blanked to be chosen again
-                else if was == "Mundane" && app.ch["priorities"]["magic"].s() == "E" && !app.ch["manual"].truthy() && app.ch["method"].s() != "Point Buy" {
-                    app.ch["priorities"].set("magic", "");
-                }
-            }
-            ui.end_row();
-            ui.label("Creation method");
-            ui.enabled(!manual, |ui| { combo(ui, "method", &mut app.ch["method"], &strs(&rules::METHODS), 300.0); });
-            ui.end_row();
+            identity_rows(app, ui, false);
         }));
         let m = &dt.metatype[app.ch["metatype"].s()];
         if m.is_dict() {

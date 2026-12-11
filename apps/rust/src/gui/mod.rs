@@ -11,6 +11,8 @@ pub mod purchases;
 pub mod deck;
 pub mod vehicle;
 pub mod vehicle_design;
+pub mod generate;
+pub mod names;
 #[cfg(test)]
 mod tests;
 
@@ -26,8 +28,11 @@ pub const APP_NAME: &str = "Shadowrun 6E Character Builder";
 pub const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
 pub const COMMIT_DELAY: Duration = Duration::from_millis(700);
 pub const WORK_RATE: i64 = 2000;          // Shadowrun Missions Guide v2.4 p.20: 1 Karma <-> 2,000¥
-pub const PAGES: [&str; 11] = ["Identity & Priorities", "Attributes", "Skills", "Qualities", "Contacts & Martial Arts", "Magic & Resonance",
-                               "Gear & Lifestyle", "Advanced Options", "Summary & Validation", "Career", "Character Sheet"];
+/// the pages listed in the navigation and the Go menu: the last one (Generate Character, in progress) is hidden for now
+/// (user's request, Dec 2026: hidden, not removed)
+pub const SHOWN_PAGES: usize = 11;
+pub const PAGES: [&str; 12] = ["Identity & Priorities", "Attributes", "Skills", "Qualities", "Contacts & Martial Arts", "Magic & Resonance",
+                               "Gear & Lifestyle", "Advanced Options", "Summary & Validation", "Career", "Character Sheet", "Generate Character"];
 pub const DLG_BASE: i32 = 1_000_000;          // dialog widget ids start here (page widgets below)
 
 /// canonical JSON (sorted keys), like json.dumps(ch, sort_keys=True)
@@ -116,6 +121,8 @@ pub struct PageState {
     pub g_search: String, pub g_type: String, pub g_avail: bool, pub g_sel: Option<String>, pub g_sort: Option<(usize, bool)>, pub g_open: std::collections::HashSet<String>, pub o_collapse_empty: bool, pub o_jump: bool, pub undo_req: Option<String>,
     pub o_search: String, pub o_type: String, pub o_sel: Option<usize>,
     pub q_sel: Option<(String, usize)>,
+    pub gen_arch: Option<usize>,          // Generate Character page
+    pub name_hist: Vec<String>,          // names the Random button replaced, last one last (at most pages::NAME_HISTORY)
 }
 
 /// What the window provides: file dialogs, the clipboard (tests run without one)
@@ -363,6 +370,7 @@ impl App {
         match rules::load(p) {
             Ok(ch) => {
                 self.ch = ch;
+                self.st.name_hist.clear();
                 self.path = Some(crate::fsx::save_path(p));          // in a browser: Save downloads it again
                 self.dirty = false;
                 self.add_recent(p);
@@ -391,8 +399,8 @@ impl App {
     }
     fn go(&mut self, next: Next) {
         match next {
-            Next::New => { self.ch = rules::new_character(); self.path = None; self.dirty = false; self.recompute(); self.mark_saved(); }
-            Next::Example => { self.ch = rules::example_character(); self.path = None; self.dirty = true; self.recompute(); self.reset_history(); }
+            Next::New => { self.st.name_hist.clear(); self.ch = rules::new_character(); self.path = None; self.dirty = false; self.recompute(); self.mark_saved(); }
+            Next::Example => { self.st.name_hist.clear(); self.ch = rules::example_character(); self.path = None; self.dirty = true; self.recompute(); self.reset_history(); }
             Next::Open => self.pick_file("Shadowrun 6E character", "sr6", |a, p| a.open_path(&p)),
             Next::OpenPath(p) => self.open_path(&p),
             Next::Quit => { self.allow_close = true; self.quit = true; }
@@ -558,7 +566,7 @@ impl App {
             }
             _ => {
                 if let Some(p) = m.strip_prefix("recent:") { self.maybe_save_then(Next::OpenPath(p.to_string())); }
-                else if let Some(k) = m.strip_prefix("page:").and_then(|x| x.parse::<usize>().ok()) { if k < PAGES.len() { self.page = k; } }
+                else if let Some(k) = m.strip_prefix("page:").and_then(|x| x.parse::<usize>().ok()) { if k < SHOWN_PAGES { self.page = k; } }
             }
         }
     }
@@ -669,7 +677,7 @@ impl App {
         if self.ch["method"].s() == "Point Buy" { right.push(format!("CP {}/100", num(&r["cp_total"]))); }
         let dash = |v: &V| if v.truthy() { v.py() } else { rules::DASH.to_string() };
         let name = format!("{}  ·  {}  ·  {}", if self.ch["name"].truthy() { self.ch["name"].py() } else { "Unnamed runner".into() }, dash(&self.ch["metatype"]), dash(&self.ch["magic_type"]));
-        let nav: Vec<serde_json::Value> = PAGES.iter().enumerate().map(|(i, p)| json!({"text": p, "bad": pages::issues(i, r)})).collect();
+        let nav: Vec<serde_json::Value> = PAGES.iter().take(SHOWN_PAGES).enumerate().map(|(i, p)| json!({"text": p, "bad": pages::issues(i, r)})).collect();
         let status_msg = match self.status_at { Some(t) if t.elapsed() < Duration::from_secs(5) => self.status_msg.clone(), _ => String::new() };
         json!({
             "title": title, "name": name, "right": right, "legal": legal, "status": status, "msg": status_msg,
