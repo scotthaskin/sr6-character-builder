@@ -976,6 +976,61 @@ fn agents_on_a_deck_or_agent_box() {
 }
 
 #[test]
+fn devices_in_implants() {
+    // user's request (Dec 2026): a commlink in a commlink implant, a cyberdeck in a cyberdeck implant (Core p.283-284), an RCC
+    // in RCC headware (Double Clutch p.145), a medkit in a built-in medkit (Body Shop p.44); an implant needs one and holds one
+    setup();
+    let mut ch = rules::new_character();
+    let it = |name: &str, contents: &str, rating: i64| d! {"name" => name, "rating" => rating, "qty" => "", "grade" => "", "capacity" => false,
+                                                          "contents" => contents, "label" => "", "in_play" => false};
+    ch["gear"] = crate::l![it("Commlink implant", "", 0), it("Hermes Ikon", "", 0)];
+    let r = rules::compute(&ch);
+    assert_eq!(r["gear"][0]["status"].py(), "Holds no commlink");
+    assert_eq!(r["gear"][1]["status"].py(), "OK", "a commlink not in an implant is just carried");
+    // in it: both OK, the commlink's price as listed (the grade prices only the implant), notes on both
+    ch["gear"][1]["contents"] = V::from("Commlink implant");
+    ch["gear"][0]["grade"] = V::from("Alphaware");
+    let r = rules::compute(&ch);
+    assert_eq!(r["gear"][0]["status"].py(), "OK");
+    assert_eq!(r["gear"][1]["status"].py(), "OK");
+    assert_eq!(r["gear"][0]["unit"].num(), 2400.0, "2,000 x 1.2");
+    assert_eq!(r["gear"][1]["unit"].num(), rules::data().gear["Hermes Ikon"]["cost"].num(), "the commlink's own price");
+    assert!(r["gear"][0]["notes"].s().contains("Holds: Hermes Ikon (Device Rating 5)") && r["gear"][0]["notes"].s().contains("sim module"), "{}", r["gear"][0]["notes"].py());
+    assert!(r["gear"][1]["notes"].s().contains("On: Commlink implant"));
+    // a low Device Rating commlink: a note, not an error (Core p.283 says 'generally')
+    ch["gear"][1]["name"] = V::from("Meta Link");
+    let r = rules::compute(&ch);
+    assert_eq!(r["gear"][1]["status"].py(), "OK");
+    assert!(r["gear"][0]["notes"].s().contains("usually aren't implanted"));
+    // two commlinks in it: both flagged; the wrong implant: no such implant
+    ch["gear"].lm().push(it("Hermes Ikon", "Commlink implant", 0));
+    let r = rules::compute(&ch);
+    assert_eq!(r["gear"][2]["status"].py(), "Commlink implant holds only one commlink");
+    ch["gear"][2]["contents"] = V::from("Cyberdeck implant");
+    assert_eq!(rules::compute(&ch)["gear"][2]["status"].py(), "No commlink implant named Cyberdeck implant");
+    // a cyberdeck, an RCC, a medkit in theirs
+    ch["gear"] = crate::l![it("Cyberdeck implant", "", 0), it("Erika MCD-6", "Cyberdeck implant", 0), it("RCC headware", "", 0),
+                           it("RCC: Scratch-built junk", "RCC headware", 0), it("Built-in medkit", "", 0), it("Medkit", "Built-in medkit", 3)];
+    let r = rules::compute(&ch);
+    for k in 0..6 { assert_eq!(r["gear"][k]["status"].py(), "OK", "row {k}: {}", ch["gear"][k]["name"].py()); }
+    assert_eq!(r["gear"][2]["ess"].num(), 0.3, "RCC headware: Essence 0.3");
+    // an implanted commlink's upgrade stays with it: the Gear page's table is the outermost host's
+    let mut ch = rules::new_character();
+    ch["gear"] = crate::l![it("Hermes Ikon", "", 0), it("Armorlink", "Hermes Ikon", 2), it("Commlink implant", "", 0)];
+    let row = rules::attach_accessory(&mut ch, 0, 2);
+    let names: Vec<String> = ch["gear"].l().iter().map(|x| x["name"].py()).collect();
+    assert_eq!(names, ["Commlink implant", "Hermes Ikon", "Armorlink"], "the commlink and its upgrade under the implant");
+    assert_eq!(row, 1);
+    let on = rules::mounted_on(&ch);
+    assert_eq!(rules::root_host(&on, 2), 0, "the upgrade's outermost host is the implant");
+    let r = rules::compute(&ch);
+    for k in 0..3 { assert_eq!(r["gear"][k]["status"].py(), "OK", "row {k}"); }
+    // Roll20: the implanted commlink is still a Matrix device
+    let x = crate::roll20::export(&ch, &r);
+    assert!(x.py().contains("Hermes Ikon") && x["matrixItems"].l().iter().any(|m| m["name"].s() == "Hermes Ikon"), "commlink in the Matrix list");
+}
+
+#[test]
 fn programs_in_slots_and_skillsofts_on_a_skilljack() {
     // programs run in program slots (deck Programs, RCC Data Processing, drone Pilot / 2 up); autosofts on a deck need an Autosoft
     // Host (Hack & Slash p.57); skillsofts on a skilljack (Core p.284); anything not running is just owned

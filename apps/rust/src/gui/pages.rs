@@ -1081,7 +1081,7 @@ fn gear(app: &mut App, ui: &mut Ui) {
         (type_match(g["area"].s(), &app.st.o_type) || app.st.o_type.is_empty()) && words.iter().all(|w| hay.contains(w)) && (g.is_dict() || app.st.o_type.is_empty())
     }).collect();
     let grp_own = |i: usize| gear_group(dt.gear[app.ch["gear"][i]["name"].s()]["area"].s());
-    let grp: Vec<usize> = (0..app.ch["gear"].len()).map(|i| grp_own(mounted.get(&i).copied().unwrap_or(i))).collect();
+    let grp: Vec<usize> = (0..app.ch["gear"].len()).map(|i| grp_own(rules::root_host(&mounted, i))).collect();
     let filtering = !words.is_empty() || !app.st.o_type.is_empty();
     if std::mem::take(&mut app.st.o_collapse_empty) {          // "Collapse empty": tables with no gear rows at all (whatever the filter)
         for (gi, t) in GEAR_GROUPS.iter().enumerate() {
@@ -1372,7 +1372,7 @@ fn buy(app: &mut App, name: &str, host: Option<usize>, paid: Option<i64>) {
     app.st.o_search.clear();
     app.st.o_sel = Some(row);
     // jump to it: open its table (the host's for a fitted item) and scroll to the row
-    let host_area = rules::data().gear[app.ch["gear"][rules::mounted_on(&app.ch).get(&row).copied().unwrap_or(row)]["name"].s()]["area"].py();
+    let host_area = rules::data().gear[app.ch["gear"][rules::root_host(&rules::mounted_on(&app.ch), row)]["name"].s()]["area"].py();
     let t = GEAR_GROUPS[gear_group(&host_area)].to_string();
     if app.settings.gear_closed.contains(&t) { app.settings.gear_closed.retain(|x| *x != t); app.settings.save(); }
     app.st.o_jump = true;

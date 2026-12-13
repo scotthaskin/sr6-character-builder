@@ -173,6 +173,26 @@ pub const PROGRAM: &str = "Program";
 /// skillsofts run on a skilljack (contents = "Skilljack"; none = just stored), Core p.284
 pub const SKILLSOFT: &str = "Skillsoft";
 pub const SKILLSOFTS: [&str; 3] = ["Activesoft", "Knowsoft", "Linguasoft"];
+/// a device inside the implant made for it (user's request, Dec 2026): a commlink in a commlink implant, a cyberdeck in a
+/// cyberdeck implant (Core p.283-284), an RCC in RCC headware (Double Clutch p.145), a medkit in a built-in medkit (Body Shop
+/// p.44); the implant's price adds the device's, bought as its own row (contents = the implant; none = just carried). An
+/// implant holds one device and needs one. (kind, implant, device word)
+pub const IMPLANTS: [(&str, &str, &str); 4] = [("Implanted commlink", "Commlink implant", "commlink"), ("Implanted cyberdeck", "Cyberdeck implant", "cyberdeck"),
+    ("Implanted RCC", "RCC headware", "RCC"), ("Built-in medkit", "Built-in medkit", "medkit")];
+/// the implant kind of a device item, if it is one
+pub fn implant_kind(name: &str) -> Option<&'static str> {
+    let g = &data().gear[name];
+    if !g.is_dict() { return None; }
+    let k = match g["cat"].s() {
+        "Commlink" => 0,
+        "Cyberdeck" if name == "Core" || comm_stats(g).0 > 0 => 1,
+        _ if name.starts_with("RCC: ") => 2,
+        _ if name == "Medkit" => 3,
+        _ => return None,
+    };
+    Some(IMPLANTS[k].0)
+}
+fn implant_of(kind: &str) -> Option<&'static (&'static str, &'static str, &'static str)> { IMPLANTS.iter().find(|x| x.0 == kind) }
 pub const AUTOSOFT_HOST: &str = "Cyberprogram: Autosoft Host";
 /// Core's generic programs and autosofts, and Hack & Slash's named cyberprograms (p.57-59, "Cyberprogram: ...")
 pub fn is_program(name: &str) -> bool { ["Cyberprogram, basic", "Cyberprogram, hacking", "Autosoft"].contains(&name) || name.starts_with("Cyberprogram: ") }
@@ -388,7 +408,8 @@ pub fn is_qty_one(name: &str) -> bool {
     static SET: std::sync::OnceLock<std::collections::HashSet<String>> = std::sync::OnceLock::new();
     SET.get_or_init(|| data().data["qty_one"].l().iter().map(|v| v.py()).collect()).contains(name)
 }
-pub const ACC_KINDS: [&str; 10] = ["Weapon Accessory", "Vehicle Mod", CUSTOM_FIT, CAPACITY, ARMOR_CAP, SENSOR_CAP, COMM_MOD, AGENT, PROGRAM, SKILLSOFT];
+pub const ACC_KINDS: [&str; 14] = ["Weapon Accessory", "Vehicle Mod", CUSTOM_FIT, CAPACITY, ARMOR_CAP, SENSOR_CAP, COMM_MOD, AGENT, PROGRAM, SKILLSOFT,
+    IMPLANTS[0].0, IMPLANTS[1].0, IMPLANTS[2].0, IMPLANTS[3].0];
 
 /// an item's Capacity as the spreadsheet shows it ("15", "[2]", "[Rating]", "+Rating", "" ...)
 fn cap_text(g: &V) -> String { if g["cap"].is_none() { String::new() } else { g["cap"].py() } }
@@ -443,6 +464,10 @@ pub fn acc_host(kind: &str) -> Option<(&'static [&'static str], &'static str, &'
         AGENT => Some((&[], "a cyberdeck or commlink", "cyberdeck or commlink")),          // hosts: agent_host_dr
         PROGRAM => Some((&[], "a cyberdeck, RCC, vehicle or drone", "cyberdeck, RCC, vehicle or drone")),          // hosts: is_program_host
         SKILLSOFT => Some((&["Skilljack"], "a skilljack", "skilljack")),
+        "Implanted commlink" => Some((&["Commlink implant"], "a commlink implant", "commlink implant")),
+        "Implanted cyberdeck" => Some((&["Cyberdeck implant"], "a cyberdeck implant", "cyberdeck implant")),
+        "Implanted RCC" => Some((&["RCC headware"], "RCC headware", "RCC headware")),
+        "Built-in medkit" => Some((&["Built-in medkit"], "a built-in medkit", "built-in medkit")),
         _ => None,
     }
 }
@@ -453,6 +478,7 @@ pub fn acc_kind(name: &str) -> Option<String> {
     if is_program(name) { return Some(PROGRAM.into()); }
     if SKILLSOFTS.contains(&name) { return Some(SKILLSOFT.into()); }
     if COMM_UPG.contains(&name) || COMM_HACK.contains(&name) { return Some(COMM_MOD.into()); }
+    if let Some(k) = implant_kind(name) { return Some(k.into()); }
     let g = &data().gear[name];
     let c = g["cat"].py();
     if c == "Weapon Accessory" || c == "Vehicle Mod" { Some(c) } else if is_armor_mod(g) { Some(ARMOR_CAP.into()) }
@@ -867,6 +893,25 @@ fn comm_notes(ch: &V, on: &BTreeMap<usize, usize>, j: usize) -> String {
 }
 fn super_n(v: &V) -> i64 { n(v).int() }
 
+/// how many devices implant row j holds (quantities count)
+fn implanted(ch: &V, on: &BTreeMap<usize, usize>, j: usize) -> i64 {
+    let gear = ch["gear"].l();
+    on.iter().filter(|(&k, &h)| h == j && implant_kind(gear[k]["name"].s()).is_some()).map(|(&k, _)| qty1(&gear[k])).sum()
+}
+/// an implant's notes: the device in it; a commlink below Device Rating 5 isn't usually implanted (Core p.283)
+fn implant_notes(ch: &V, on: &BTreeMap<usize, usize>, j: usize) -> String {
+    let gear = ch["gear"].l();
+    let mut s = String::new();
+    for (&k, _) in on.iter().filter(|(&k, &h)| h == j && implant_kind(gear[k]["name"].s()).is_some()) {
+        let g = &data().gear[gear[k]["name"].s()];
+        let dr = comm_stats(g).0;
+        s += &format!("Holds: {}{}. ", gear[k]["name"].py(), if dr > 0 { format!(" (Device Rating {dr})") } else { String::new() });
+        if g["cat"].s() == "Commlink" && dr < 5 { s += "Commlinks below Device Rating 5 usually aren't implanted (Core p.283). "; }
+    }
+    if gear[j]["name"].s() == "Commlink implant" { s += "Includes a sim module. "; }
+    s
+}
+
 /// Core p.289: the attribute increases, one per attribute
 pub const LIMB_INC: [(&str, &str); 2] = [("Strength", "Cyberlimb attribute increase (Strength)"), ("Agility", "Cyberlimb attribute increase (Agility)")];
 /// a full cyberlimb (it has Strength and Agility of its own: arm, leg, torso, not partial limbs or skulls, Core p.289, Body Shop p.43)
@@ -964,15 +1009,34 @@ fn fit_clashes(ch: &V) -> BTreeMap<usize, String> {
 
 /// Fit accessory row i to host row j: set its contents and move it below the host and its other accessories.
 pub fn attach_accessory(ch: &mut V, i: usize, j: usize) -> usize {
-    let mut acc = ch["gear"].lm().remove(i);
-    let j = if i < j { j - 1 } else { j };
-    acc.set("contents", ch["gear"][j]["name"].clone());
+    // what's fitted to the row (an implanted commlink's upgrades ...) goes with it, in its order
+    let on = mounted_on(ch);
+    let mut block = vec![i];
+    let mut k = 0;
+    while k < block.len() {
+        let p = block[k];
+        let more: Vec<usize> = on.iter().filter(|(&c, &h)| h == p && !block.contains(&c) && c != j).map(|(&c, _)| c).collect();
+        block.extend(more); k += 1;
+    }
+    block[1..].sort();
+    if block.contains(&j) { block = vec![i]; }          // never move a row under something fitted to it
+    let mut rows: Vec<V> = block.iter().map(|&b| ch["gear"][b].clone()).collect();
+    let mut del = block.clone(); del.sort(); del.reverse();
+    for &d in &del { ch["gear"].lm().remove(d); }
+    let j = j - block.iter().filter(|&&b| b < j).count();
+    rows[0].set("contents", ch["gear"][j]["name"].clone());
     // gear in a piece of ware takes its grade (the same-grade rule)
-    if is_cap_item(&data().gear[acc["name"].s()]) && acc["name"].s() != CUSTOM_FIT { acc.set("grade", ch["gear"][j]["grade"].clone()); }
+    if is_cap_item(&data().gear[rows[0]["name"].s()]) && rows[0]["name"].s() != CUSTOM_FIT { rows[0].set("grade", ch["gear"][j]["grade"].clone()); }
     let mut k = j + 1;
     while k < ch["gear"].len() && is_accessory(&ch["gear"][k]) && mounted_on(ch).get(&k) == Some(&j) { k += 1; }
-    ch["gear"].lm().insert(k, acc);
+    for (n_, r) in rows.into_iter().enumerate() { ch["gear"].lm().insert(k + n_, r); }
     k
+}
+/// the outermost host of a row (an upgrade on a commlink in a commlink implant: the implant); itself if not fitted
+pub fn root_host(on: &BTreeMap<usize, usize>, i: usize) -> usize {
+    let (mut r, mut n_) = (i, 0);
+    while let Some(&h) = on.get(&r) { if h == i || n_ > 20 { break; } r = h; n_ += 1; }
+    r
 }
 
 /// (label, row) for every row an accessory of this category fits on; repeated names get #1, #2 ...
@@ -1139,7 +1203,8 @@ fn gear_row(item: &V, ch: &V, ctx: &Ctx, i: usize) -> V {
     let worn = if item["name"].s() == WRIST_SHIELD { is_worn(item) }          // deployed (it sits in a cyberarm, which has no choice)
         else { !["Armor", "Weapons"].contains(&dt.area_tab.get_or(g["area"].s(), V::from("Misc")).s()) || is_worn(ctx.on.get(&i).map(|&h| &ch["gear"][h]).unwrap_or(item)) };
     // an agent / program / skillsoft is one program, whatever it runs on (the sheet doesn't multiply it either)
-    let host_qty = ctx.on.get(&i).filter(|_| ![Some(AGENT.to_string()), Some(PROGRAM.into()), Some(SKILLSOFT.into())].contains(&acc_kind(item["name"].s()))).map(|&h| { let hv = &ch["gear"][h]["qty"]; if hv.blank() || (hv.is_num() && hv.num() == 0.0) { V::Int(1) } else { n(hv) } }).unwrap_or(V::Int(1));
+    // ... and a device in an implant is one device (implants are one per row)
+    let host_qty = ctx.on.get(&i).filter(|_| ![Some(AGENT.to_string()), Some(PROGRAM.into()), Some(SKILLSOFT.into())].contains(&acc_kind(item["name"].s())) && implant_kind(item["name"].s()).is_none()).map(|&h| { let hv = &ch["gear"][h]["qty"]; if hv.blank() || (hv.is_num() && hv.num() == 0.0) { V::Int(1) } else { n(hv) } }).unwrap_or(V::Int(1));
     let gcat = g["cat"].s().to_string();
     let ware = has(&WARE_CATS, &gcat);
     let grade_name = if item["grade"].truthy() { item["grade"].py() } else { "Standard".to_string() };
@@ -1182,6 +1247,7 @@ fn gear_row(item: &V, ch: &V, ctx: &Ctx, i: usize) -> V {
     if let Some((used, max)) = ctx.cap.get(&i) { if *used > 0 { notes += &format!("Capacity {} of {} used. ", fmt_num(used), fmt_num(max)); } }
     if let Some((s, a)) = ctx.limb.get(&i) { notes += &format!("Strength {}, Agility {}. ", fmt_num(s), fmt_num(a)); }
     if g["cat"].s() == "Commlink" { notes += &comm_notes(ch, &ctx.on, i); }
+    if IMPLANTS.iter().any(|x| x.1 == name) { notes += &implant_notes(ch, &ctx.on, i); }
     if name == DESIGNED && item["design"].is_dict() {
         if let Ok(rep) = evaluate_design(&item["design"]) { notes += &format!("Designed: {}. ", design_stat_text(&rep)); }
     }
@@ -1240,13 +1306,15 @@ fn gear_row(item: &V, ch: &V, ctx: &Ctx, i: usize) -> V {
         else if name == "Fake license" && contents.is_empty() { "Assign to a Fake SIN".into() }
         else if name == "Fake license" && lic_sin.is_none() { format!("No Fake SIN named {contents}") }
         else if name == "Fake license" && rating > lic_sin { format!("Rating above its SIN's ({})", fmt_num(&lic_sin)) }
-        else if acc.is_some() && kind != CAPACITY && kind != ARMOR_CAP && kind != SENSOR_CAP && kind != AGENT && kind != PROGRAM && kind != SKILLSOFT && contents.is_empty() { format!("Attach to {}", acc.unwrap().1) }
+        else if acc.is_some() && kind != CAPACITY && kind != ARMOR_CAP && kind != SENSOR_CAP && kind != AGENT && kind != PROGRAM && kind != SKILLSOFT && implant_of(&kind).is_none() && contents.is_empty() { format!("Attach to {}", acc.unwrap().1) }
         else if acc.is_some() && !contents.is_empty() && !vin(&V::from(contents.to_lowercase()), &ctx.hosts[kind.as_str()]) { format!("No {} named {contents}", acc.unwrap().2) }
         // Hack & Slash p.43-44: one hack per commlink, none with upgrades; ratings limited by the commlink
         else if let Some(msg) = (kind == COMM_MOD && !contents.is_empty()).then(|| comm_check(ch, &ctx.on, i, &name, &rating)).flatten() { msg }
         else if let Some(msg) = (kind == AGENT && !contents.is_empty()).then(|| agent_check(ch, &ctx.on, i, &rating)).flatten() { msg }
         else if let Some(msg) = (kind == PROGRAM && !contents.is_empty()).then(|| program_check(ch, &ctx.on, i)).flatten() { msg }
         else if let Some(msg) = (kind == SKILLSOFT && !contents.is_empty()).then(|| skillsoft_check(ch, &ctx.on, i, &rating)).flatten() { msg }
+        // an implant holds one device (user's request, Dec 2026)
+        else if let Some(imp) = implant_of(&kind).filter(|_| ctx.on.get(&i).map(|&j| implanted(ch, &ctx.on, j) > 1).unwrap_or(false)) { format!("{contents} holds only one {}", imp.2) }
         else if acc.is_some() && ctx.fit_clash.contains_key(&i) { ctx.fit_clash[&i].clone() }
         // its Rating: 1 to the points the limb matches (unaugmented Strength and Agility above 2, Body Shop p.44-45)
         else if name == CUSTOM_FIT && vmax(&ctx.fit_attrs.0, &ctx.fit_attrs.1) < 2 { "Strength and Agility are below 2".into() }
@@ -1267,6 +1335,8 @@ fn gear_row(item: &V, ch: &V, ctx: &Ctx, i: usize) -> V {
         }
         else if acc.is_some() && ctx.cap_clash.contains_key(&i) { ctx.cap_clash[&i].clone() }
         else if !contents.is_empty() && ctx.limb_clash.contains_key(&i) { ctx.limb_clash[&i].clone() }
+        // an implant made for a device needs one in it (user's request, Dec 2026)
+        else if let Some(imp) = IMPLANTS.iter().find(|x| x.1 == name).filter(|_| implanted(ch, &ctx.on, i) == 0) { format!("Holds no {}", imp.2) }
         else if acc.is_some() && ctx.mount_clash.contains_key(&i) { ctx.mount_clash[&i].clone() }
         else if let Some(Err(e)) = &designed { format!("Design: {e}") }
         else if let Some(p) = designed.as_ref().and_then(|d| d.as_ref().ok()).and_then(|r| r.problems.first()) { format!("Design: {p}") }

@@ -91,7 +91,8 @@ pub fn export(ch: &V, r: &V) -> V {
     }
     let dash5 = "—/—/—/—/—";
     for (i, x) in gear.iter().enumerate() {
-        if !x["found"].truthy() || !x["on"].is_none() { continue; }
+        // fitted rows go in their host's accessories; an implanted device is also its own item (a commlink in the Matrix list)
+        if !x["found"].truthy() || (!x["on"].is_none() && rules::implant_kind(x["name"].s()).is_none()) { continue; }
         let g = &dt.gear[x["name"].s()];
         let stats = if g["stats"].truthy() { g["stats"].py() } else { String::new() };
         let base = d! {"name" => x["name"].clone(), "page" => or_blank(&x["page"]), "description" => x["notes"].clone()};

@@ -313,9 +313,15 @@ fn section_of(doc: &mut Document, first: u32, name: &str, stops: &HashSet<String
             || GENERIC.iter().any(|g| x.starts_with(g));
         !hw.is_empty() && (named > 0 || kind_w.iter().any(|w| hit(w))) && hw.iter().all(known)
     };
-    for i in (0..row).rev() {
+    // headings above the row first (nearest first); then those below it, on its page or the next, but only one repeating
+    // the caption of the row's own table: a table can come before the write-up of its section in reading order (Core
+    // p.267: the "commlinks" and "Cyberdecks" tables sit above the Commlinks and Cyberdecks text)
+    let is_heading = |l: &Line| !(l.size <= body + 0.3 || l.size > body * 3.0 || digits(&l.text) || l.text.chars().count() < 3);
+    let caption = (0..row).rev().map(|i| &lines[i]).find(|l| is_heading(l)).map(|l| norm(&l.text));
+    for i in (0..row).rev().chain(row + 1..lines.len()) {
         let l = &lines[i];
-        if l.size <= body + 0.3 || l.size > body * 3.0 || digits(&l.text) || l.text.chars().count() < 3 { continue; }
+        if !is_heading(l) { continue; }
+        if i > row && caption.as_deref() != Some(norm(&l.text).as_str()) { continue; }
         let Some((text, _)) = collect(&lines[i + 1..], body, l.size, None, stops, &[]) else { continue };
         // text that starts mid-sentence is the end of something else that follows this heading in reading order
         if text.len() < 80 || text.starts_with(|c: char| c.is_lowercase()) || !related(&l.text, &text) { continue; }

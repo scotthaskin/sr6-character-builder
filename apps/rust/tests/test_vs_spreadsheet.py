@@ -43,6 +43,14 @@ def is_cap_item(g): return (g["cat"] in WARE and (_cap(g).startswith("[") or _ca
 def is_cap_host(g): return (g["cat"] in WARE or g["cat"] in ARMOR_CATS or g["cat"] == "Misc") and _cap(g).isdigit()
 COMM_MODS = ("Armorlink", "Securelink", "Stealthlink", "Agent Box", "Decoy Pod", "Persona Booster")
 def fam(g): return "armor" if g["cat"] in ARMOR_CATS else "misc" if g["cat"] == "Misc" else "ware"
+IMPLANT_NAMES = ("Commlink implant", "Cyberdeck implant", "RCC headware", "Built-in medkit")
+def implant_for(n):          # the implant a device can sit in (user's request, Dec 2026), or None
+    g = rules.GEAR[n]
+    if g["cat"] == "Commlink": return "Commlink implant"
+    if g["cat"] == "Cyberdeck" and (n == "Core" or "Device Rating " in (g.get("stats") or "")): return "Cyberdeck implant"
+    if n.startswith("RCC: "): return "RCC headware"
+    if n == "Medkit": return "Built-in medkit"
+    return None
 
 rnd = random.Random(SEED)
 D = rules.DATA
@@ -65,6 +73,7 @@ SPECIAL_GEAR = ["Skill hardwires", "Reflex recorder (Skill)", "Auto-injector", "
                 "Agent", "Agent", "Erika MCD-6", "Core", "Fairlight Excalibur",
                 "Autosoft", "Autosoft", "Cyberprogram, basic", "Cyberprogram: Autosoft Host", "Cyberprogram: Bomb Kit", "Internal Program Slot",
                 "RCC: Scratch-built junk", "Skilljack", "Activesoft", "Knowsoft", "Linguasoft",
+                "Commlink implant", "Cyberdeck implant", "RCC headware", "Built-in medkit", "Commlink implant", "Medkit", "Hermes Ikon", "Meta Link",
                 "Glasses (capacity 4)", "Earbuds (capacity 3)", "Micro-camera", "Vision mod: Smartlink", "Vision mod: Vision enhancement",
                 "Vision mod: Low-light vision", "Audio mod: Spatial recognizer", "Armor jacket", "Helmet", "Armor mod: Chemical seal", "Mystic Weave", "Holster", "Thermal Dissipation", "ToughWeave", "MEMS Medkit Pouch",
                 "Lower body replacement", "Cyberlimb: Torso (synthetic)", "Cyberlimb: Skull (obvious)", "Cyberlimb: Torso (obvious)", "Cyberlimb: Foot (obvious)", "Cyberlimb: Lower leg (synthetic)", "Cybereyes 3", "Cyberears 2",
@@ -173,6 +182,9 @@ def rand_char():
             cont = pick(hs * 3 + ["", "", "Nope"])
         elif n in ("Activesoft", "Knowsoft", "Linguasoft"):          # skillsofts: on a skilljack, or stored
             cont = pick(["Skilljack", "Skilljack", "skilljack", "", "Nope"])
+        elif implant_for(n):          # a device: in its implant, a wrong one, or just carried
+            hs = [x["name"] for x in gear if x["name"] in IMPLANT_NAMES]
+            cont = pick(hs * 3 + [h.lower() for h in hs] + ["", "", "", "Nope", "Datajack"])
         elif rules.acc_kind(n):
             wns = [x["name"] for x in gear if rules._hosts_ok(rules.acc_kind(n), x)]
             cont = pick(wns * 3 + [w.lower() for w in wns] + ["", "Nope", "Ares Predator VI"])
@@ -339,7 +351,7 @@ def compare(ch, xlsx, locs, R=None):
     c("drain", M["B8"].value, R["drain_pool"]); c("fading", M["B9"].value, R["fading_pool"])
     wnames = [x["name"].lower() for x in ch["gear"] if rules.is_weapon(x) or rules._cat(x) in ("Vehicle", "Drone") or x["name"] in rules.CUSTOM_FIT_HOSTS
               or is_cap_host(rules.GEAR[x["name"]]) or rules.GEAR[x["name"]]["cat"] in ("Commlink", "Cyberdeck")
-              or x["name"].startswith("RCC: ") or x["name"] == "Skilljack"]
+              or x["name"].startswith("RCC: ") or x["name"] == "Skilljack" or x["name"] in IMPLANT_NAMES]
     dup_weapons = {n for n in wnames if wnames.count(n) > 1}     # the sheet matches accessories to weapons by name only
     for (sh, r), gr, it in zip(locs, R["gear"], ch["gear"]):
         ws = wb[sh]
@@ -348,8 +360,10 @@ def compare(ch, xlsx, locs, R=None):
                 continue                 # accessories: the app changes the copy they're fitted to, the sheet every copy with that name
             c(f"gear {gr['name']} {key}", ws[f"{col}{r}"].value, gr[key])
         if (rules.is_accessory(it) or it["name"] in ("Agent", "Autosoft", "Cyberprogram, basic", "Activesoft", "Knowsoft", "Linguasoft")
-                or it["name"].startswith("Cyberprogram: ") or is_cap_item(rules.GEAR[it["name"]])) and (it.get("contents") or "").lower() in dup_weapons:
+                or it["name"].startswith("Cyberprogram: ") or is_cap_item(rules.GEAR[it["name"]]) or implant_for(it["name"])) and (it.get("contents") or "").lower() in dup_weapons:
             continue                     # mount check: the app checks each copy of the weapon, the sheet all copies together
+        if it["name"] in IMPLANT_NAMES and it["name"].lower() in dup_weapons:
+            continue                     # two implants with one name: the app puts a device in the nearest one above, the sheet in all of them
         if gr.get("cat") in ("Vehicle", "Drone") and it["name"].lower() not in dup_weapons:
             c(f"gear {gr['name']} vstats", ws[f"BP{r}"].value or "", gr.get("vstats") or "")
         c(f"gear {gr['name']} status", ws[f"R{r}"].value, gr["status"], okish if gr["status"].startswith(("Bought in play", "Skill / contents", "Choose the skill")) else eq)

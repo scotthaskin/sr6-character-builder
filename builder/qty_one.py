@@ -49,7 +49,7 @@ QTY_ONE = {
     'Vocal modification, range expander', 'Vomeronasal gland', 'Wings',
     # Cyberware
     'Attention coprocessor', 'Biomonitor (cyberware)', 'Biowaste storage', 'Bone lacing (aluminum)', 'Bone lacing (plastic)',
-    'Bone lacing (titanium)', 'Built-in medkit', 'Built-in utility kit', 'Chameleon processor', 'Commlink implant', 'Control rig',
+    'Bone lacing (titanium)', 'Built-in medkit', 'Built-in utility kit', 'Chameleon processor', 'Commlink implant', 'Control rig', 'RCC headware',
     'Cortex area bomb', 'Cortex bomb, area', 'Cortex bomb, kink', 'Cortex bomb, micro', 'Cortex kink bomb', 'Cortex microbomb',
     'Cranial sculpting', 'Cyberdeck implant', 'Cyberfins', 'Cybergills', 'Cyberjack 1', 'Cyberjack 2', 'Cyberjack 3', 'Cyberjack 4',
     'Cyberjack 5', 'Cyberjack 6', 'Cyberwings', 'Dermal plating', 'Dream link', 'Electrochromic hair', 'False face', 'Fangs', 'Flex hands',

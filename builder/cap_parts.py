@@ -79,7 +79,7 @@ CAP_KIND = {
     "Meat Grinder": "arm", "Wicked Flail": "arm",                                           # guess
     # Body Shop / Core cyberware with a Capacity cost
     "Anti-tamper": "any", "Kill switch": "any", "Sensor dazzler": "any",
-    "Attention coprocessor": "skull", "Commlink implant": "skull", "Cortex area bomb": "skull", "Cortex bomb, area": "skull",
+    "Attention coprocessor": "skull", "Commlink implant": "skull", "RCC headware": "skull", "Cortex area bomb": "skull", "Cortex bomb, area": "skull",
     "Cortex bomb, kink": "skull", "Cortex bomb, micro": "skull", "Cortex kink bomb": "skull", "Cortex microbomb": "skull",
     "Cosmetic implants": "skull", "Cranial sculpting": "skull", "Cyberdeck implant": "skull", "Electrochromic hair": "skull",
     "False face": "skull", "Fangs": "skull", "Goring horns": "skull",

@@ -517,6 +517,9 @@ _HAND_GEAR += [
              "Treatment Time 1 month; a new, unique genetic fingerprint replaces the old one for good"), 0.1),
     _ess(_hg("Body Shop", 95, "DNA masking: Shuffle", "Geneware", "Geneware", 18000, 4, "I",
              "Treatment Time 2 weeks; hides geneware: +1 threshold to detect genetic modification, +2 to tell what it is"), 0.2),
+    # Double Clutch p.145 (user's request, Dec 2026: implants holding a device): an RCC in the head, like the cyberdeck implant;
+    # the RCC is bought as its own row (Electronics) and named there in column W
+    _ess(_hg("Double Clutch", 145, "RCC headware", "Cyberware", "Headware", 4000, 3, "L", "+ cost of the RCC; 8P damage (resisted with Body) if bricked", cap="[3]"), 0.3),
     # Hack & Slash p.56: no Availability given anywhere; 2 like the other everyday apps (Personal Assistant)
     _hg(_HS, 56, "Mannequin", "Software", "Software", 100, 2, "", "App; makes a device look like it's running an active persona (needs a personal assistant app running)"),
     _hg(_HS, 56, "eParkour", "Software", "Software", 100, 2, "", "App; with a DNI or image link, a point of Edge on an Athletics test (not attack or defense tests)"),
@@ -1018,6 +1021,13 @@ ELX_CS = f"'Gear - Electronics'!$CS$12:$CS${_elx_l}"
 VEH_A, VEH_CS = (f"'Gear - Vehicles'!${c_}${VF}:${c_}${VLR}" for c_ in ("A", "CS"))
 DCK_CT, ELX_CT, VEH_CT = f"'Gear - Cyberdecks'!$CT$12:$CT${_dck_l}", f"'Gear - Electronics'!$CT$12:$CT${_elx_l}", f"'Gear - Vehicles'!$CT${VF}:$CT${VLR}"
 AU_A, AU_B = (f"'Gear - Ware'!${c_}${AF}:${c_}${ALR}" for c_ in ("A", "B"))
+# implants that hold a device (user's request, Dec 2026): a commlink in a commlink implant, a cyberdeck in a cyberdeck implant
+# (Core p.283-284), an RCC in RCC headware (Double Clutch p.145), a medkit in a built-in medkit (Body Shop p.44). The device row
+# names its implant in column W (blank = just carried); helper column CW on the device's tab = its quantity while it names one.
+# An implant needs one device and holds only one; the grade prices the implant only (user's choices)
+IMPLANT_DEV = {"Commlink implant": ("commlink", "Gear - Commlinks"), "Cyberdeck implant": ("cyberdeck", "Gear - Cyberdecks"),
+               "RCC headware": ("RCC", "Gear - Electronics"), "Built-in medkit": ("medkit", "Gear - Misc")}
+_trng = lambda t_, c_: f"'{t_}'!${c_}${EXTRA[t_][1]}:${c_}${EXTRA[t_][2]}"
 AU = sheet("Gear - Ware")
 CS = sheet("Character Sheet")
 CR = sheet("Career")
@@ -2193,6 +2203,9 @@ for ws, _AR, F0, L0, T0 in ((ARM, AREA_ROWS_AR, ARF, ARLR, ART), (WP, AREA_ROWS_
         comm = "OR(" + ",".join(f'A{r}="{n_}"' for n_ in COMM_UPG + COMM_HACK) + ")"          # a commlink upgrade / hack
         prog_ = "OR(" + ",".join(f'A{r}="{n_}"' for n_ in PROGRAMS) + ")"          # a program (runs in a program slot)
         skso_ = "OR(" + ",".join(f'A{r}="{n_}"' for n_ in SKILLSOFTS) + ")"          # a skillsoft (on a skilljack)
+        # a device that can sit in an implant (IMPLANT_DEV), and the implant it goes in
+        dev_, imp_ = {CML: (f'F{r}="Commlink"', "Commlink implant"), DCK: (f'AND(F{r}="Cyberdeck",OR(A{r}="Core",N(CL{r})>0))', "Cyberdeck implant"),
+                      ELX: (f'LEFT(A{r},5)="RCC: "', "RCC headware"), MSC: (f'A{r}="Medkit"', "Built-in medkit")}.get(ws, ("FALSE()", ""))
         # a commlink's notes: the upgrades / hack on it (Hack & Slash p.44)
         comm_note = ((f'&IF(SUMIFS({ELX_B},{ELX_A},"Armorlink",{ELX_W},A{r})>0,"Armorlink: +"&SUMIFS({ELX_B},{ELX_A},"Armorlink",{ELX_W},A{r})&" dice vs Matrix damage. ","")'
                       f'&IF(SUMIFS({ELX_B},{ELX_A},"Securelink",{ELX_W},A{r})>0,"Securelink: +"&SUMIFS({ELX_B},{ELX_A},"Securelink",{ELX_W},A{r})&" Firewall vs Hack actions. ","")'
@@ -2200,6 +2213,10 @@ for ws, _AR, F0, L0, T0 in ((ARM, AREA_ROWS_AR, ARF, ARLR, ART), (WP, AREA_ROWS_
                       + "".join(f'&IF(COUNTIFS({ELX_A},"{h_}",{ELX_W},A{r})>0,"Hacked into: {h_}. ","")' for h_ in COMM_HACK))
                      if ws is CML else "")
         limb_note = f'&IF(N(CJ{r})>0,"Strength "&CJ{r}&", Agility "&CK{r}&". ","")' if ws is AU else ""
+        if ws is AU:          # an implant's notes: the device in it (the first one naming it)
+            limb_note += "".join(f'&IF(A{r}="{i_}",IFERROR("Holds: "&INDEX({_trng(t_, "A")},MATCH(A{r},{_trng(t_, "W")},0))&". ",""),"")'
+                                 for i_, (w_, t_) in IMPLANT_DEV.items())
+            limb_note += f'&IF(A{r}="Commlink implant","Includes a sim module. ","")'
         qty = f"IF(C{r}=\"\",1,N(C{r}))"
         fx(ws[f"F{r}"], f'=IF(S{r}=0,"",{gl("B")})')
         fx(ws[f"G{r}"], f'=IF(S{r}=0,0,ROUNDUP(ROUND({gl("F")}+{gl("G")}*{rating},6),0)+IF({ware},{gcol(4)},0))', '0;-0;""')
@@ -2278,7 +2295,7 @@ for ws, _AR, F0, L0, T0 in ((ARM, AREA_ROWS_AR, ARF, ARLR, ART), (WP, AREA_ROWS_
             _before = f'SUMIFS($CQ${F0}:CQ{r-1},$A${F0}:A{r-1},"{WRIST_SHIELD}")' if r > F0 else "0"
             _cnt = f'MIN(CQ{r},MAX(0,{SHIELD_MAX}-{_before}))'
             worn_note = f'IF(CP{r}="lacing","Adds to DR. ",IF(AND(A{r}="{WRIST_SHIELD}",CR{r}<>"No"),{_shield_note(_cnt)},""))&'
-        fx(ws[f"L{r}"], f'=IF(S{r}=0,"",{worn_note}IF(AND({inj},W{r}<>""),"Loaded: "&W{r}&" x"&({doses})&". ","")&IF(AND(A{r}="Fake license",W{r}<>""),"On SIN: "&W{r}&". ","")&IF(AND({sided},W{r}<>""),W{r}&" side. ","")&IF(AND(OR(F{r}="Weapon Accessory",F{r}="Vehicle Mod",A{r}="{CUSTOM_FIT}",{cap_item},{comm}),W{r}<>""),"On: "&W{r}&". ","")&IF(AND(CC{r}<>"",N(CD{r})>0),"Capacity "&CD{r}&" of "&CC{r}&" used. ",""){limb_note}{comm_note}&IF(AND(Y{r}<>AD{r},AD{r}<>""),"AR includes accessories (base "&AD{r}&"). ","")&IF(BP{r}<>"","With mods: "&BP{r}&". ","")&{grade_note}&{gl("T")}&"")', center=False)
+        fx(ws[f"L{r}"], f'=IF(S{r}=0,"",{worn_note}IF(AND({inj},W{r}<>""),"Loaded: "&W{r}&" x"&({doses})&". ","")&IF(AND(A{r}="Fake license",W{r}<>""),"On SIN: "&W{r}&". ","")&IF(AND({sided},W{r}<>""),W{r}&" side. ","")&IF(AND(OR(F{r}="Weapon Accessory",F{r}="Vehicle Mod",A{r}="{CUSTOM_FIT}",{cap_item},{comm},{dev_}),W{r}<>""),"On: "&W{r}&". ","")&IF(AND(CC{r}<>"",N(CD{r})>0),"Capacity "&CD{r}&" of "&CC{r}&" used. ",""){limb_note}{comm_note}&IF(AND(Y{r}<>AD{r},AD{r}<>""),"AR includes accessories (base "&AD{r}&"). ","")&IF(BP{r}<>"","With mods: "&BP{r}&". ","")&{grade_note}&{gl("T")}&"")', center=False)
         ws[f"L{r}"].font = F(size=9)
         fx(ws[f"M{r}"], f'=IF(S{r}=0,"",{gl("M")}&"")')
         fx(ws[f"N{r}"], f'=IF(S{r}=0,"",{gl("O")}&"")')
@@ -2354,6 +2371,11 @@ for ws, _AR, F0, L0, T0 in ((ARM, AREA_ROWS_AR, ARF, ARLR, ART), (WP, AREA_ROWS_
                        f'IF(AND({cap_item},W{r}<>"",CE{r}<>"",ISERROR(SEARCH("|"&CE{r}&"|",INDEX($CF${F0}:$CF${L0},{hm_})))),"Goes in "&VLOOKUP(A{r},{CAPKIND_T},3,FALSE())&", not "&INDEX($A${F0}:$A${L0},{hm_}),'
                        f'IF(AND({cap_item},W{r}<>"",IFERROR(N(INDEX($CD${F0}:$CD${L0},{hm_}))>N(INDEX($CC${F0}:$CC${L0},{hm_})),FALSE())),"Not enough Capacity in "&INDEX($A${F0}:$A${L0},{hm_})&" ("&INDEX($CD${F0}:$CD${L0},{hm_})&" of "&INDEX($CC${F0}:$CC${L0},{hm_})&" used)",')
             cap_close = ")))"
+        if imp_:          # a device in an implant: the right implant, one device per implant
+            w_ = IMPLANT_DEV[imp_][0]
+            comm_ifs += (f'IF(AND({dev_},W{r}<>"",OR(LOWER(W{r})<>LOWER("{imp_}"),COUNTIF({AU_A},W{r})=0)),"No {imp_[0].lower() + imp_[1:] if imp_ != "RCC headware" else imp_} named "&W{r},'
+                         f'IF(AND({dev_},W{r}<>"",SUMIFS($CW${F0}:$CW${L0},$W${F0}:$W${L0},W{r})>1),W{r}&" holds only one {w_}",')
+            cap_close = cap_close + "))"
         # Ware tab: one arm part and one leg part per side, the lower body replacement replaces both legs, one pair of eyes / ears
         g_rng = f'$CG${F0}:$CG${L0}'
         limb_ifs = (f'IF(AND(OR(CG{r}="eyes",CG{r}="ears"),{qty}>1),"One pair (no quantity)",'
@@ -2363,6 +2385,10 @@ for ws, _AR, F0, L0, T0 in ((ARM, AREA_ROWS_AR, ARF, ARLR, ART), (WP, AREA_ROWS_
                     f'IF(AND(CG{r}="lowerbody",COUNTIF({g_rng},"leg")+COUNTIF({g_rng},"lowerbody")>1),"Replaces both legs: no other leg parts",'
                     f'IF(AND(OR(CG{r}="torso",CG{r}="skull"),OR({qty}>1,COUNTIF({g_rng},CG{r})>1)),"Only one cyber"&CG{r},') if ws is AU else ""
         cap_close = cap_close + (")))))" if ws is AU else "")
+        # Ware tab: an implant made for a device needs one in it (the devices naming it on their tab, column CW)
+        imp_ifs = "".join(f'IF(AND(A{r}="{i_}",SUMIFS({_trng(t_, "CW")},{_trng(t_, "W")},A{r})=0),"Holds no {w_}",'
+                          for i_, (w_, t_) in IMPLANT_DEV.items()) if ws is AU else ""
+        cap_close = cap_close + ("))))" if ws is AU else "")
         fit_max = f'MAX(Build!$I${ATT_ROWS["Strength"]},Build!$I${ATT_ROWS["Agility"]})'          # the higher unaugmented one
         sin_r = f'IFERROR(_xlfn.MAXIFS($B${F0}:$B${L0},$A${F0}:$A${L0},"Fake SIN",$W${F0}:$W${L0},W{r}),0)'   # highest rating of the SIN(s) with that name
         inp(ws[f"W{r}"], center=False)
@@ -2405,7 +2431,7 @@ for ws, _AR, F0, L0, T0 in ((ARM, AREA_ROWS_AR, ARF, ARLR, ART), (WP, AREA_ROWS_
                         + (f'IF(AND(CP{r}<>"",{_drworn},{_drcount}>IFERROR(VLOOKUP(A{r},{DRGRP_T},4,FALSE()),99)),VLOOKUP(A{r},{DRGRP_T},3,FALSE()),') +
                         # foci only work for the Awakened (user's request, Dec 2026: kept, but flagged)
                         f'IF(AND(COUNTIF({FOCI_RNG},A{r})>0,OR(Build!$B$9="Mundane",Build!$B$9="Technomancer")),"Foci only work for the Awakened",'
-                        f'IF(AND(A{r}<>"Skill hardwires",A{r}<>"Reflex recorder (Skill)",A{r}<>"Fake SIN",A{r}<>"Fake license",F{r}<>"Weapon Accessory",F{r}<>"Vehicle Mod",A{r}<>"{CUSTOM_FIT}",NOT({cap_item}),NOT({comm}),A{r}<>"Agent",NOT({prog_}),NOT({skso_}),NOT({sided}),A{r}<>"{GO_ATTR}",A{r}<>"{GO_SKILL}",NOT({inj}),W{r}<>""),"Column W only for hardwires, recorders, auto-injectors, fake SINs / licenses, weapon accessories, vehicle mods",'
+                        f'IF(AND(A{r}<>"Skill hardwires",A{r}<>"Reflex recorder (Skill)",A{r}<>"Fake SIN",A{r}<>"Fake license",F{r}<>"Weapon Accessory",F{r}<>"Vehicle Mod",A{r}<>"{CUSTOM_FIT}",NOT({cap_item}),NOT({comm}),A{r}<>"Agent",NOT({prog_}),NOT({skso_}),NOT({dev_}),NOT({sided}),A{r}<>"{GO_ATTR}",A{r}<>"{GO_SKILL}",NOT({inj}),W{r}<>""),"Column W only for hardwires, recorders, auto-injectors, fake SINs / licenses, weapon accessories, vehicle mods",'
                         f'IF(AND(OR(A{r}="Skill hardwires",A{r}="Reflex recorder (Skill)"),ISNA(MATCH(W{r},Skills!$A$4:$A$22,0))),"Pick a skill in column W",'
                         # Genetic Optimization (attribute): one Physical or Mental attribute, each only once (Body Shop p.95)
                         f'IF(AND(A{r}="{GO_ATTR}",W{r}=""),"Choose the attribute",IF(AND(A{r}="{GO_ATTR}",ISNA(MATCH(W{r},{{"Body","Agility","Reaction","Strength","Willpower","Logic","Intuition","Charisma"}},0))),"Pick a Physical or Mental attribute",'
@@ -2430,7 +2456,7 @@ for ws, _AR, F0, L0, T0 in ((ARM, AREA_ROWS_AR, ARF, ARLR, ART), (WP, AREA_ROWS_
                         # its Rating: 2 to the higher of the unaugmented Strength and Agility (user's choice; Body Shop p.44-45)
                         f'IF(AND(A{r}="{CUSTOM_FIT}",{fit_max}<2),"Strength and Agility are below 2",'
                         f'IF(AND(A{r}="{CUSTOM_FIT}",OR({rating}<2,{rating}>{fit_max})),"Rating 2-"&{fit_max}&" (the higher of Strength and Agility)",'
-                        + comm_ifs + cap_ifs +
+                        + comm_ifs + cap_ifs + imp_ifs +
                         # Core p.260: one accessory per mount (top, barrel, underbarrel); a "Top or Under" one needs a free top or underbarrel mount
                         f'IF(AND(F{r}="Weapon Accessory",OR(AC{r}="Top",AC{r}="Barrel",AC{r}="Under"),COUNTIFS($F${F0}:$F${L0},"Weapon Accessory",$W${F0}:$W${L0},W{r},$AC${F0}:$AC${L0},AC{r})>1),"Two "&LOWER(AC{r})&" accessories on "&W{r},'
                         f'IF(AND(F{r}="Weapon Accessory",AC{r}="Top or Under",COUNTIFS($F${F0}:$F${L0},"Weapon Accessory",$W${F0}:$W${L0},W{r},$AC${F0}:$AC${L0},"Top or Under")>'
@@ -2466,6 +2492,9 @@ for ws, _AR, F0, L0, T0 in ((ARM, AREA_ROWS_AR, ARF, ARLR, ART), (WP, AREA_ROWS_
             fx(ws[f"CT{r}"], f'=IF(CS{r}="","",SUMIFS({SWT_CS},{SWT_W},A{r}))')
             for c_ in ("CS", "CT"):
                 ws[f"{c_}{r}"].font = F(size=8, color="999999")
+        if imp_:          # CW: a device's quantity while it names an implant (counted by the implant's check on the Ware tab)
+            fx(ws[f"CW{r}"], f'=IF(AND(S{r}>0,{dev_},W{r}<>""),{qty},0)')
+            ws[f"CW{r}"].font = F(size=8, color="999999")
         if ws is ELX:          # Electronics tab: CO hack / upgrade
             fx(ws[f"CO{r}"], f'=IF(OR(' + ",".join(f'A{r}="{n_}"' for n_ in COMM_HACK) + '),"hack",IF(OR(' + ",".join(f'A{r}="{n_}"' for n_ in COMM_UPG) + '),"upgrade",""))')
             ws[f"CO{r}"].font = F(size=8, color="999999")
@@ -2686,7 +2715,13 @@ for ws, _AR, F0, L0, T0 in ((ARM, AREA_ROWS_AR, ARF, ARLR, ART), (WP, AREA_ROWS_
             continue
         if ws is ELX:          # Electronics tab: free text, the commlink an upgrade / hack is on
             dv_list(ws, f"W{_a}:W{_b}", "=" + LR["Skill / contents"], strict=False,
-                    prompt="Commlink upgrades / hacks: the commlink (on the Commlinks tab) they're on. Auto-injector etc.: the drug.")
+                    prompt="Commlink upgrades / hacks: the commlink (on the Commlinks tab) they're on. An RCC: RCC headware (Ware tab) if it's implanted. Auto-injector etc.: the drug.")
+            continue
+        if ws is CML or ws is DCK:          # free text: the implant a commlink / cyberdeck sits in (Ware tab)
+            dev_w = "commlink: Commlink implant" if ws is CML else "cyberdeck: Cyberdeck implant"
+            dv_ = DataValidation(allow_blank=True, showInputMessage=True,
+                                 prompt=f"An implanted {dev_w} (on the Ware tab, Core p.283-284; its price adds this one's). Blank = carried.")
+            ws.add_data_validation(dv_); dv_.add(f"W{_a}:W{_b}")
             continue
         if ws is SWT:          # Software tab: free text, the cyberdeck / commlink an agent runs on
             dv_list(ws, f"W{_a}:W{_b}", "=" + LR["Skill / contents"], strict=False,
@@ -2694,7 +2729,7 @@ for ws, _AR, F0, L0, T0 in ((ARM, AREA_ROWS_AR, ARF, ARLR, ART), (WP, AREA_ROWS_
             continue
         if ws is MSC:          # Misc tab: free text, the glasses / goggles / earbuds ... a vision or audio mod sits in
             dv_list(ws, f"W{_a}:W{_b}", "=" + LR["Skill / contents"], strict=False,
-                    prompt="Vision / audio enhancements: the glasses, goggles, contacts, binoculars, camera, earbuds or headphones they're fitted to.")
+                    prompt="Vision / audio enhancements: the glasses, goggles, contacts, binoculars, camera, earbuds or headphones they're fitted to. A medkit: Built-in medkit (Ware tab) if it's built into a cyberlimb.")
             continue
         if ws is ARM:          # Armor tab: free text, the armor an armor mod sits in
             dv_list(ws, f"W{_a}:W{_b}", "=" + LR["Skill / contents"], strict=False,
