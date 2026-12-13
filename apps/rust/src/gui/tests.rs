@@ -1029,6 +1029,42 @@ fn devices_in_implants() {
     // Roll20: the implanted commlink is still a Matrix device
     let x = crate::roll20::export(&ch, &r);
     assert!(x.py().contains("Hermes Ikon") && x["matrixItems"].l().iter().any(|m| m["name"].s() == "Hermes Ikon"), "commlink in the Matrix list");
+    // the Gear page: a medkit's Skill / contents dropdown is about the built-in medkit, greyed out until there is one
+    let mut app = App::new(None);
+    app.ch["gear"] = crate::l![it("Medkit", "", 3)];
+    app.after_change();
+    app.page = 6;
+    let tips = |app: &mut App| shown(app).cells().iter().filter(|c| c.tip.contains("built-in medkit") || c.tip.contains("Built-in medkit"))
+        .map(|c| (c.tip.clone(), c.enabled)).collect::<Vec<_>>();
+    let t = tips(&mut app);
+    assert!(t.len() == 1 && !t[0].1 && t[0].0.contains("first add a Built-in medkit") && !t[0].0.contains("glasses"), "{t:?}");
+    app.ch["gear"].push(it("Built-in medkit", "", 0)); app.after_change();
+    let t = tips(&mut app);
+    assert!(t.len() == 1 && t[0].1 && t[0].0.starts_with("The Built-in medkit this medkit is in (Body Shop p.44"), "{t:?}");
+    // every kind of Skill / contents control has its own hover text (user's request, Dec 2026)
+    app.ch["gear"] = crate::l![it("Cyberlimb: Arm (obvious)", "Left", 0), it("Skill hardwires", "Firearms", 1), it("Reflex recorder (Skill)", "Athletics", 0),
+        it(rules::GO_ATTR, "Body", 0), it(rules::GO_SKILL, "Firearms", 0), it("Fake SIN", "", 2), it("Fake license", "", 2), it("Auto-injector", "", 0),
+        it("Katana", "Firearms", 0), it("Silencer/suppressor", "", 0), it("Hermes Ikon", "", 0), it("Agent", "", 1), it("Autosoft", "", 1),
+        it("Activesoft", "", 1), it("Armorlink", "", 1), it("Armor mod: Chemical seal", "", 0), it("Vision mod: Smartlink", "", 0), it("Low-light vision (eye)", "", 0)];
+    app.after_change();
+    let all: Vec<String> = shown(&mut app).cells().iter().map(|c| c.tip.clone()).collect();
+    for want in ["Which side this limb is on", "these hardwires are for", "this recorder is for", "metatype maximum this raises", "whose maximum this raises",
+                 "The name on this fake SIN", "The fake SIN this license is on", "What the license is for", "The drug or toxin loaded", "takes nothing here",
+                 "The weapon this accessory", "The Commlink implant this commlink is in", "agent box", "this program runs on", "The skilljack this skillsoft",
+                 "The commlink this upgrade", "The armor or helmet this modification", "this enhancement is fitted to", "The cyberlimb, cybereyes"] {
+        assert!(all.iter().any(|t| t.contains(want)), "no hover text with {want:?}");
+    }
+    assert!(!all.iter().any(|t| t.contains("fitted to\"") || t == "The weapon this is fitted to"), "no old category-based text");
+    // skill and attribute names carry their own hover text with the Core page (user's request, Dec 2026)
+    app.page = 2;
+    let tips: Vec<String> = shown(&mut app).cells().iter().map(|c| c.tip.clone()).collect();
+    for s in rules::data().skills.l() {
+        let n = s["name"].py();
+        assert!(tips.iter().any(|t| t.starts_with(&format!("{n}: ")) && t.contains("(Core p.9")), "skill {n}");
+    }
+    app.page = 1;
+    let tips: Vec<String> = shown(&mut app).cells().iter().map(|c| c.tip.clone()).collect();
+    for a in &rules::data().all_attrs { assert!(tips.iter().any(|t| t.starts_with(&format!("{a}: ")) && t.contains("(Core p.3")), "attribute {a}"); }
 }
 
 #[test]
@@ -1821,4 +1857,49 @@ fn random_identity_choices() {
         kinds.insert(now);
     }
     assert!(kinds.len() >= 5, "several types: {kinds:?}");
+}
+
+#[test]
+fn creation_only_text_hidden_in_career() {
+    // totals and help that only mean something while building the character aren't shown once creation is finished
+    // (user's request, Dec 2026)
+    setup();
+    let mut app = App::new(None);
+    app.ch = rules::example_character();
+    app.ch.set("magic_type", "Full Magician");
+    app.after_change();
+    let page_has = |app: &mut App, p: usize, t: &str| { app.page = p; shown(app).cells().iter().any(|c| c.text.contains(t)) };
+    let lines: [(usize, &str); 12] = [(0, "Method total:"), (1, "Attribute points used / available:"), (2, "Skill points used / available"), (2, "extra Karma"),
+        (3, "qualities · cost"), (4, "Points used / available"), (5, "Allowed"), (6, "Nuyen available"), (7, "Cost / Essence hole / lost"),
+        (7, "Applies as / Karma cost"), (8, "Karma remaining"), (9, "Finish creation once")];
+    for (p, t) in lines { assert!(page_has(&mut app, p, t), "creation: page {p} shows {t:?}"); }
+    app.ch["career"].set("finished", true);
+    app.after_change();
+    for (p, t) in lines { assert!(!page_has(&mut app, p, t), "career: page {p} still shows {t:?}"); }
+    for (p, t) in [(1, "In play (Core p.69)"), (2, "In play (Core p.69)"), (6, "Nuyen balance"), (8, "Karma available"), (9, "Log Karma earned")] {
+        assert!(page_has(&mut app, p, t), "career: page {p} shows {t:?}");
+    }
+}
+
+#[test]
+fn condition_monitors_of_gear() {
+    // vehicles / drones: Body / 2 + 8 (Core p.201); Matrix devices: Device Rating / 2 rounded up + 8 (Core p.174) (user's request, Dec 2026)
+    setup();
+    let mut ch = rules::new_character();
+    let it = |name: &str, contents: &str, rating: i64| d! {"name" => name, "rating" => rating, "qty" => "", "grade" => "", "capacity" => false,
+                                                          "contents" => contents, "label" => "", "in_play" => false};
+    ch["gear"] = crate::l![it("Transys Avalon", "", 0), it("Erika MCD-6", "", 0), it("Core", "", 3), it("RCC: Proteus Poseidon", "", 0),
+                           it("Dodge Scoot", "", 0), it("Increased Structural Integrity", "Dodge Scoot", 2), it("Katana", "", 0)];
+    let r = rules::compute(&ch);
+    let cm = |k: usize| (r["gear"][k]["cm_kind"].py(), r["gear"][k]["cm"].int());
+    assert_eq!(cm(0), ("Matrix".into(), 11), "Device Rating 6: 3 + 8");
+    assert_eq!(cm(1), ("Matrix".into(), 9), "Device Rating 1: 1 + 8");
+    assert_eq!(cm(2), ("Matrix".into(), 10), "a custom deck's Core: its Rating");
+    assert_eq!(cm(3), ("Matrix".into(), 11), "an RCC");
+    let body = rules::data().gear["Dodge Scoot"]["stats"].s().split("Body ").nth(1).unwrap().split(|c: char| !c.is_ascii_digit()).next().unwrap().parse::<i64>().unwrap() + 2;
+    assert_eq!(cm(4), ("damage".into(), (body + 1) / 2 + 8), "a vehicle: Body with Increased Structural Integrity");
+    assert!(r["gear"][5]["cm"].is_none() && r["gear"][6]["cm"].is_none(), "mods and weapons have none");
+    assert!(r["gear"][0]["notes"].s().contains("Matrix condition monitor 11"));
+    let html = crate::sheet::html_sheet(&ch, &r, "test");
+    assert!(html.contains("Gear condition monitors") && html.contains(&"☐".repeat(11)));
 }

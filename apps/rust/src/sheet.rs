@@ -97,6 +97,17 @@ pub fn html_sheet(ch: &V, r: &V, version: &str) -> String {
     let mon: String = mons.iter()
         .map(|(nm, v)| format!("<tr><td class='k' width='12%'>{}</td><td style='font-size:13pt;letter-spacing:2px'>{}</td></tr>", esc(nm), "☐".repeat(v.num().max(0.0) as usize))).collect();
     parts += &format!("<table width=\"100%\" cellspacing=\"0\" cellpadding=\"3\">{mon}</table>");
+    // the condition monitors of the character's vehicles, drones and Matrix devices (user's request, Dec 2026)
+    let gmon: String = r["gear"].l().iter().zip(ch["gear"].l()).filter(|(g, _)| !g["cm"].is_none()).map(|(g, it)| {
+        let label = it["label"].py().replace("None", "");
+        let nm = if label.is_empty() { g["name"].py() } else { format!("{} ({label})", g["name"].py()) };
+        format!("<tr><td class='k' width='30%'>{} <span class='small'>{}</span></td><td style='font-size:13pt;letter-spacing:2px'>{}</td></tr>",
+                esc(&nm), if g["cm_kind"].s() == "Matrix" { "Matrix" } else { "damage" }, "☐".repeat(g["cm"].int().max(0) as usize))
+    }).collect();
+    if !gmon.is_empty() {
+        parts += "<h2>Gear condition monitors</h2>";
+        parts += &format!("<table width=\"100%\" cellspacing=\"0\" cellpadding=\"3\">{gmon}</table>");
+    }
     // the game master's optional rules in use, with the figures some of them show
     if !r["gm_in_use"].l().is_empty() {
         parts += "<h2>Optional rules in use</h2>";

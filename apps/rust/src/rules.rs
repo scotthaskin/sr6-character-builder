@@ -680,6 +680,30 @@ fn host_cf(ch: &V, j: usize, mounted: &BTreeMap<usize, usize>) -> (V, V, bool) {
     }
     (used, vehicle_cf(&data().gear[gear[j]["name"].s()]) + added, anym)
 }
+/// a gear row's condition monitor, if it has its own: vehicles and drones (Body / 2 + 8, Core p.201; Body with Increased
+/// Structural Integrity; rounded up like the other monitors, our reading: the book doesn't say) and Matrix devices (commlinks,
+/// cyberdecks or a custom deck's Core, RCCs, M-TOC tactical networks: Device Rating / 2 rounded up + 8, Core p.174)
+/// -> (kind, boxes, how it was worked out)
+pub fn condition_monitor(ch: &V, j: usize, mounted: &BTreeMap<usize, usize>) -> Option<(&'static str, i64, String)> {
+    let it = &ch["gear"][j];
+    let name = it["name"].s();
+    let g = &data().gear[name];
+    if !g.is_dict() { return None; }
+    let cat = g["cat"].s();
+    if cat == "Vehicle" || cat == "Drone" {
+        let base = vehicle_body(g);
+        if base == 0 && !g["stats"].s().contains("Body 0") { return None; }
+        let isi = host_mods(ch, j, mounted).get_or("Increased Structural Integrity", V::Int(0)).int();
+        let body = base + isi;
+        let boxes = (body + 1) / 2 + 8;
+        return Some(("damage", boxes, format!("Body {body} / 2 rounded up + 8, Core p.201; Handling +1 per 3 boxes filled")));
+    }
+    let device = cat == "Commlink" || (cat == "Cyberdeck" && (name == "Core" || comm_stats(g).0 > 0)) || name.starts_with("RCC: ") || name.starts_with("M-TOC");
+    if !device { return None; }
+    let dr = if name == "Core" { n(&it["rating"]).int() } else { comm_stats(g).0 };
+    if dr <= 0 { return None; }
+    Some(("Matrix", (dr + 1) / 2 + 8, format!("Device Rating {dr} / 2 rounded up + 8, Core p.174; -1 per 3 boxes filled, bricked when full")))
+}
 fn host_mods(ch: &V, j: usize, mounted: &BTreeMap<usize, usize>) -> V {
     let gear = ch["gear"].l();
     let mut out = V::dict();
@@ -1520,6 +1544,14 @@ pub fn compute(ch0: &V) -> V {
                 rows[j].set("vstats", txt.clone());
                 rows[j].set("notes", notes);
             }
+        }
+    }
+    for j in 0..rows.len() {          // condition monitors (user's request, Dec 2026)
+        if !rows[j]["found"].truthy() { continue; }
+        if let Some((kind, boxes, how)) = condition_monitor(&ch, j, &mounted) {
+            let notes = format!("{} {kind} condition monitor {boxes} ({how}). ", rows[j]["notes"].s().trim_end());
+            rows[j].set("cm", boxes); rows[j].set("cm_kind", kind); rows[j].set("cm_how", how);
+            rows[j].set("notes", notes.trim_start());
         }
     }
     for i in 0..rows.len() {          // mods priced by their vehicle (Double Clutch p.121-122, p.132)
