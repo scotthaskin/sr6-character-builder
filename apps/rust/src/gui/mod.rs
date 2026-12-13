@@ -31,6 +31,8 @@ pub const WORK_RATE: i64 = 2000;          // Shadowrun Missions Guide v2.4 p.20:
 /// the pages listed in the navigation and the Go menu: the last one (Generate Character, in progress) is hidden for now
 /// (user's request, Dec 2026: hidden, not removed)
 pub const SHOWN_PAGES: usize = 11;
+/// the Magic & Resonance page (index in PAGES); not shown for a Mundane (user's request, Dec 2026)
+pub const MAGIC_PAGE: usize = 5;
 pub const PAGES: [&str; 12] = ["Identity & Priorities", "Attributes", "Skills", "Qualities", "Contacts & Martial Arts", "Magic & Resonance",
                                "Gear & Lifestyle", "Advanced Options", "Summary & Validation", "Career", "Character Sheet", "Generate Character"];
 pub const DLG_BASE: i32 = 1_000_000;          // dialog widget ids start here (page widgets below)
@@ -566,7 +568,7 @@ impl App {
             }
             _ => {
                 if let Some(p) = m.strip_prefix("recent:") { self.maybe_save_then(Next::OpenPath(p.to_string())); }
-                else if let Some(k) = m.strip_prefix("page:").and_then(|x| x.parse::<usize>().ok()) { if k < SHOWN_PAGES { self.page = k; } }
+                else if let Some(k) = m.strip_prefix("page:").and_then(|x| x.parse::<usize>().ok()) { if self.page_shown(k) { self.page = k; } }
             }
         }
     }
@@ -656,7 +658,10 @@ impl App {
     }
 
     /// everything the window shows, as JSON for the front end
+    /// a page listed in the navigation / Go menu: not the hidden Generate page, nor Magic & Resonance for a Mundane
+    pub fn page_shown(&self, k: usize) -> bool { k < SHOWN_PAGES && !(k == MAGIC_PAGE && self.ch["magic_type"].s() == "Mundane") }
     pub fn view(&mut self) -> serde_json::Value {
+        if self.page == MAGIC_PAGE && !self.page_shown(MAGIC_PAGE) { self.page = 0; }          // became Mundane (or opened one) there
         use serde_json::json;
         #[cfg(not(target_arch = "wasm32"))]
         self.update_news();
@@ -677,7 +682,7 @@ impl App {
         if self.ch["method"].s() == "Point Buy" { right.push(format!("CP {}/100", num(&r["cp_total"]))); }
         let dash = |v: &V| if v.truthy() { v.py() } else { rules::DASH.to_string() };
         let name = format!("{}  ·  {}  ·  {}", if self.ch["name"].truthy() { self.ch["name"].py() } else { "Unnamed runner".into() }, dash(&self.ch["metatype"]), dash(&self.ch["magic_type"]));
-        let nav: Vec<serde_json::Value> = PAGES.iter().take(SHOWN_PAGES).enumerate().map(|(i, p)| json!({"text": p, "bad": pages::issues(i, r)})).collect();
+        let nav: Vec<serde_json::Value> = PAGES.iter().enumerate().filter(|(i, _)| self.page_shown(*i)).map(|(i, p)| json!({"text": p, "p": i, "bad": pages::issues(i, r)})).collect();
         let status_msg = match self.status_at { Some(t) if t.elapsed() < Duration::from_secs(5) => self.status_msg.clone(), _ => String::new() };
         json!({
             "title": title, "name": name, "right": right, "legal": legal, "status": status, "msg": status_msg,

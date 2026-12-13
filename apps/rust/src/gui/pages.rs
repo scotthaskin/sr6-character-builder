@@ -55,7 +55,9 @@ pub fn identity_rows(app: &mut App, ui: &mut Ui, generate: bool) {
     ui.label("Character name");
     ui.horizontal(|ui| {
         text(ui, &mut app.ch["name"], "Street name", 320.0);
-        // a random runner name (names.rs); the names replaced are kept, the last 10, for Undo
+        // a random runner name (names.rs); the names replaced are kept, the last 10, for Undo; hidden once creation is
+        // finished (user's request, Dec 2026)
+        if app.career() { return; }
         if ui.button("Random").tip("A random runner name").clicked() {
             let cur = app.ch["name"].py();
             let mut avoid = app.st.name_hist.clone(); avoid.push(cur.clone());
@@ -310,9 +312,11 @@ fn skills(app: &mut App, ui: &mut Ui) {
     ui.hint("Max rank 6 at creation (7 with Aptitude), and only one skill at max. A specialization costs 1 skill point or 5 Karma and adds +2 dice (p.65). Karma +ranks \
               cost 5 × each new rank. Skill hardwires and reflex recorders on the Gear page raise the effective rank.");
     let mut spec_click: Option<(String, String)> = None;
-    // a Mundane can't use the Magic / Resonance skills (greyed out); Astral stays open with Astral Sensitive / Explorer (Deus ex Arcana p.116)
+    // a Mundane can't use the Magic / Resonance skills: they aren't shown (user's request, Dec 2026), unless something is still
+    // in one (an older file), shown greyed out so its status can be read; Astral stays with Astral Sensitive / Explorer (Deus ex Arcana p.116)
     let mundane = app.ch["magic_type"].s() == "Mundane";
     let astral_ok = rules::mundane_allows(&app.ch).1;
+    if mundane { ui.hint(if astral_ok { "Mundane: the Magic and Resonance skills aren't shown." } else { "Mundane: the Magic, Resonance and Astral skills aren't shown." }); }
     ui.grid(true, |ui| {
         let mut hs = vec!["Skill", "Linked", "Untrained?", "Skill pts", "Karma +ranks", "Rank", "Specialization", "Spec paid with", "Attribute", "Dice pool",
                           "Pool w/ spec", "Karma cost", "Augmented by", "Status"];
@@ -324,6 +328,12 @@ fn skills(app: &mut App, ui: &mut Ui) {
             let x = &r["skills"][nm.as_str()];
             let req = s["req"].s();
             let open = !(mundane && (req == "MAG" || req == "RES" || (req == "AST" && !astral_ok)));
+            if !open {
+                let sk = &app.ch["skills"][nm.as_str()];
+                let used = ["pts", "karma", "set", "spec"].iter().any(|k| sk[*k].truthy() && sk[*k].py() != "0")
+                    || (career && r["career"]["skills"][nm.as_str()]["current"].int() > 0);
+                if !used { continue; }
+            }
             let normal = normal && open;
             let career_open = career && open;
             ui.strong(&nm);

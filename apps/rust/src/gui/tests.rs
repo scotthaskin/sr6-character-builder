@@ -250,8 +250,9 @@ fn view_is_json_for_the_front_end() {
     app.after_change();
     for p in 0..PAGES.len() {
         app.page = p;
+        let shown = app.page_shown(p) || p >= SHOWN_PAGES;          // the example is Mundane: no Magic & Resonance page
         let v = app.view();
-        assert_eq!(v["page"], p);
+        assert_eq!(v["page"], if shown { p } else { 0 });
         assert!(v["blocks"].as_array().is_some_and(|b| !b.is_empty()), "page {p}");
     }
     app.page = 0;
@@ -1545,6 +1546,27 @@ fn going_mundane_removes_magic() {
     assert_eq!(app.dialogs.len(), n0, "nothing to remove: no question");
     assert_eq!(app.ch["magic_type"].py(), "Mundane");
     assert_eq!((app.ch["skills"]["Astral"]["pts"].int(), app.ch["attributes"]["Magic/Resonance"]["adj"].int()), (2, 1));
+    // the Skills page doesn't show a Mundane the skills they can't have (user's request, Dec 2026); Astral stays for an Explorer
+    app.page = 2;
+    let has = |app: &mut App, t: &str| shown(app).cells().iter().any(|c| c.text == t);
+    assert!(!has(&mut app, "Sorcery") && !has(&mut app, "Tasking") && has(&mut app, "Astral") && has(&mut app, "Firearms"));
+    app.ch["positive"].lm().clear(); app.ch["skills"]["Astral"].set("pts", 0); app.after_change();
+    assert!(!has(&mut app, "Astral"), "no Explorer: Astral hidden too");
+    app.ch["skills"]["Sorcery"].set("pts", 1); app.after_change();
+    assert!(has(&mut app, "Sorcery"), "a skill with points in it (an older file) still shows, so it can be fixed");
+    app.ch.set("magic_type", "Full Magician"); app.ch["skills"]["Sorcery"].set("pts", 0); app.after_change();
+    assert!(has(&mut app, "Sorcery") && has(&mut app, "Tasking"));
+    // the Magic & Resonance page isn't listed for a Mundane, can't be opened, and a Mundane on it goes to the first page
+    let navp = |app: &mut App| app.view()["nav"].as_array().unwrap().iter().map(|n| n["p"].as_u64().unwrap() as usize).collect::<Vec<_>>();
+    assert!(navp(&mut app).contains(&MAGIC_PAGE));
+    app.page = MAGIC_PAGE; app.view();
+    app.ch.set("magic_type", "Mundane"); app.after_change();
+    assert_eq!(app.view()["page"], 0, "moved off the hidden page");
+    assert!(!navp(&mut app).contains(&MAGIC_PAGE) && navp(&mut app).contains(&(MAGIC_PAGE + 1)), "{:?}", navp(&mut app));
+    app.menu(&format!("page:{MAGIC_PAGE}"));
+    assert_eq!(app.page, 0, "page:5 refused");
+    app.menu(&format!("page:{}", MAGIC_PAGE + 1));
+    assert_eq!(app.page, MAGIC_PAGE + 1, "the pages after it keep their numbers");
 }
 
 /// Damage Resistance (soak, Core p.105): Body; bone lacing / density add against physical damage only; Stone Bones +1 die; the game
@@ -1743,6 +1765,15 @@ fn random_name_and_undo() {
     assert!(names.iter().any(|n| n.contains(' ')) && names.iter().any(|n| !n.contains(' ')));
     let distinct: std::collections::HashSet<_> = names.iter().collect();
     assert!(distinct.len() > 280, "varied: {}", distinct.len());
+    // creation finished: no Random / Undo beside the name (on either page); the name can still be typed
+    app.ch["career"].set("finished", true);
+    app.after_change();
+    for p in [0, PAGES.len() - 1] {
+        app.page = p;
+        let ui = shown(&mut app);
+        assert!(!ui.cells().iter().any(|c| c.text == "Undo"), "page {p}: no Undo");
+        assert_eq!(ui.cells().iter().filter(|c| c.text == "Random" && c.id != 0).count(), if p == 0 { 0 } else { 5 }, "page {p}");
+    }
 }
 
 #[test]

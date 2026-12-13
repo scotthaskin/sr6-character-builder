@@ -22,7 +22,7 @@ interface Row { mark: string; cols: string[]; level: number; selected: boolean; 
 interface Dialog { title: string; width: number; blocks: Block[]; list: Row[] }
 interface View {
   title: string; name: string; right: string[]; legal: boolean; status: string; msg: string;
-  nav: { text: string; bad: boolean }[]; page: number; blocks: Block[]; list: Row[]; dialog: Dialog | null;
+  nav: { text: string; p: number; bad: boolean }[]; page: number; blocks: Block[]; list: Row[]; dialog: Dialog | null;
   opts: string[][]; recent: string[]; canUndo: boolean; canRedo: boolean; pending: boolean; commitMs: number; checkUpdates?: boolean;
 }
 // (the JSON shape serde reads for Rust's ui::Ev: one-value variants take the value, the others an array)
@@ -413,7 +413,7 @@ function menusAll(v: View): { title: string; items: MItem[] }[] {
     { title: "Edit", items: [
       { label: "Undo", cmd: "undo", key: "Ctrl+Z", off: !v.canUndo }, { label: "Redo", cmd: "redo", key: "Ctrl+Y", off: !v.canRedo },
     ] },
-    { title: "Go", items: v.nav.map((n, i) => ({ label: n.text, cmd: `page:${i}`, key: i < 9 ? `Ctrl+${PAGE_KEYS[i]}` : undefined })) },
+    { title: "Go", items: v.nav.map(n => ({ label: n.text, cmd: `page:${n.p}`, key: n.p < 9 ? `Ctrl+${PAGE_KEYS[n.p]}` : undefined })) },
     { title: "Help", items: [{ label: "Rules built in", cmd: "rules" }, { label: "", sep: true },
       { label: "Check for updates now", cmd: "update_check" },
       { label: `Check for updates at start: ${v.checkUpdates ? "on" : "off"}`, cmd: "update_toggle" }, { label: "", sep: true },
@@ -463,7 +463,7 @@ function render(v: View): void {
   const st = document.getElementById("strip-status")!;
   st.textContent = v.status;
   st.className = `pill ${v.legal ? "ok" : "bad"}`;
-  patch(document.getElementById("nav")!, v.nav.map((n, i) => h("div", { cls: `${i === v.page ? "cur" : ""}${n.bad ? " badp" : ""}`, text: n.text, attrs: { "data-i": String(i) },
+  patch(document.getElementById("nav")!, v.nav.map(n => h("div", { cls: `${n.p === v.page ? "cur" : ""}${n.bad ? " badp" : ""}`, text: n.text, attrs: { "data-i": String(n.p) },
     init: el => el.addEventListener("click", () => send("menu", { m: `page:${el.dataset.i}` })) })));
   const page = document.getElementById("page")!;
   patch(page, [h("div", { cls: "blocks", key: `p${v.page}` }, blocksNode(v.blocks, 0))]);
