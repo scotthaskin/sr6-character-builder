@@ -1951,3 +1951,39 @@ fn condition_page_tracks_damage() {
     let cells: Vec<String> = shown(&mut app).cells().iter().map(|c| c.text.clone()).collect();
     assert!(cells.iter().any(|t| t.starts_with("Bricked")));
 }
+
+#[test]
+fn matrix_page_pools_and_agents() {
+    // the Matrix page (user's request, Dec 2026): skill + attribute for each Matrix action (Core p.180-184), defense pools with
+    // the persona's attributes, and an agent's pools (Hack & Slash p.60: its Rating as skills and attributes)
+    setup();
+    let mut app = App::new(None);
+    let mut ch = rules::new_character();
+    ch.set("manual", true);
+    for a in ["Logic", "Intuition", "Willpower", "Charisma", "Reaction"] { ch["attributes"][a].set("set", 5); }
+    ch["skills"]["Cracking"].set("set", 4);
+    let it = |name: &str, contents: &str, rating: i64| d! {"name" => name, "rating" => rating, "qty" => "", "grade" => "", "capacity" => false,
+                                                          "contents" => contents, "label" => "", "in_play" => false};
+    ch["gear"] = crate::l![it("Erika MCD-6", "", 0), it("Cyberjack 2", "", 0), it("Agent", "Erika MCD-6", 1)];
+    app.ch = ch; app.after_change();
+    let (ch, r) = (app.ch.clone(), app.r.clone());
+    assert_eq!(matrix::pool(&ch, &r, "Cracking", "Logic"), Some(9));
+    assert_eq!(matrix::pool(&ch, &r, "Electronics", "Intuition"), Some(4), "untrained: the attribute - 1");
+    let (at, sl, dp, fw, dr, _) = matrix::persona(&ch, &r);
+    assert_eq!((at, sl, dp, fw, dr), (4, 3, 5, 4, 1), "deck A/S 4/3, cyberjack D/F 5/4");
+    app.page = PAGES.iter().position(|p| *p == "Matrix").unwrap();
+    assert!(app.page_shown(app.page));
+    let cells: Vec<String> = shown(&mut app).cells().iter().map(|c| c.text.clone()).collect();
+    assert!(app.ch["matrix"].is_none(), "opening the page changes nothing");
+    for want in ["Brute Force", "Data Spike", "Tarpit", "Willpower + Firewall", "Agent (Rating 1) · on Erika MCD-6", "Teamwork hits", "Attack Rating"] {
+        assert!(cells.iter().any(|t| t.contains(want)), "page shows {want:?}");
+    }
+    assert!(cells.iter().any(|t| t.starts_with("Matrix initiative: AR 10 + 1D6 · VR cold sim 10 + 3D6")), "cyberjack +1D6 in VR");
+    // an override and a technomancer's living persona (Charisma, Intuition, Logic, Willpower)
+    app.ch.set("matrix", d! {"firewall" => 7});
+    assert_eq!(matrix::persona(&app.ch, &app.r).3, 7);
+    app.ch.set("matrix", V::None);
+    app.ch.set("magic_type", "Technomancer"); app.after_change();
+    let p = matrix::persona(&app.ch, &app.r);
+    assert_eq!((p.0, p.1, p.2, p.3), (5, 5, 5, 5));
+}

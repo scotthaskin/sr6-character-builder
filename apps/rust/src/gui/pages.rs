@@ -8,7 +8,7 @@ use std::rc::Rc;
 pub fn show(app: &mut App, ui: &mut Ui) {
     match app.page {
         0 => identity(app, ui), 1 => attributes(app, ui), 2 => skills(app, ui), 3 => qualities(app, ui), 4 => contacts(app, ui),
-        5 => magic(app, ui), 6 => gear(app, ui), 7 => extras(app, ui), 8 => summary(app, ui), 9 => career(app, ui), 10 => super::condition::page(app, ui), 11 => sheet_page(app, ui), _ => super::generate::page(app, ui),
+        5 => magic(app, ui), 6 => gear(app, ui), 7 => extras(app, ui), 8 => summary(app, ui), 9 => career(app, ui), 10 => super::matrix::page(app, ui), 11 => super::condition::page(app, ui), 12 => sheet_page(app, ui), _ => super::generate::page(app, ui),
     }
     if let Some(k) = app.st.undo_req.take() { app.undo_purchase(&k); }          // after drawing: it changes the character
 }
