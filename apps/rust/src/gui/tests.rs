@@ -1903,3 +1903,51 @@ fn condition_monitors_of_gear() {
     let html = crate::sheet::html_sheet(&ch, &r, "test");
     assert!(html.contains("Gear condition monitors") && html.contains(&"☐".repeat(11)));
 }
+
+#[test]
+fn condition_page_tracks_damage() {
+    // the Condition page (user's request, Dec 2026): Physical / Stun / Overflow with the Core p.38 rules, and gear monitors
+    setup();
+    let mut app = App::new(None);
+    app.ch = rules::example_character();
+    app.after_change();
+    app.page = PAGES.iter().position(|p| *p == "Condition").unwrap();
+    assert!(app.page_shown(app.page), "listed in the navigation");
+    app.view();
+    assert!(app.ch["condition"].is_none(), "opening the page changes nothing");
+    let (pm, sm) = (app.r["derived"]["Physical boxes"].int(), app.r["derived"]["Stun boxes"].int());
+    // Stun past a full monitor becomes Physical, Physical past a full monitor becomes Overflow
+    app.st.c_amount = sm + 2;
+    click(&mut app, "Stun");
+    assert_eq!((app.ch["condition"]["stun"].int(), app.ch["condition"]["physical"].int()), (sm, 2));
+    let r = app.r.clone();
+    condition::take(&mut app.ch, &r, pm, true);
+    assert_eq!((app.ch["condition"]["physical"].int(), app.ch["condition"]["overflow"].int()), (pm, 2));
+    app.after_change();
+    let cells: Vec<String> = shown(&mut app).cells().iter().map(|c| c.text.clone()).collect();
+    assert!(cells.iter().any(|t| t.starts_with("Dying")), "Overflow: dying");
+    click(&mut app, "Heal all");
+    assert_eq!((app.ch["condition"]["stun"].int(), app.ch["condition"]["physical"].int(), app.ch["condition"]["overflow"].int()), (0, 0, 0));
+    // wound modifier: a full row of three on each monitor is -2; High Pain Tolerance -1; a damage compensator ignores boxes
+    let mut ch = rules::new_character();          // (the example has High Pain Tolerance)
+    assert_eq!(condition::wound_modifier(&ch, 3, 3).0, 2);
+    assert_eq!(condition::wound_modifier(&ch, 8, 2).0, 2);
+    ch["positive"].push(d! {"name" => "High Pain Tolerance", "detail" => "", "level" => "", "override" => ""});
+    assert_eq!(condition::wound_modifier(&ch, 3, 3).0, 1);
+    ch["gear"].push(d! {"name" => "Damage compensator", "rating" => 2, "qty" => "", "grade" => "", "capacity" => false, "contents" => "", "label" => "", "in_play" => false});
+    assert_eq!(condition::wound_modifier(&ch, 3, 3).0, 0, "ignores 2 boxes: one row left, less 1");
+    ch["positive"].lm().pop();
+    ch["negative"].push(d! {"name" => "Low Pain Tolerance", "detail" => "", "level" => "", "override" => ""});
+    assert_eq!(condition::wound_modifier(&ch, 6, 6).0, 4, "one box ignored on each track: 5 and 5 = 2 rows, doubled");
+    // a commlink's Matrix monitor: -1 per 3 boxes, bricked when full
+    app.ch["gear"].push(d! {"name" => "Transys Avalon", "rating" => 0, "qty" => "", "grade" => "", "capacity" => false, "contents" => "", "label" => "", "in_play" => false});
+    let k = app.ch["gear"].len() - 1;
+    app.ch["gear"][k].set("damage", 6);
+    app.after_change();
+    let cells: Vec<String> = shown(&mut app).cells().iter().map(|c| c.text.clone()).collect();
+    assert!(cells.iter().any(|t| t == "-2 on tests using it"), "{cells:?}");
+    app.ch["gear"][k].set("damage", 11);
+    app.after_change();
+    let cells: Vec<String> = shown(&mut app).cells().iter().map(|c| c.text.clone()).collect();
+    assert!(cells.iter().any(|t| t.starts_with("Bricked")));
+}

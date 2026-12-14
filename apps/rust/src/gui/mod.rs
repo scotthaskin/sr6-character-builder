@@ -12,6 +12,7 @@ pub mod deck;
 pub mod vehicle;
 pub mod vehicle_design;
 pub mod generate;
+pub mod condition;
 pub mod names;
 #[cfg(test)]
 mod tests;
@@ -30,11 +31,11 @@ pub const COMMIT_DELAY: Duration = Duration::from_millis(700);
 pub const WORK_RATE: i64 = 2000;          // Shadowrun Missions Guide v2.4 p.20: 1 Karma <-> 2,000¥
 /// the pages listed in the navigation and the Go menu: the last one (Generate Character, in progress) is hidden for now
 /// (user's request, Dec 2026: hidden, not removed)
-pub const SHOWN_PAGES: usize = 11;
+pub const SHOWN_PAGES: usize = 12;
 /// the Magic & Resonance page (index in PAGES); not shown for a Mundane (user's request, Dec 2026)
 pub const MAGIC_PAGE: usize = 5;
-pub const PAGES: [&str; 12] = ["Identity & Priorities", "Attributes", "Skills", "Qualities", "Contacts & Martial Arts", "Magic & Resonance",
-                               "Gear & Lifestyle", "Advanced Options", "Summary & Validation", "Career", "Character Sheet", "Generate Character"];
+pub const PAGES: [&str; 13] = ["Identity & Priorities", "Attributes", "Skills", "Qualities", "Contacts & Martial Arts", "Magic & Resonance",
+                               "Gear & Lifestyle", "Advanced Options", "Summary & Validation", "Career", "Condition", "Character Sheet", "Generate Character"];
 pub const DLG_BASE: i32 = 1_000_000;          // dialog widget ids start here (page widgets below)
 
 /// canonical JSON (sorted keys), like json.dumps(ch, sort_keys=True)
@@ -124,6 +125,7 @@ pub struct PageState {
     pub o_search: String, pub o_type: String, pub o_sel: Option<usize>,
     pub q_sel: Option<(String, usize)>,
     pub gen_arch: Option<usize>,          // Generate Character page
+    pub c_amount: i64,          // Condition page: damage to take
     pub name_hist: Vec<String>,          // names the Random button replaced, last one last (at most pages::NAME_HISTORY)
 }
 
