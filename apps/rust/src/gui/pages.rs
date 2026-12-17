@@ -106,6 +106,7 @@ pub fn identity_rows(app: &mut App, ui: &mut Ui, generate: bool) {
             region. It costs its Karma and its qualities are racial (free, outside the six-quality limit). Each is usually seen in certain metatypes, but \
             isn't limited to them.");
         combo(ui, "collective", &mut app.ch["collective"], &colls, 220.0);
+        ui.text_last("optional");          // the blank entry, in grey (user's request, Dec 2026)
         let cx = &dt.collective[app.ch["collective"].s()];
         if cx.is_dict() { ui.tip_last(&format!("{}: {} Karma (Sixth World Companion p.117)", cx["name"].py(), cx["karma"].py())); }
     });

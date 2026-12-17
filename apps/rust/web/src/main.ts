@@ -278,7 +278,7 @@ function cell(c: Cell, which: number): VNode {
         return h("input", { key: `c${c.id}`, attrs: { type: "text", list: datalist(o), spellcheck: "false", "data-id": String(c.id), ...tip }, style: w,
           props: { value: c.value, disabled: dis }, init: el => el.addEventListener("input", () => edit(+el.dataset.id!, (el as HTMLInputElement).value)) });
       }
-      return selectNode(c, o.includes(c.value) ? o : [c.value, ...o], w, dis, tip);
+      return selectNode(c, o.some(x => x.split("\u001f")[0] === c.value) ? o : [c.value, ...o], w, dis, tip);          // options may carry a hover text
     }
     case K.CHECK:
       return h("label", { key: `k${c.id}`, cls: dis ? "chk off" : "chk", attrs: tip }, [
@@ -314,16 +314,23 @@ function cell(c: Cell, which: number): VNode {
 
 /** a dropdown; rebuilt when its options change */
 function selectNode(c: Cell, all: string[], w: string, dis: boolean, tip: Record<string, string>): VNode {
-  return h("select", { key: `s${c.id}|${hash(all.join("\u0001"))}`, own: true, attrs: { "data-id": String(c.id), ...tip }, style: w, props: { disabled: dis, value: c.value },
+  // c.text: the blank entry's grey placeholder (e.g. "optional"), shown while nothing is chosen
+  return h("select", { key: `s${c.id}|${hash(all.join("\u0001"))}`, own: true, cls: c.text && !c.value ? "ph" : "",
+    attrs: { "data-id": String(c.id), ...tip }, style: w, props: { disabled: dis, value: c.value },
     init: el => {
       for (const x of all) {          // "value\u001ftip": an option with its own hover text
         const [v, t] = x.split("\u001f");
-        const op = document.createElement("option"); op.value = v; op.textContent = v || " ";
+        const op = document.createElement("option"); op.value = v; op.textContent = v || c.text || " ";
+        if (!v && c.text) op.className = "ph";
         if (t) op.title = t;
         el.appendChild(op);
       }
       (el as HTMLSelectElement).value = c.value;
-      el.addEventListener("change", () => edit(+el.dataset.id!, (el as HTMLSelectElement).value));
+      el.addEventListener("change", () => {
+        const v = (el as HTMLSelectElement).value;
+        if (c.text) el.classList.toggle("ph", !v);
+        edit(+el.dataset.id!, v);
+      });
     } });
 }
 function hash(s: string): number { let x = 5381; for (let i = 0; i < s.length; i++) x = ((x * 33) ^ s.charCodeAt(i)) >>> 0; return x; }

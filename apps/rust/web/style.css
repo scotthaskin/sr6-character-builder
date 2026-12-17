@@ -104,6 +104,8 @@ input[type=text], select, textarea {
 }
 input[type=text]:focus, select:focus, textarea:focus { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
 input:disabled, select:disabled, textarea:disabled { background: #f0f0f0; color: #8a8a8a; }
+select.ph, option.ph { color: #8a8a8a; }          /* a dropdown's grey placeholder entry ("optional") */
+select.ph option:not(.ph) { color: var(--fg); }
 textarea { height: auto; padding: 6px 7px; resize: vertical; width: 100%; user-select: text; }
 input[type=text] { user-select: text; }
 button { height: 28px; padding: 0 12px; border: 1px solid #c4c4c4; border-radius: 4px; background: #fdfdfd; }
