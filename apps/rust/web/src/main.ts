@@ -227,7 +227,7 @@ function datalist(o: string[]): string {
     lists.set(sig, id);
     const dl = document.createElement("datalist");
     dl.id = id;
-    for (const x of o) if (x) { const op = document.createElement("option"); op.value = x; dl.appendChild(op); }
+    for (const x of o) if (x) { const op = document.createElement("option"); op.value = x.split("\u001f")[0]; dl.appendChild(op); }
     document.getElementById("datalists")!.appendChild(dl);
   }
   return id;
@@ -316,7 +316,12 @@ function cell(c: Cell, which: number): VNode {
 function selectNode(c: Cell, all: string[], w: string, dis: boolean, tip: Record<string, string>): VNode {
   return h("select", { key: `s${c.id}|${hash(all.join("\u0001"))}`, own: true, attrs: { "data-id": String(c.id), ...tip }, style: w, props: { disabled: dis, value: c.value },
     init: el => {
-      for (const x of all) { const op = document.createElement("option"); op.value = x; op.textContent = x || " "; el.appendChild(op); }
+      for (const x of all) {          // "value\u001ftip": an option with its own hover text
+        const [v, t] = x.split("\u001f");
+        const op = document.createElement("option"); op.value = v; op.textContent = v || " ";
+        if (t) op.title = t;
+        el.appendChild(op);
+      }
       (el as HTMLSelectElement).value = c.value;
       el.addEventListener("change", () => edit(+el.dataset.id!, (el as HTMLSelectElement).value));
     } });

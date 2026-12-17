@@ -2013,6 +2013,8 @@ fn surge_collective_adds_racial_qualities_and_karma() {
     app.page = 0;
     let cells: Vec<String> = shown(&mut app).cells().iter().map(|c| c.text.clone()).collect();
     assert!(cells.iter().any(|t| t == "SURGE"), "beside the metatype");
+    let opts: Vec<String> = shown(&mut app).cells().iter().filter(|c| c.opts.iter().any(|o| o.starts_with("Kali-Ani"))).flat_map(|c| c.opts.iter().cloned()).collect();
+    assert!(opts.contains(&"Anubis\u{1f}8 Karma · usually Elf, human".to_string()), "each option's hover text gives its Karma");
     assert!(cells.iter().any(|t| t.starts_with("SURGE collective Kali-Ani (Indus; Companion p.117)")));
     assert!(crate::sheet::html_sheet(&app.ch, &app.r, "test").contains("Kali-Ani"));
     // not a quality: the six-quality count and the creation checks don't change

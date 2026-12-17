@@ -88,7 +88,9 @@ pub fn identity_rows(app: &mut App, ui: &mut Ui, generate: bool) {
     });
     ui.end_row();
     let metas = app.az(&[vec![String::new()], dt.metatype.keys()].concat());
-    let colls = app.az(&[vec![String::new()], dt.collective.keys()].concat());
+    // each option's hover text gives its Karma cost (user's request, Dec 2026; "name\u{1f}tip", see the front end's selectNode)
+    let colls: Vec<String> = app.az(&[vec![String::new()], dt.collective.keys()].concat()).into_iter()
+        .map(|c| if c.is_empty() { c } else { let x = &dt.collective[c.as_str()]; format!("{c}\u{1f}{} Karma · usually {}", x["karma"].py(), x["usual"].py()) }).collect();
     ui.label("Metatype");
     ui.horizontal(|ui| {
         combo(ui, "meta", &mut app.ch["metatype"], &metas, 300.0);
@@ -104,6 +106,8 @@ pub fn identity_rows(app: &mut App, ui: &mut Ui, generate: bool) {
             region. It costs its Karma and its qualities are racial (free, outside the six-quality limit). Each is usually seen in certain metatypes, but \
             isn't limited to them.");
         combo(ui, "collective", &mut app.ch["collective"], &colls, 220.0);
+        let cx = &dt.collective[app.ch["collective"].s()];
+        if cx.is_dict() { ui.tip_last(&format!("{}: {} Karma (Sixth World Companion p.117)", cx["name"].py(), cx["karma"].py())); }
     });
     ui.end_row();
     let mts = app.az(&[vec![String::new()], rules::magic_types()].concat());
