@@ -314,18 +314,22 @@ METAVARIANTS = [
     ('Dryad', 'Elf', 6, 7, 6, 5, 6, 6, 6, 8, 6, 0, 5, (None, 11, 9, 4, 1), 'Glamour, Low-Light Vision, Symbiosis'),
     ('Nocturna', 'Elf', 5, 8, 6, 6, 6, 6, 6, 7, 6, 0, 5, (None, 10, 8, 4, 1), 'Allergy (Sunlight, Mild), Low-Light Vision, Keen-Eared, Nocturnal, Unusual Hair (Colored Fur)'),
     ('Wakyambi', 'Elf', 6, 7, 6, 6, 6, 6, 6, 7, 7, 0, 10, (None, 12, 9, 4, None), 'Celerity, Elongated Limbs, Low-Light Vision'),
+    ('Xapiri Thëpé', 'Elf', 6, 7, 6, 6, 6, 6, 6, 7, 6, 0, 5, (None, 10, 8, 4, 1), 'Allergy (Pollutants, Mild), Bioluminescence (UV Spectrum), Low-Light Vision, Photometabolism'),
     ('Nartaki', 'Human', 8, 8, 6, 8, 6, 6, 6, 6, 6, 0, 10, (None, None, 10, 4, None), 'Shiva Arms (1 or 2), Striking Skin Pigmentation. Bod/Agi/Str max adjusted for Shiva Arms; Karma 5 or 10'),
+    ('Valkyrie', 'Human', 7, 6, 6, 7, 6, 6, 6, 6, 6, 0, 15, (None, 11, 10, 4, None), 'Functional Wings (Type 2)'),
     ('Hobgoblin', 'Ork', 6, 6, 6, 7, 6, 6, 6, 7, 6, 0, 5, (13, 11, 9, 4, 1), 'Fangs, Low-Light Vision, Extravagant Eyes, Poor Self Control (Vindictive)'),
     ('Ogre', 'Ork', 9, 6, 5, 8, 7, 6, 6, 6, 6, 0, 5, (13, 11, 9, 4, 1), 'Low-Light Vision, Ogre Stomach'),
     ('Oni', 'Ork', 8, 7, 6, 7, 6, 6, 6, 7, 6, 0, 5, (13, 11, 9, 4, 1), 'Low-Light Vision, Striking Skin Pigmentation'),
     ('Satyr', 'Ork', 7, 6, 7, 7, 6, 6, 6, 6, 6, 0, 10, (13, 11, 9, 4, None), 'Low-Light Vision, Satyr Legs'),
     ('Cyclops', 'Troll', 9, 5, 6, 10, 6, 6, 6, 5, 6, 2, 5, (13, 11, 9, 4, 1), 'Built Tough 2, Cyclopean Eye, Thermographic Vision'),
+    ('Fomorian', 'Troll', 9, 6, 6, 8, 6, 6, 6, 7, 6, 2, 10, (14, 11, 9, 4, None), 'Built Tough 2, Magic Resistance, Thermographic Vision'),
     ('Giant', 'Troll', 9, 5, 6, 10, 6, 6, 6, 5, 6, 2, 5, (14, 11, 9, 4, 1), 'Built Tough 2, Dermal Alteration (Bark), Thermographic Vision'),
     ('Minotaur', 'Troll', 10, 5, 6, 9, 6, 6, 6, 5, 6, 2, 5, (13, 11, 9, 4, 1), 'Built Tough 2, Goring Horns, Thermographic Vision'),
     ('Centaur (metasapient)', 'Metasapient', 8, 6, 6, 9, 6, 6, 6, 6, 6, 0, 15, (13, 11, 9, 4, None), 'Low-Light Vision, Magic Sense, Search, Thermographic Vision, Natural Weapon (Kick 3S), Movement 10/20/+4'),
     ('Merrow (metasapient)', 'Metasapient', 9, 6, 6, 9, 6, 6, 6, 6, 6, 2, 15, (13, 11, 9, 5, None), 'Biosonar, Built Tough 2, Dual Natured, Low-Light Vision, Underwater Vision, swim movement'),
     ('Naga (metasapient)', 'Metasapient', 8, 7, 6, 9, 7, 6, 6, 7, 6, 2, 15, (11, 9, 4, 2, None), 'Armor 4, Built Tough 2, Cold-Blooded, Dual Natured, Guard, Natural Weapon (Bite 3P), Venom'),
     ('Pixie (metasapient)', 'Metasapient', 3, 8, 8, 2, 8, 7, 7, 8, 6, 0, 10, (12, 10, 9, 4, None), 'Astral Perception, Allergy (Iron, Medium), Concealment (Self), Flight, Vanishing'),
+    ('Sasquatch (metasapient)', 'Metasapient', 10, 6, 6, 10, 6, 6, 6, 6, 6, 0, 10, (14, 11, 9, 4, None), 'Dual Natured, Mimicry, Movement as Troll, Natural Weapon (Claws 3P)'),
 ]
 METAVARIANT_MAGIC_MAX = {'Vazimbia': 8}          # Magic max when not 6
 METATYPE_PAGE = {'Companion': 90, 'Deus ex Arcana': 152, 'Core (HK)': 64}
