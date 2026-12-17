@@ -151,30 +151,30 @@ fn identity(app: &mut App, ui: &mut Ui) {
             identity_rows(app, ui, false);
         }));
         let m = &dt.metatype[app.ch["metatype"].s()];
-        if m.is_dict() {
-            ui.col_s(true, |ui| {
-                ui.para(format!("{} ({}) — racial: {}", m["name"].py(), m["src"].py(), m["racial"].py()));
-                // the metatype's attribute maximums (Core p.65), Magic / Resonance's from the metatype (6, or more for a few metavariants)
-                let maxes: Vec<String> = [("Body", "BOD"), ("Agility", "AGI"), ("Reaction", "REA"), ("Strength", "STR"), ("Willpower", "WIL"),
-                                          ("Logic", "LOG"), ("Intuition", "INT"), ("Charisma", "CHA"), ("Edge", "EDG")]
-                    .iter().map(|(a, ab)| format!("{ab} {}", m[*a].py())).collect();
-                ui.strong(format!("Maximums: {} · MAG/RES {}", maxes.join(" · "), m.get_or("magic_max", V::Int(6)).py()))
-                    .tip("The metatype's natural attribute maximums; qualities such as Exceptional Attribute and Genetic Optimization raise them");
-                let avail: Vec<String> = ["A", "B", "C", "D", "E"].iter().filter(|l| !m[**l].is_none()).map(|l| format!("{l}: {}", m[*l].py())).collect();
-                ui.label(format!("Adjustment points by priority: {}", avail.join(", ")));
-                if m["karma"].truthy() { ui.label(format!("Metavariant Karma cost: {}", m["karma"].py())); }
-            });
-        }
         let c = &dt.collective[app.ch["collective"].s()];
-        if c.is_dict() {
+        if m.is_dict() || c.is_dict() {
             ui.col_s(true, |ui| {
-                let qs: Vec<String> = c["qualities"].l().iter().map(|q| {
-                    let mut t = q["name"].py();
-                    if q["detail"].truthy() { t += &format!(" ({})", q["detail"].py()); }
-                    if q["level"].truthy() { t += &format!(" {}", q["level"].py()); }
-                    t }).collect();
-                ui.para(format!("SURGE collective {} ({}; Companion p.{}): {}", c["name"].py(), c["region"].py(), c["page"].py(), qs.join(", ")));
-                ui.label(format!("Karma cost: {} · usually: {}", c["karma"].py(), c["usual"].py()));
+                if m.is_dict() {
+                    ui.para(format!("{} ({}) — racial: {}", m["name"].py(), m["src"].py(), m["racial"].py()));
+                    // the metatype's attribute maximums (Core p.65), Magic / Resonance's from the metatype (6, or more for a few metavariants)
+                    let maxes: Vec<String> = [("Body", "BOD"), ("Agility", "AGI"), ("Reaction", "REA"), ("Strength", "STR"), ("Willpower", "WIL"),
+                                              ("Logic", "LOG"), ("Intuition", "INT"), ("Charisma", "CHA"), ("Edge", "EDG")]
+                        .iter().map(|(a, ab)| format!("{ab} {}", m[*a].py())).collect();
+                    ui.strong(format!("Maximums: {} · MAG/RES {}", maxes.join(" · "), m.get_or("magic_max", V::Int(6)).py()))
+                        .tip("The metatype's natural attribute maximums; qualities such as Exceptional Attribute and Genetic Optimization raise them");
+                    let avail: Vec<String> = ["A", "B", "C", "D", "E"].iter().filter(|l| !m[**l].is_none()).map(|l| format!("{l}: {}", m[*l].py())).collect();
+                    ui.label(format!("Adjustment points by priority: {}", avail.join(", ")));
+                    if m["karma"].truthy() { ui.label(format!("Metavariant Karma cost: {}", m["karma"].py())); }
+                }
+                if c.is_dict() {          // the SURGE collective, under the metatype (user's request, Dec 2026)
+                    let qs: Vec<String> = c["qualities"].l().iter().map(|q| {
+                        let mut t = q["name"].py();
+                        if q["detail"].truthy() { t += &format!(" ({})", q["detail"].py()); }
+                        if q["level"].truthy() { t += &format!(" {}", q["level"].py()); }
+                        t }).collect();
+                    ui.para(format!("SURGE collective {} ({}; Companion p.{}): {}", c["name"].py(), c["region"].py(), c["page"].py(), qs.join(", ")));
+                    ui.label(format!("Karma cost: {} · usually: {}", c["karma"].py(), c["usual"].py()));
+                }
             });
         }
     });
