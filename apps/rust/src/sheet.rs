@@ -67,6 +67,7 @@ pub fn html_sheet(ch: &V, r: &V, version: &str) -> String {
         ("Magic/Res.".into(), esc(&if ch["magic_type"].truthy() { ch["magic_type"].py() } else { rules::DASH.into() })), ("Player".into(), escv(&ch["player"])),
         ("Essence".into(), esc(&strip0(fmt_fixed(essence.num(), 2, false)))), ("Karma left".into(), esc(&num(karma))), ("Nuyen left".into(), esc(&money(nuyen))),
         ("Status".into(), format!("<span class='{}'>{}</span>", if r["legal"].truthy() { "ok" } else { "bad" }, esc(&status)))];
+    if rules::data().collective.has(ch["collective"].s()) { ident.insert(1, ("SURGE collective".into(), escv(&ch["collective"]))); }
     for (k, label) in rules::PERSONAL_FIELDS {
         let v = &ch[k];
         if v.truthy() && !v.py().trim().is_empty() { ident.push((label.into(), escv(v))); }

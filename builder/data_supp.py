@@ -759,3 +759,44 @@ def is_software(name, sub):
 
 # Game Effect text cut off by a page break in the PDF (Core p.76-77)
 QUAL_EFFECT_FIX = {}   # no book text in this repository: qualities point to their book and page instead
+
+# SURGE collectives (Sixth World Companion p.117; user's request, Dec 2026): a changeling's set of metagenic qualities that
+# appear together in one region, chosen with the metatype (Missions Guide v2.4 p.56) for the listed Karma; their qualities
+# are racial (free, outside the six-quality limit). The metatypes column is only the usual ones (the book: not a
+# restriction). Where the book leaves a choice, each option is its own entry: Raptor's Feathers or Unusual Hair, and the
+# gill type of Humboldt and Merfolk (Missions Guide p.56: air, freshwater or saltwater). "Beak" is Beak, Standard (the
+# Missions Guide's Beak: Raptor isn't applied); AHD (Aural Helix Dysmorphia) Canine / Feline / Tigrine is the
+# "Canine/Feline" quality with that detail; Dermal Alteration (X) is the quality X.
+# (name, region, Karma, usual metatypes, [(quality, detail, level)])
+def _gills(base, karma, usual, before, after):
+    return [(f"{base} ({g.lower()} gills)", "Aquarian", karma, usual, before + [(f"Gills ({g})", "", "")] + after)
+            for g in ("Air", "Freshwater", "Saltwater")]
+COLLECTIVES = [
+    ("Monolith", "Andean and Alpine", 15, "Human, ork, troll",
+     [("Granite", "", ""), ("Magnetosense", "", ""), ("Thermographic Vision", "", ""), ("Stubby Arms", "", "")]),
+    ("Raptor (feathers)", "Andean and Alpine", 15, "Elf, human",
+     [("Beak, Standard", "", ""), ("Functional Wings (Type 1)", "", ""), ("Feathers", "", "")]),
+    ("Raptor (unusual hair)", "Andean and Alpine", 15, "Elf, human",
+     [("Beak, Standard", "", ""), ("Functional Wings (Type 1)", "", ""), ("Unusual Hair", "", "")]),
+    *_gills("Humboldt", 15, "Elf, human, ork", [("Beak, Standard", "", ""), ("Electrosense", "", "")],
+            [("Webbed Digits", "", ""), ("Underwater Vision", "", ""), ("Cephalopod", "", ""), ("Bioluminescence", "", "")]),
+    *_gills("Merfolk", 15, "Any but dwarf", [("Biosonar", "", "")],
+            [("Underwater Vision", "", ""), ("Webbed Digits", "", ""), ("Scales", "", "")]),
+    ("Shellback", "Aquarian", 15, "Any",
+     [("Rhino", "", ""), ("Functional Tail (Paddle)", "", ""), ("Underwater Vision", "", ""), ("Poor Healer", "", ""), ("Vestigial Tail", "", "")]),
+    ("Anubis", "Egyptian", 8, "Elf, human",
+     [("Fangs", "", ""), ("Low-Light Vision", "", ""), ("Canine/Feline", "Canine", ""), ("Unusual Hair", "", "")]),
+    ("Bast", "Egyptian", 8, "Elf, human, ork",
+     [("Balance Receptor", "", ""), ("Fangs", "", ""), ("Low-Light Vision", "", ""), ("Canine/Feline", "Feline", ""), ("Unusual Hair", "", "")]),
+    ("Sobek", "Egyptian", 12, "Human, ork, troll",
+     [("Rhino", "", ""), ("Functional Tail (Paddle)", "", ""), ("Metagenic (Attribute) Improvement", "Body", ""), ("Underwater Vision", "", ""),
+      ("Reflective Eyes", "", ""), ("Berserker", "", "")]),
+    ("Ganesh", "Indus", 15, "Any but dwarf",
+     [("Rhino", "", ""), ("Keen-Eared", "", ""), ("Larger Tusks", "", ""), ("Proboscis", "", ""), ("Vestigial Tail", "", "")]),
+    ("Kali-Ani", "Indus", 15, "Any but dwarf, plus naga",
+     [("Dragon", "", ""), ("Shiva Arms", "", 3), ("Berserker", "", ""), ("Critter Spook", "", ""), ("Scales", "", ""),
+      ("Unusual Hair", "Bright Red or Ebony Black", "")]),
+    ("Rakshasa", "Indus", 15, "Elf, human, ork",
+     [("Fangs", "", ""), ("Functional Tail (Prehensile)", "", ""), ("Canine/Feline", "Tigrine", ""), ("Unusual Hair", "", "")]),
+]
+COLLECTIVE_PAGE = 117          # Sixth World Companion

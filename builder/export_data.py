@@ -77,6 +77,8 @@ data = {
     "magic_types": g["MAGIC_TYPES"],
     "priority": prio,
     "metatypes": metatypes,
+    "collectives": [{"name": c[0], "region": c[1], "karma": c[2], "usual": c[3], "page": g["DS"].COLLECTIVE_PAGE,
+                     "qualities": [{"name": q[0], "detail": q[1], "level": q[2]} for q in c[4]]} for c in g["DS"].COLLECTIVES],
     "skills": [{"name": s[0], "linked": s[1], "secondary": s[2], "untrained": s[3] == "Yes", "req": s[4], "specs": s[5]} for s in g["SKILLS"]],
     "qualities": [dict(zip(["name", "type", "karma", "max", "note", "src", "page", "effect"], q)) for q in g["QUALITIES"]],
     "spells": [dict(zip(["name", "category", "subtype", "type", "range", "duration", "drain", "damage", "src"], s)) for s in g["SPELLS"]],

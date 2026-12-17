@@ -100,6 +100,12 @@ pub fn identity_rows(app: &mut App, ui: &mut Ui, generate: bool) {
         }
     });
     ui.end_row();
+    // SURGE collective (Sixth World Companion p.117): optional, chosen with the metatype
+    let colls = app.az(&[vec![String::new()], dt.collective.keys()].concat());
+    ui.label("SURGE collective").tip("Optional (Sixth World Companion p.117): a changeling's set of metagenic qualities found together in one region. \
+        It costs its Karma and its qualities are racial (free, outside the six-quality limit). Each is usually seen in certain metatypes, but isn't limited to them.");
+    combo(ui, "collective", &mut app.ch["collective"], &colls, 300.0);
+    ui.end_row();
     let mts = app.az(&[vec![String::new()], rules::magic_types()].concat());
     ui.label("Magic / Resonance type");
     let was = app.ch["magic_type"].py();
@@ -157,6 +163,18 @@ fn identity(app: &mut App, ui: &mut Ui) {
                 let avail: Vec<String> = ["A", "B", "C", "D", "E"].iter().filter(|l| !m[**l].is_none()).map(|l| format!("{l}: {}", m[*l].py())).collect();
                 ui.label(format!("Adjustment points by priority: {}", avail.join(", ")));
                 if m["karma"].truthy() { ui.label(format!("Metavariant Karma cost: {}", m["karma"].py())); }
+            });
+        }
+        let c = &dt.collective[app.ch["collective"].s()];
+        if c.is_dict() {
+            ui.col_s(true, |ui| {
+                let qs: Vec<String> = c["qualities"].l().iter().map(|q| {
+                    let mut t = q["name"].py();
+                    if q["detail"].truthy() { t += &format!(" ({})", q["detail"].py()); }
+                    if q["level"].truthy() { t += &format!(" {}", q["level"].py()); }
+                    t }).collect();
+                ui.para(format!("SURGE collective {} ({}; Companion p.{}): {}", c["name"].py(), c["region"].py(), c["page"].py(), qs.join(", ")));
+                ui.label(format!("Karma cost: {} · usually: {}", c["karma"].py(), c["usual"].py()));
             });
         }
     });

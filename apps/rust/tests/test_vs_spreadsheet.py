@@ -104,6 +104,7 @@ def rand_char():
     ch = rules.new_character()
     ch["method"] = pick(rules.METHODS)
     ch["metatype"] = pick(list(rules.METATYPE))
+    ch["collective"] = pick([c["name"] for c in D["collectives"]]) if rnd.random() < 0.3 else ""          # SURGE collective (Companion p.117)
     ch["magic_type"] = pick(rules.MAGIC_TYPES + [""] if rnd.random() < 0.1 else rules.MAGIC_TYPES)
     if ch["method"] == "Priority":
         L = list("ABCDE"); rnd.shuffle(L)
@@ -234,6 +235,7 @@ def write(ch, path):
     wb = openpyxl.load_workbook(S + "/blank.xlsx")
     B, M = wb["Build"], wb["Magic"]
     B["B5"], B["B6"], B["B7"], B["B8"], B["B9"], B["B10"] = ch["name"], ch["player"], ch["concept"], blank(ch["metatype"]), blank(ch["magic_type"]), ch["method"]
+    B["K8"] = blank(ch.get("collective", ""))
     B["R4"] = "Yes" if ch.get("prime") else "No"
     B["R5"] = blank(ch.get("prime_karma", ""))
     for (k, _), r in zip(rules.PRIO_CATS, (13, 14, 15, 16, 17)):

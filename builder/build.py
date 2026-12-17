@@ -1290,6 +1290,21 @@ LS["BU3"] = "Foci"
 for i, v in enumerate(FOCI):
     LS[f"BU{4+i}"] = v
 FOCI_RNG = f"Lists!$BU$4:$BU${3+len(FOCI)}"
+# SURGE collectives (Sixth World Companion p.117): BW name, BX Karma, BY usual metatypes, BZ region, then (quality, detail, level)
+# for each of its qualities from CA on
+LS["BW3"], LS["BX3"], LS["BY3"], LS["BZ3"] = "SURGE collective", "Karma", "Usual metatypes", "Region"
+NCOL = len(DS.COLLECTIVES)
+for i, (cn, creg, ck, cus, cq) in enumerate(sorted(DS.COLLECTIVES, key=lambda c: c[0].lower())):          # A-Z
+    LS[f"BW{4+i}"], LS[f"BX{4+i}"], LS[f"BY{4+i}"], LS[f"BZ{4+i}"] = cn, ck, cus, creg
+    for k, (qn, qd, ql) in enumerate(cq):
+        for j, v in enumerate((qn, qd, ql)):
+            if v != "": LS.cell(row=4 + i, column=79 + 3 * k + j, value=v)
+    assert all(q[0] in {x[0] for x in QUALITIES} for q in cq), cn
+LR["SURGE collective"] = f"Lists!$BW$4:$BW${3+NCOL}"
+COL_A = LR["SURGE collective"]
+COLL = "$K$8"          # Build: the chosen SURGE collective
+def COL_LOOK(col):          # the chosen collective's value in a Lists column
+    return f'IFERROR(INDEX(Lists!${col}$4:${col}${3+NCOL},MATCH(Build!{COLL},{COL_A},0)),"")'
 INJ_DOSES = {"Auto-injector": 1, "Expanded reservoir (auto-injector)": 5, "Killswitch (1 dose)": 1}   # Body Shop p.39
 def GLC(col):  # column range in GearList
     return f"GearList!${col}$4:${col}${NG}"
@@ -1323,6 +1338,14 @@ for t, r in PERSONAL:
     for c in ("L", "M"):
         B[f"{c}{r}"].border = BOX
 B["I4"] = "Optional"; B["I4"].font = F(italic=True, size=9)
+# SURGE collective (Sixth World Companion p.117; Missions Guide v2.4 p.56): chosen with the metatype, costs its Karma, its
+# qualities are racial rows
+label(B["I8"], "SURGE collective", bold=True)
+B.merge_cells("I8:J8"); B.merge_cells("K8:M8")
+inp(B["K8"], center=False)
+for c in ("L", "M"): B[f"{c}8"].border = BOX
+dv_list(B, "K8", "=" + LR["SURGE collective"], prompt="SURGE collective (Sixth World Companion p.117): a changeling's set of metagenic qualities, "
+        "added as racial qualities for its Karma. Usually seen in the metatypes listed with it, but not limited to them. Blank = none.")
 META, MTYPE = "$B$8", "$B$9"
 PB = '$B$10="Point Buy"'
 STT = '$B$10="Sum-to-Ten"'
@@ -1471,7 +1494,8 @@ for _c in "STUV":
 B.row_dimensions[S0 + 1].height = 48
 SK_FIRST = S0 + 2
 Q0 = 77
-RF, RL = Q0 + 3, Q0 + 2 + RN  # racial rows (from the metatype, free)
+RC = max(len(c[4]) for c in DS.COLLECTIVES)          # rows for a SURGE collective's qualities
+RF, RL = Q0 + 3, Q0 + 2 + RN + RC  # racial rows (from the metatype, then its SURGE collective; free)
 PF, PL = RL + 2, RL + 7       # positive rows
 NF, NL = PL + 2, PL + 7       # negative rows
 QF, QLAST = PF, NL
@@ -1568,7 +1592,7 @@ B.row_dimensions[Q0 + 1].height = 48
 RAC_FILL = PatternFill("solid", fgColor="5A5A5A")
 POS_FILL = PatternFill("solid", fgColor="1E7B34")
 NEG_FILL = PatternFill("solid", fgColor="9C0006")
-for (sr, text, fill) in ((RF - 1, "RACIAL QUALITIES (from your metatype; free, don't count toward the 6-quality limit)", RAC_FILL),
+for (sr, text, fill) in ((RF - 1, "RACIAL QUALITIES (from your metatype and SURGE collective; free, don't count toward the 6-quality limit)", RAC_FILL),
                          (PF - 1, "POSITIVE QUALITIES (cost Karma)", POS_FILL), (NF - 1, "NEGATIVE QUALITIES (give Karma)", NEG_FILL)):
     B.merge_cells(start_row=sr, start_column=1, end_row=sr, end_column=18)
     B[f"A{sr}"] = text
@@ -1576,10 +1600,12 @@ for (sr, text, fill) in ((RF - 1, "RACIAL QUALITIES (from your metatype; free, d
     for j in range(1, 19):
         B.cell(row=sr, column=j).fill = fill
 QN = 3 + len(QUALITIES)
-for k in range(RN):
+for k in range(RN + RC):
     r = RF + k
     col = lambda j: CL(21 + 3 * k + j)            # Metatypes columns U.. (name, detail, level)
     look = lambda j: f'IFERROR(INDEX(Metatypes!${col(j)}$4:${col(j)}${3+NMT},MATCH($B$8,{MT_A},0))&"","")'
+    if k >= RN:          # the SURGE collective's qualities (Lists CA..)
+        look = lambda j: f'{COL_LOOK(CL(79 + 3 * (k - RN) + j))}&""'
     mq = f"MATCH(A{r},{QL_N},0)"
     fx(B[f"A{r}"], f'={look(0)}', center=False)
     fx(B[f"B{r}"], f'={look(1)}', center=False)
@@ -1590,10 +1616,10 @@ for k in range(RN):
     B[f"F{r}"].border = BOX
     fx(B[f"I{r}"], f'=IF(A{r}="","","Racial (free)")')
     fx(B[f"J{r}"], f'=IF(A{r}="","",IFERROR(INDEX(Qualities!$F$4:$F${QN},{mq})&" p."&INDEX(Qualities!$G$4:$G${QN},{mq}),'
-                   f'IFERROR(INDEX(Metatypes!$T$4:$T${3+NMT},MATCH($B$8,{MT_A},0))&" p."&INDEX(Metatypes!${_MT_PG}$4:${_MT_PG}${3+NMT},MATCH($B$8,{MT_A},0)),"")))', center=False)
+                   f'{('"Companion p.' + str(DS.COLLECTIVE_PAGE) + '"') if k >= RN else ('IFERROR(INDEX(Metatypes!$T$4:$T$' + str(3+NMT) + ',MATCH($B$8,' + MT_A + ',0))&" p."&INDEX(Metatypes!$' + _MT_PG + '$4:$' + _MT_PG + '$' + str(3+NMT) + ',MATCH($B$8,' + MT_A + ',0)),"")')}))', center=False)
     B[f"J{r}"].font = F(size=9); B[f"J{r}"].alignment = Alignment(wrap_text=True, vertical="top")
     B.merge_cells(start_row=r, start_column=11, end_row=r, end_column=18)
-    fx(B[f"K{r}"], f'=IF(A{r}="","",IFERROR(INDEX(Qualities!$H$4:$H${QN},{mq})&"","Racial trait of this metatype (see its description)."))', center=False)
+    fx(B[f"K{r}"], f'=IF(A{r}="","",IFERROR(INDEX(Qualities!$H$4:$H${QN},{mq})&"","Racial trait of this ' + ("SURGE collective" if k >= RN else "metatype") + ' (see its description)."))', center=False)
     B[f"K{r}"].alignment = Alignment(wrap_text=True, vertical="top"); B[f"K{r}"].font = F(size=9)
     B.row_dimensions[r].height = 48
 for (a, b, want, dvr) in ((PF, PL, "Positive", QL_POS), (NF, NL, "Negative", QL_NEG)):
@@ -1796,8 +1822,8 @@ srow(6, "− Positive quality cost", f"=G{QT}")
 srow(7, "− Attributes raised with Karma", f"=M{R_T}")
 srow(8, "− Skills & specializations (Karma)", f"=L{SKP_ROW}")
 srow(9, "− Extra knowledge skills (3 each)", f"=D{KN_ROW}")
-srow(10, "− Metavariant, martial arts, spells, transhuman, initiation", f"=IFERROR(INDEX(Metatypes!$M$4:$M${3+NMT},MATCH($B$8,{MT_A},0)),0)+$F${MA_T}+Magic!$H$7+$B${TH_R}+$B${IN_R}+{LOYALTY0_KARMA}*{L0_N}")
-B["P10"].comment = Comment("Metavariant Karma cost + martial arts (section 8) + Point Buy spells/forms paid with Karma (Magic tab) + Transhumanism grades (section 9) + initiation / submersion grades (section 10) + Loyalty 0 contacts (1 Karma each, game master's optional rule).", "Builder")
+srow(10, "− Metavariant, martial arts, spells, transhuman, initiation", f"=IFERROR(INDEX(Metatypes!$M$4:$M${3+NMT},MATCH($B$8,{MT_A},0)),0)+N({COL_LOOK('BX')})+$F${MA_T}+Magic!$H$7+$B${TH_R}+$B${IN_R}+{LOYALTY0_KARMA}*{L0_N}")
+B["P10"].comment = Comment("Metavariant Karma cost + SURGE collective Karma (K8) + martial arts (section 8) + Point Buy spells/forms paid with Karma (Magic tab) + Transhumanism grades (section 9) + initiation / submersion grades (section 10) + Loyalty 0 contacts (1 Karma each, game master's optional rule).", "Builder")
 srow(11, "− Karma converted to nuyen", None, inpt=True)
 srow(12, "− Other Karma spent (GM-approved)", None, inpt=True)
 srow(13, "Karma remaining", "=Q4+Q5-Q6-Q7-Q8-Q9-Q10-N(Q11)-N(Q12)", bold=True)
@@ -2804,7 +2830,8 @@ for i, r_ in enumerate(range(27, 40)):
 
 section(CS, 9, 9, "QUALITIES", 2)
 r = 10
-label(CS[f"I{r}"], "Racial", True); link(CS[f"J{r}"], f'=IFERROR(INDEX(Metatypes!$L$4:$L${3+NMT},MATCH(Build!$B$8,{MT_A},0)),"")', center=False)
+label(CS[f"I{r}"], "Racial", True); link(CS[f"J{r}"], f'=IFERROR(INDEX(Metatypes!$L$4:$L${3+NMT},MATCH(Build!$B$8,{MT_A},0)),"")'
+                                         f'&IF(Build!{COLL}<>"","; SURGE collective: "&Build!{COLL},"")', center=False)
 for i, br in enumerate(list(range(PF, PL + 1)) + list(range(NF, NL + 1))):
     rr = 11 + i
     link(CS[f"I{rr}"], f'=IF(Build!$A${br}="","",Build!$A${br}&IF(Build!$B${br}<>""," ("&Build!$B${br}&")","")&IF(N(Build!$C${br})>1," "&Build!$C${br},""))', center=False)

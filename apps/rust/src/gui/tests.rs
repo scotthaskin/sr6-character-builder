@@ -1748,10 +1748,10 @@ fn generate_page_choices() {
     assert_ne!(app.ch["name"].py(), name, "a random name here too");
     assert_eq!(app.st.name_hist, vec![name.clone()], "the same Undo history as the Identity page");
     let combos: Vec<i32> = shown(&mut app).cells().iter().filter(|c| c.kind == super::ui::K_COMBO).map(|c| c.id).collect();
-    assert_eq!(combos.len(), 4, "archetype, metatype, magic type, method");
+    assert_eq!(combos.len(), 5, "archetype, metatype, SURGE collective, magic type, method");
     app.event(Ev::Edit(combos[0], super::generate::label(3))); app.view();
     assert_eq!(app.st.gen_arch, Some(3));
-    app.event(Ev::Edit(combos[3], "Point Buy".into())); app.view();
+    app.event(Ev::Edit(combos[4], "Point Buy".into())); app.view();
     assert_eq!(app.ch["method"].s(), "Point Buy", "the character's own creation method");
     app.page = 0;
     let ui = shown(&mut app);
@@ -1986,4 +1986,36 @@ fn matrix_page_pools_and_agents() {
     app.ch.set("magic_type", "Technomancer"); app.after_change();
     let p = matrix::persona(&app.ch, &app.r);
     assert_eq!((p.0, p.1, p.2, p.3), (5, 5, 5, 5));
+}
+
+#[test]
+fn surge_collective_adds_racial_qualities_and_karma() {
+    // SURGE collectives (user's request, Dec 2026; Sixth World Companion p.117): chosen with the metatype, cost their Karma,
+    // and their qualities are racial rows after the metatype's
+    setup();
+    let mut app = App::new(None);
+    let mut ch = rules::new_character();
+    ch.set("metatype", "Human");
+    app.ch = ch; app.after_change();
+    let (k0, n0) = (app.r["karma"]["remaining"].int(), app.r["racial"].l().len());
+    app.ch.set("collective", "Kali-Ani"); app.after_change();
+    assert_eq!(app.r["karma"]["remaining"].int(), k0 - 15, "Kali-Ani costs 15 Karma");
+    let racial = app.r["racial"].l();
+    assert_eq!(racial.len(), n0 + 6);
+    let shiva = racial.iter().find(|q| q["name"].s() == "Shiva Arms").expect("Shiva Arms is racial");
+    assert_eq!((shiva["level"].int(), shiva["type"].s(), shiva["page"].s()), (3, "Positive", "Companion p.126"));
+    assert!(racial.iter().any(|q| q["name"].s() == "Unusual Hair" && q["detail"].s() == "Bright Red or Ebony Black"));
+    // every collective's qualities are in the data (so each row has its type, page and effect)
+    for c in rules::data().collective.d().unwrap().values() {
+        for q in c["qualities"].l() { assert!(rules::data().quality.has(q["name"].s()), "{}: {}", c["name"].py(), q["name"].py()); }
+    }
+    // the Identity page and the printed sheet show it
+    app.page = 0;
+    let cells: Vec<String> = shown(&mut app).cells().iter().map(|c| c.text.clone()).collect();
+    assert!(cells.iter().any(|t| t == "SURGE collective"));
+    assert!(cells.iter().any(|t| t.starts_with("SURGE collective Kali-Ani (Indus; Companion p.117)")));
+    assert!(crate::sheet::html_sheet(&app.ch, &app.r, "test").contains("Kali-Ani"));
+    // not a quality: the six-quality count and the creation checks don't change
+    app.ch.set("collective", ""); app.after_change();
+    assert_eq!(app.r["karma"]["remaining"].int(), k0);
 }

@@ -11,7 +11,7 @@ pub struct Data {
     pub data: V,
     pub attrs: Vec<String>,
     pub all_attrs: Vec<String>,
-    pub metatype: V, pub priority: V, pub skills: V, pub skill: V, pub quality: V, pub spell: V, pub power: V, pub form: V,
+    pub metatype: V, pub collective: V, pub priority: V, pub skills: V, pub skill: V, pub quality: V, pub spell: V, pub power: V, pub form: V,
     pub martial: V, pub lifestyle: V, pub grade: V, pub gear: V, pub area_tab: V, pub mounts: V,
     vmod_slots: V, vmod_hardpoints: V, vehicles_only: V, extra_hardpoints: V, no_extra_hardpoints: V, small_hardpoint_only: V,
     body_rated: V, rating_max_half_body: V, rating_max_2x_body: V, vmod_exclusive: V, stat_max_9: V, drone_areas_allowed: V,
@@ -96,7 +96,7 @@ pub fn load_data_text(text: &str) -> Result<(), String> {
     }
     let d_ = Data {
         attrs, all_attrs,
-        metatype: by_name(&dat["metatypes"], false), priority, skills: dat["skills"].clone(), skill: by_name(&dat["skills"], false),
+        metatype: by_name(&dat["metatypes"], false), collective: by_name(&dat["collectives"], false), priority, skills: dat["skills"].clone(), skill: by_name(&dat["skills"], false),
         quality: by_name(&dat["qualities"], true), spell: by_name(&dat["spells"], true), power: by_name(&dat["powers"], true),
         form: by_name(&dat["forms"], true), martial: by_name(&dat["martial_arts"], false), lifestyle, grade: by_name(&dat["grades"], false),
         gear: by_name(&dat["gear"], true), area_tab,
@@ -1144,7 +1144,7 @@ pub fn new_character() -> V {
     let mut sk = V::dict();
     for s in dt.skills.l() { sk.set(s["name"].s(), d! {"pts" => 0, "karma" => 0, "spec" => "", "spec_paid" => "", "set" => ""}); }
     d! {
-        "version" => 1, "name" => "", "player" => "", "concept" => "", "metatype" => "", "magic_type" => "", "method" => "Priority",
+        "version" => 1, "name" => "", "player" => "", "concept" => "", "metatype" => "", "collective" => "", "magic_type" => "", "method" => "Priority",
         "real_name" => "", "gender" => "", "age" => "", "size" => "", "weight" => "",
         "manual" => false, "manual_karma" => 0, "manual_tke" => 0, "manual_nuyen" => 0, "prime" => false, "prime_karma" => "", "shield_max" => "", "gm_rules" => V::dict(), "gm_all" => false,
         "priorities" => pr, "pointbuy" => d! {"metatype" => 0, "attributes" => 0, "skills" => 0, "resources" => 0},
@@ -1453,6 +1453,8 @@ pub fn compute(ch0: &V) -> V {
     let ch = normalize(ch0.clone());
     let mut r = V::dict();
     let meta = dt.metatype.get(ch["metatype"].s()).clone();
+    // SURGE collective (Sixth World Companion p.117): chosen with the metatype; costs its Karma, its qualities are racial
+    let coll = dt.collective.get(ch["collective"].s()).clone();
     let mtype = ch["magic_type"].s().to_string();
     let method = if ch["method"].truthy() { ch["method"].py() } else { "Priority".into() };
     let (pb, stt) = (method == "Point Buy", method == "Sum-to-Ten");
@@ -1909,6 +1911,14 @@ pub fn compute(ch0: &V) -> V {
             if n(&t["level"]) > 0 && dt.quality.has(nm) && dt.quality[nm]["max"] > n(&t["level"]) { rl.set(nm, n(&t["level"])); }
         }
     }
+    for t in coll["qualities"].l() {          // the SURGE collective's qualities: racial rows after the metatype's
+        let q = dt.quality.get(t["name"].s());
+        racial.push(d! {"name" => t["name"].clone(), "detail" => t["detail"].clone(), "level" => t["level"].clone(),
+            "type" => if q.is_none() { V::from("Racial trait") } else { q["type"].clone() },
+            "page" => if !q.is_none() { format!("{} p.{}", q["src"].py(), q["page"].py()) } else { format!("Companion p.{}", coll["page"].py()) },
+            "effect" => if !q.is_none() { q["effect"].clone() } else { V::from("Racial trait of this SURGE collective (see its description).") },
+            "collective" => coll["name"].clone()});
+    }
     for t in racial.iter_mut() {          // racial levels below the quality's max can be raised with Karma (Built Tough, Core p.71)
         let nm = t["name"].s().to_string();
         if rl.has(&nm) {
@@ -2090,7 +2100,7 @@ pub fn compute(ch0: &V) -> V {
     let in_debt = neg.iter().any(|q| q["name"].s() == "In Debt");
     let k2n = n(&ch["karma_to_nuyen"]);
     let start = if ch["prime"].truthy() { if ch["prime_karma"].blank() { V::Int(100) } else { n(&ch["prime_karma"]) } } else { V::Int(50) };     // Core p.63, p.66
-    let other_costs = (if meta.is_none() { V::Int(0) } else { meta["karma"].clone() }) + &r["ma_karma"] + &r["magic_karma"] + &r["th_cost"] + &r["init_cost"]
+    let other_costs = (if meta.is_none() { V::Int(0) } else { meta["karma"].clone() }) + n(&coll["karma"]) + &r["ma_karma"] + &r["magic_karma"] + &r["th_cost"] + &r["init_cost"]
         + gm_data("loyalty0_karma") * &r["loyalty0_n"];
     let mut kk = d! {"start" => start, "neg_bonus" => qbonus.clone(), "pos_cost" => qcost.clone(), "attributes" => r["attr_karma"].clone(),
         "skills" => r["skill_karma"].clone(), "knowledge" => r["know_karma"].clone(), "other_costs" => other_costs, "to_nuyen" => k2n.clone(), "other" => n(&ch["other_karma"])};
