@@ -2012,7 +2012,7 @@ fn surge_collective_adds_racial_qualities_and_karma() {
     // the Identity page and the printed sheet show it
     app.page = 0;
     let cells: Vec<String> = shown(&mut app).cells().iter().map(|c| c.text.clone()).collect();
-    assert!(cells.iter().any(|t| t == "SURGE collective"));
+    assert!(cells.iter().any(|t| t == "SURGE"), "beside the metatype");
     assert!(cells.iter().any(|t| t.starts_with("SURGE collective Kali-Ani (Indus; Companion p.117)")));
     assert!(crate::sheet::html_sheet(&app.ch, &app.r, "test").contains("Kali-Ani"));
     // not a quality: the six-quality count and the creation checks don't change

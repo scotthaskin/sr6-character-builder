@@ -88,6 +88,7 @@ pub fn identity_rows(app: &mut App, ui: &mut Ui, generate: bool) {
     });
     ui.end_row();
     let metas = app.az(&[vec![String::new()], dt.metatype.keys()].concat());
+    let colls = app.az(&[vec![String::new()], dt.collective.keys()].concat());
     ui.label("Metatype");
     ui.horizontal(|ui| {
         combo(ui, "meta", &mut app.ch["metatype"], &metas, 300.0);
@@ -98,13 +99,12 @@ pub fn identity_rows(app: &mut App, ui: &mut Ui, generate: bool) {
             let c: Vec<String> = dt.metatype.keys().into_iter().filter(|m| *m != cur && (!by_prio || !dt.metatype[m.as_str()][lt.as_str()].is_none())).collect();
             if !c.is_empty() { app.ch["metatype"] = V::from(c[rb(c.len())].as_str()); }
         }
+        // SURGE collective (Sixth World Companion p.117): optional, chosen with the metatype, so on the same row
+        ui.label("SURGE").tip("SURGE collective, optional (Sixth World Companion p.117): a changeling's set of metagenic qualities found together in one \
+            region. It costs its Karma and its qualities are racial (free, outside the six-quality limit). Each is usually seen in certain metatypes, but \
+            isn't limited to them.");
+        combo(ui, "collective", &mut app.ch["collective"], &colls, 220.0);
     });
-    ui.end_row();
-    // SURGE collective (Sixth World Companion p.117): optional, chosen with the metatype
-    let colls = app.az(&[vec![String::new()], dt.collective.keys()].concat());
-    ui.label("SURGE collective").tip("Optional (Sixth World Companion p.117): a changeling's set of metagenic qualities found together in one region. \
-        It costs its Karma and its qualities are racial (free, outside the six-quality limit). Each is usually seen in certain metatypes, but isn't limited to them.");
-    combo(ui, "collective", &mut app.ch["collective"], &colls, 300.0);
     ui.end_row();
     let mts = app.az(&[vec![String::new()], rules::magic_types()].concat());
     ui.label("Magic / Resonance type");
