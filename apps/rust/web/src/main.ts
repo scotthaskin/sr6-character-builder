@@ -14,7 +14,7 @@ interface Cell {
   enabled: boolean; tip: string; w: number; fg: number; bg: number; bold: boolean; italic: boolean; size: number;
   wrap: boolean; sym: boolean; oi: number; cols: number[]; gcol: number; reveal: boolean;
 }
-interface Item { stripe: boolean; cells: Cell[]; grid: number; table: boolean }
+interface Item { stripe: boolean; cells: Cell[]; grid: number; table: boolean; bad: boolean }
 interface Panel { title: string; framed: boolean; items: Item[] }
 interface Col { panels: Panel[]; stretch: boolean }
 interface Block { cols: Col[] }
@@ -381,7 +381,8 @@ function panelKids(p: Panel, which: number): VNode[] {
           const cs = r.cells.filter(c => c.gcol === k).map(c => cell(c, which));
           tds.push(h(head && ri === 0 ? "th" : "td", {}, cs.length > 1 ? [h("div", { cls: "grp" }, cs)] : cs));
         }
-        return h("tr", { cls: r.stripe && !(head && ri === 0) ? "stripe" : "" }, tds);
+        const isBody = !(head && ri === 0);
+        return h("tr", { cls: [r.stripe && isBody ? "stripe" : "", r.bad && isBody ? "bad" : ""].filter(x => x).join(" ") }, tds);
       }).concat(head && rows.length === 1          // no rows yet: an empty white area under the headers, as an empty Qt table
         ? [h("tr", { cls: "none" }, [h("td", { attrs: { colspan: String(used.filter(x => x).length) } })])] : []))]));
     } else {

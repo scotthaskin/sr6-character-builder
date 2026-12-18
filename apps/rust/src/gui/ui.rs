@@ -75,7 +75,8 @@ pub struct Cell {
 #[derive(Clone, Debug, PartialEq, Default, Serialize)]
 pub struct Item { pub stripe: bool, pub cells: Vec<Cell>, /// grid number (0: a plain line); rows of one grid line up
     pub grid: i32, /// a data table (striped grid: drawn with cell lines and a header row) rather than a label / value form
-    pub table: bool }
+    pub table: bool, /// the row's status is bad: the front end shades the whole row red
+    pub bad: bool }
 #[derive(Clone, Debug, PartialEq, Default, Serialize)]
 pub struct Panel { pub title: String, pub framed: bool, pub items: Vec<Item>, #[serde(skip)] open: bool }
 #[derive(Clone, Debug, PartialEq, Default, Serialize)]
@@ -173,7 +174,7 @@ impl Ui {
         let grid = self.grid.is_some();
         self.line_new = false;
         let p = self.panel();
-        if grid { if new_row || p.items.is_empty() { p.items.push(Item { stripe, cells: vec![], grid: gid, table }); } }
+        if grid { if new_row || p.items.is_empty() { p.items.push(Item { stripe, cells: vec![], grid: gid, table, bad: false }); } }
         else if !in_line || new_line || p.items.is_empty() { p.items.push(Item::default()); }
         p.items.last_mut().unwrap().cells.push(c);
     }
@@ -194,6 +195,11 @@ impl Ui {
         self.grid = Some(GridState { new_row: true, rows: 0, striped, col: 0, id: self.grids });
         f(self);
         self.grid = None;
+    }
+    /// Shade the current grid row red (its status is bad); call before end_row
+    pub fn bad_row(&mut self) {
+        if self.grid.is_none() { return; }
+        if let Some(i) = self.panel().items.last_mut() { i.bad = true; }
     }
     pub fn end_row(&mut self) {
         if let Some(g) = &mut self.grid { if !g.new_row { g.rows += 1; } else { g.rows += 1; } g.new_row = true; g.col = 0; }

@@ -60,6 +60,13 @@ input, select, textarea, button { font: inherit; color: inherit; }
 #nav div.badp::before { content: "⚠"; position: absolute; left: 8px; }
 #page-scroll { flex: 1; overflow: auto; }
 #page { padding: 16px; min-width: min-content; }
+/* Always-visible scrollbars (user's request, Dec 2026): styling them turns off GTK's overlay scrollbars in WebKitGTK,
+   which stay hidden until the pointer is near them, and gives Windows (WebView2) the same look */
+::-webkit-scrollbar { width: 12px; height: 12px; }
+::-webkit-scrollbar-track { background: #ececec; }
+::-webkit-scrollbar-thumb { background: #b4b4b4; border-radius: 6px; border: 2px solid #ececec; }
+::-webkit-scrollbar-thumb:hover { background: #8f8f8f; }
+::-webkit-scrollbar-corner { background: #ececec; }
 #statusbar { height: 24px; line-height: 24px; padding: 0 10px; background: var(--side); color: #333; flex: none; }
 
 /* page content */
@@ -83,6 +90,8 @@ input, select, textarea, button { font: inherit; color: inherit; }
 .grid.table th .t { font-weight: 700; }
 .grid.table tr.stripe { background: #f5f7f9; }
 .grid.table tbody tr:hover td { background: #eaf2fb; }
+/* a row whose status is bad: red all along (user's request, Dec 2026) */
+.grid.table tr.bad td, .grid.table tbody tr.bad:hover td { background: var(--bad-bg); color: var(--bad-fg); }
 /* label / value forms: light lines between the rows */
 .grid.table tr.none td { height: 84px; background: #fff; }
 .grid.table tbody tr.none:hover td { background: #fff; }

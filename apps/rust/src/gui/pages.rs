@@ -288,16 +288,17 @@ fn attributes(app: &mut App, ui: &mut Ui) {
         ui.hint("In play (Core p.69): raise a Rating in its box; each new rank costs 5 × that rank in Karma and goes on the Karma log. An attribute can't go above \
                   its creation maximum in play (Magic / Resonance can). Aug bonus comes from ware and adept powers; Augmented is capped at Rating + 4.");
     } else {
-        ui.hint("Adjustment points go on special attributes only: Edge, Magic/Resonance and attributes whose metatype max is above 6 (p.63). Only one Physical/Mental \
-                  attribute may be at its max. Karma +ranks cost 5 × each new rank. Max mod comes from Exceptional / Impaired (Attribute) qualities; for Edge and \
+        ui.hint("Metatype adjustment points go on special attributes only: Edge, Magic/Resonance and attributes whose metatype max is above 6 (p.63). Only one Physical/Mental \
+                  attribute may be at its max. Karma ranks cost 5 × each new rank. Max mod comes from Exceptional / Impaired (Attribute) qualities; for Edge and \
                   Magic/Resonance it's entered by hand. Aug bonus comes from ware and adept powers; Augmented is capped at Rating + 4.");
     }
     let normal = !career && !manual;
     // a Mundane has no Magic / Resonance (greyed out), unless an Astral talent lets them put points into Magic (Deus ex Arcana p.116)
     let no_magic = app.ch["magic_type"].s() == "Mundane" && !rules::mundane_allows(&app.ch).0;
     ui.grid(true, |ui| {
-        for h in ["Attribute", "Base", "Metatype max", "Max mod", "Effective max", "Adjustment pts", "Attribute pts", "Karma +ranks", "Rating", "Aug bonus",
-                  "Other bonus", "Augmented", "Karma cost", "Status"] { ui.strong(h); }
+        // column order: user's request, Dec 2026
+        for h in ["Attribute", "Augmented Rating", "Rating", "Effective Max", "Attribute pts", "Metatype Adj pts", "Karma ranks", "Max Mod",
+                  "Aug bonus", "Metatype Max", "Base", "Karma cost", "Other bonus", "Status"] { ui.strong(h); }
         ui.end_row();
         for a in &dt.all_attrs {
             let aa = &r["attrs"][a.as_str()];
@@ -305,13 +306,7 @@ fn attributes(app: &mut App, ui: &mut Ui) {
             let open = !(no_magic && a == "Magic/Resonance");
             let normal = normal && open;
             ui.strong(a).tip(&attr_tip(a));
-            ui.label(num(&aa["base"]));
-            ui.label(num(&aa["meta_max"]));
-            if pm { ui.label(if aa["maxmod"].truthy() { fmt_signed(aa["maxmod"].int()) } else { String::new() }); } else { int(ui, &mut app.ch["attributes"][a.as_str()]["maxmod"], -6, 6, false); }
-            ui.label(num(&aa["eff_max"]));
-            ui.enabled(normal, |ui| { int(ui, &mut app.ch["attributes"][a.as_str()]["adj"], 0, 20, false); });
-            if pm { ui.enabled(normal, |ui| { int(ui, &mut app.ch["attributes"][a.as_str()]["pts"], 0, 20, false); }); } else { ui.label(""); }
-            ui.enabled(normal, |ui| { int(ui, &mut app.ch["attributes"][a.as_str()]["karma"], 0, 20, false); });
+            ui.strong(num(&aa["augmented"]));
             if career {          // the current rating; raising it logs it on the Karma log (the spending dialog asks)
                 let (cur, top, tip) = rules::career_raise(&app.ch, &r, "Attribute", a);
                 let mut raised = None;
@@ -319,11 +314,20 @@ fn attributes(app: &mut App, ui: &mut Ui) {
                 if let Some(v) = raised { app.log_raise("Attribute", a, V::Int(v), "Raised on the Attributes page", ""); }
             } else if manual { ui.enabled(open, |ui| { int(ui, &mut app.ch["attributes"][a.as_str()]["set"], 0, 30, false); }); }
             else { ui.strong(num(&aa["rating"])); }
+            ui.label(num(&aa["eff_max"]));
+            if pm { ui.enabled(normal, |ui| { int(ui, &mut app.ch["attributes"][a.as_str()]["pts"], 0, 20, false); }); } else { ui.label(""); }
+            ui.enabled(normal, |ui| { int(ui, &mut app.ch["attributes"][a.as_str()]["adj"], 0, 20, false); });
+            ui.enabled(normal, |ui| { int(ui, &mut app.ch["attributes"][a.as_str()]["karma"], 0, 20, false); });
+            if pm { ui.label(if aa["maxmod"].truthy() { fmt_signed(aa["maxmod"].int()) } else { String::new() }); } else { int(ui, &mut app.ch["attributes"][a.as_str()]["maxmod"], -6, 6, false); }
             ui.label(if pm { num(&aa["aug"]) } else { String::new() });
-            if pm { int(ui, &mut app.ch["attributes"][a.as_str()]["other"], -10, 10, false); } else { ui.label(""); }
-            ui.strong(num(&aa["augmented"]));
+            ui.label(num(&aa["meta_max"]));
+            ui.label(num(&aa["base"]));
             ui.label(num(&aa["karma_cost"]));
-            ui.status(aa["status"].s());
+            if pm { int(ui, &mut app.ch["attributes"][a.as_str()]["other"], -10, 10, false); } else { ui.label(""); }
+            let st = aa["status"].s();
+            ui.status(st);
+            // a row whose status is bad is red all along (user's request, Dec 2026)
+            if !st.is_empty() && st != rules::DASH && !st.starts_with("OK") { ui.bad_row(); }
             ui.end_row();
         }
     });

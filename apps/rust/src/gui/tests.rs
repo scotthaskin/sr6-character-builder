@@ -2022,3 +2022,36 @@ fn surge_collective_adds_racial_qualities_and_karma() {
     app.ch.set("collective", ""); app.after_change();
     assert_eq!(app.r["karma"]["remaining"].int(), k0);
 }
+
+#[test]
+fn attributes_columns_and_bad_rows() {
+    // column order and a red row for a bad status (user's request, Dec 2026)
+    setup();
+    let mut app = App::new(None);
+    app.ch = rules::example_character();
+    app.after_change();
+    app.page = 1;
+    let items = |app: &mut App| -> Vec<serde_json::Value> {
+        let v = app.view();
+        let mut out = vec![];
+        for b in v["blocks"].as_array().unwrap() { for c in b["cols"].as_array().unwrap() { for p in c["panels"].as_array().unwrap() {
+            for it in p["items"].as_array().unwrap() { if it["table"].as_bool() == Some(true) { out.push(it.clone()); } } } } }
+        out
+    };
+    let rows = items(&mut app);
+    let head: Vec<&str> = rows[0]["cells"].as_array().unwrap().iter().map(|c| c["text"].as_str().unwrap()).collect();
+    assert_eq!(head, ["Attribute", "Augmented Rating", "Rating", "Effective Max", "Attribute pts", "Metatype Adj pts", "Karma ranks", "Max Mod",
+                      "Aug bonus", "Metatype Max", "Base", "Karma cost", "Other bonus", "Status"]);
+    assert!(rows.iter().all(|r| r["bad"].as_bool() == Some(false)), "the example has no bad attribute");
+    // Charisma far above its maximum: its row turns red (and Agility's: two at max), the rows with an OK status don't
+    app.ch["attributes"]["Charisma"]["pts"] = V::Int(9);
+    app.after_change();
+    let rows = items(&mut app);
+    let bad: Vec<&str> = rows.iter().filter(|r| r["bad"].as_bool() == Some(true))
+        .map(|r| r["cells"][0]["text"].as_str().unwrap()).collect();
+    assert!(bad.contains(&"Charisma") && !bad.contains(&"Body"), "{bad:?}");
+    for r in &rows[1..] {
+        let st = r["cells"].as_array().unwrap().last().unwrap()["text"].as_str().unwrap();
+        assert_eq!(r["bad"].as_bool() == Some(true), !st.is_empty() && st != rules::DASH && !st.starts_with("OK"), "{st}");
+    }
+}
