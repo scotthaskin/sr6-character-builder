@@ -2043,6 +2043,11 @@ fn attributes_columns_and_bad_rows() {
     assert_eq!(head, ["Attribute", "Augmented Rating", "Rating", "Effective Max", "Attribute pts", "Metatype Adj pts", "Karma ranks", "Max Mod",
                       "Aug bonus", "Metatype Max", "Base", "Karma cost", "Other bonus", "Status"]);
     assert!(rows.iter().all(|r| r["bad"].as_bool() == Some(false)), "the example has no bad attribute");
+    // Max Mod (column 8) is plain text on every row, Edge and Magic/Resonance too
+    for r in &rows[1..] {
+        let mm = r["cells"].as_array().unwrap().iter().find(|c| c["gcol"].as_i64() == Some(7)).unwrap();
+        assert_eq!(mm["kind"].as_i64(), Some(0), "{}", r["cells"][0]["text"]);
+    }
     // Charisma far above its maximum: its row turns red (and Agility's: two at max), the rows with an OK status don't
     app.ch["attributes"]["Charisma"]["pts"] = V::Int(9);
     app.after_change();

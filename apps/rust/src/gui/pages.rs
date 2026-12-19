@@ -289,8 +289,7 @@ fn attributes(app: &mut App, ui: &mut Ui) {
                   its creation maximum in play (Magic / Resonance can). Aug bonus comes from ware and adept powers; Augmented is capped at Rating + 4.");
     } else {
         ui.hint("Metatype adjustment points go on special attributes only: Edge, Magic/Resonance and attributes whose metatype max is above 6 (p.63). Only one Physical/Mental \
-                  attribute may be at its max. Karma ranks cost 5 × each new rank. Max mod comes from Exceptional / Impaired (Attribute) qualities; for Edge and \
-                  Magic/Resonance it's entered by hand. Aug bonus comes from ware and adept powers; Augmented is capped at Rating + 4.");
+                  attribute may be at its max. Karma ranks cost 5 × each new rank. Max mod comes from Exceptional / Impaired (Attribute) qualities and Genetic Optimization. Aug bonus comes from ware and adept powers; Augmented is capped at Rating + 4.");
     }
     let normal = !career && !manual;
     // a Mundane has no Magic / Resonance (greyed out), unless an Astral talent lets them put points into Magic (Deus ex Arcana p.116)
@@ -318,7 +317,9 @@ fn attributes(app: &mut App, ui: &mut Ui) {
             if pm { ui.enabled(normal, |ui| { int(ui, &mut app.ch["attributes"][a.as_str()]["pts"], 0, 20, false); }); } else { ui.label(""); }
             ui.enabled(normal, |ui| { int(ui, &mut app.ch["attributes"][a.as_str()]["adj"], 0, 20, false); });
             ui.enabled(normal, |ui| { int(ui, &mut app.ch["attributes"][a.as_str()]["karma"], 0, 20, false); });
-            if pm { ui.label(if aa["maxmod"].truthy() { fmt_signed(aa["maxmod"].int()) } else { String::new() }); } else { int(ui, &mut app.ch["attributes"][a.as_str()]["maxmod"], -6, 6, false); }
+            // plain text on every row (user's request, Dec 2026): qualities set it for Physical / Mental attributes; nothing in the books changes
+            // Edge's or Magic/Resonance's maximum, so theirs is only a value an older file or the spreadsheet may hold
+            ui.label(if aa["maxmod"].truthy() { fmt_signed(aa["maxmod"].int()) } else { String::new() });
             ui.label(if pm { num(&aa["aug"]) } else { String::new() });
             ui.label(num(&aa["meta_max"]));
             ui.label(num(&aa["base"]));
