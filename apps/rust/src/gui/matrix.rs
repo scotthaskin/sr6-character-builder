@@ -105,6 +105,11 @@ fn set_m(ch: &mut V, k: &str, v: V) {
     ch["matrix"].set(k, v);
 }
 
+/// the header bands of the Matrix entities: white on dark slate (the character), dark teal (agents)
+const ENTITY_FG: u32 = 0xffffffff;
+const ENTITY_BG: u32 = 0xff34495e;
+const AGENT_BG: u32 = 0xff1d6b66;
+
 pub fn page(app: &mut App, ui: &mut Ui) {
     let r = app.r.clone();
     let ch = app.ch.clone();
@@ -113,6 +118,9 @@ pub fn page(app: &mut App, ui: &mut Ui) {
               Rating Data Processing + Firewall. Wound modifiers and damage to the device (Condition page) and situational modifiers aren't included.");
     // ---- persona
     let (at, sl, dp, fw, dr, src) = persona(&ch, &r);
+    // each Matrix entity (the character, each agent) starts with a coloured band (user's request, Dec 2026)
+    let who = if ch["name"].truthy() { ch["name"].py() } else { "Character".into() };
+    ui.banner(&format!("{who} · persona"), ENTITY_FG, ENTITY_BG, 16.0);
     ui.group(|ui| {
         ui.strong("Persona (Matrix attributes)");
         ui.grid(true, |ui| {
@@ -159,7 +167,7 @@ pub fn page(app: &mut App, ui: &mut Ui) {
         });
     };
     ui.group(|ui| {
-        ui.strong(&format!("{}: Matrix actions", if ch["name"].truthy() { ch["name"].py() } else { "Character".into() }));
+        ui.strong("Matrix actions");
         for s in ["Cracking", "Electronics"] {
             let sp = if ch["career"]["finished"].truthy() { r["career"]["skills"][s]["spec"].py() } else { r["skills"][s]["spec"].py() };
             if !sp.is_empty() && sp != "None" { ui.hint(&format!("{s} specialization: {sp} (+2 dice when it applies)")); }
@@ -193,12 +201,15 @@ pub fn page(app: &mut App, ui: &mut Ui) {
         let it = &ch["gear"][i];
         let label = it["label"].py().replace("None", "");
         let on = it["contents"].py().replace("None", "");
+        ui.space(0.0);          // more room before each agent
+        ui.banner(&format!("Agent{} (Rating {rt}){}", if label.is_empty() { String::new() } else { format!(" \"{label}\"") },
+                           if on.is_empty() { " · not running".to_string() } else { format!(" · on {on}") }), ENTITY_FG, AGENT_BG, 16.0);
         ui.group(|ui| {
-            ui.strong(&format!("Agent{} (Rating {rt}){}", if label.is_empty() { String::new() } else { format!(" \"{label}\"") },
-                               if on.is_empty() { " · not running".to_string() } else { format!(" · on {on}") }));
             ui.hint(&format!("Hack & Slash p.60: Charisma, Intuition, Logic, Willpower, Cracking and Electronics {rt}; the persona's Matrix attributes; \
                               initiative {} + 2D6. Helping you (teamwork) it buys 1 hit per 4 dice instead of rolling.", rt * 2));
+            ui.strong("Matrix actions");
             action_rows(ui, &|_: &Action| if rt > 0 { Some(rt * 2) } else { None }, true);
+            ui.strong("When targeted (defense and damage resistance)");
             defense_rows(ui, &|_: &str| rt);
         });
     }
