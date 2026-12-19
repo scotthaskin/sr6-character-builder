@@ -546,7 +546,7 @@ impl App {
             "save" => { self.save(); }
             "saveas" => { self.save_as(); }
             "example" => self.maybe_save_then(Next::Example),
-            "pdf" | "html" | "roll20" | "print" | "rules" => pages::export(self, m),
+            "pdf" | "html" | "roll20" | "foundry" | "print" | "rules" => pages::export(self, m),
             "books" => { let t = crate::books::report(); self.info("Rulebook PDFs", &t); }
             "rebooks" => { crate::books::rescan(); let t = crate::books::report(); self.info("Rulebook PDFs", &t); }
             "quit" => self.maybe_save_then(Next::Quit),

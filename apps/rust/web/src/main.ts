@@ -419,7 +419,7 @@ function menusAll(v: View): { title: string; items: MItem[] }[] {
       { label: "Save", cmd: "save", key: "Ctrl+S" }, { label: "Save as…", cmd: "saveas" }, { label: "", sep: true },
       { label: "Load example character (Razor)", cmd: "example" }, { label: "", sep: true },
       { label: "Export character sheet as PDF…", cmd: "pdf" }, { label: "Export character sheet as HTML…", cmd: "html" },
-      { label: "Export for Roll20…", cmd: "roll20" }, { label: "Print character sheet…", cmd: "print" }, { label: "", sep: true },
+      { label: "Export for Roll20…", cmd: "roll20" }, { label: "Export for Foundry (untested)…", cmd: "foundry" }, { label: "Print character sheet…", cmd: "print" }, { label: "", sep: true },
       { label: "Rulebook PDFs…", cmd: "books" }, { label: "Reacquire PDFs", cmd: "rebooks" }, { label: "", sep: true },
       { label: "Quit", cmd: "quit" },
     ] },

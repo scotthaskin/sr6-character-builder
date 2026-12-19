@@ -2060,3 +2060,81 @@ fn attributes_columns_and_bad_rows() {
         assert_eq!(r["bad"].as_bool() == Some(true), !st.is_empty() && st != rules::DASH && !st.starts_with("OK"), "{st}");
     }
 }
+
+#[test]
+fn foundry_export_of_the_example_character() {
+    // the Foundry export (untested in Foundry itself): a Player actor in the shadowrun6-eden system's layout
+    setup();
+    let mut ch = rules::example_character();
+    let it = |n: &str, c: &str, r: i64, l: &str| crate::d!{"name" => n, "rating" => r, "qty" => 1, "grade" => "", "capacity" => "", "contents" => c, "label" => l};
+    let mut g = ch["gear"].clone();
+    for x in [it("Fake SIN", "", 4, "Jane Doe"), it("Fake license", "Jane Doe", 4, "Firearms")] { g.push(x); }
+    ch["gear"] = g;
+    let r = rules::compute(&ch);
+    let x = crate::foundry::export(&ch, &r);
+    let back = V::parse(&crate::foundry::export_text(&ch, &r)).expect("valid JSON");
+    assert_eq!(back, x, "round trip");
+    assert_eq!(x["type"].s(), "Player");
+    assert_eq!(x["name"], ch["name"]);
+    let sys = &x["system"];
+    // attributes: base + mod = the augmented rating
+    for (a, k) in [("Body", "bod"), ("Agility", "agi"), ("Reaction", "rea"), ("Strength", "str"), ("Willpower", "wil"), ("Logic", "log"), ("Intuition", "int"), ("Charisma", "cha")] {
+        let at = &sys["attributes"][k];
+        assert_eq!((&at["base"] + &at["mod"]).int(), r["attrs"][a]["augmented"].int(), "{a}");
+        assert_eq!(at["base"].int(), r["attrs"][a]["rating"].int(), "{a} base");
+    }
+    assert_eq!(sys["edge"]["max"].int(), r["attrs"]["Edge"]["augmented"].int());
+    // all 19 skill keys, ranks as the builder's
+    assert_eq!(sys["skills"].len(), 19);
+    assert_eq!(sys["skills"]["firearms"]["points"].int(), r["skills"]["Firearms"]["eff_rank"].int());
+    for (k, v) in sys["skills"].d().unwrap() {
+        let sp = v["specialization"].s();
+        assert!(sp.is_empty() || sp.chars().all(|c| c.is_ascii_lowercase() || c == '_'), "{k}: spec key {sp}");
+    }
+    let items = x["items"].l();
+    let types: std::collections::BTreeSet<&str> = items.iter().map(|i| i["type"].s()).collect();
+    for t in types.iter() {
+        assert!(["gear", "focus", "quality", "skill", "spell", "adeptpower", "complexform", "contact", "lifestyle", "sin", "martialartstyle", "martialarttech"].contains(t), "item type {t}");
+    }
+    // gear types and subtypes are the system's keys
+    let subtypes: &[(&str, &[&str])] = &[
+        ("WEAPON_FIREARMS", &["TASERS", "HOLDOUTS", "PISTOLS_LIGHT", "MACHINE_PISTOLS", "PISTOLS_HEAVY", "SUBMACHINE_GUNS", "SHOTGUNS", "RIFLE_ASSAULT", "RIFLE_HUNTING", "RIFLE_SNIPER", "LMG", "MMG", "HMG", "ASSAULT_CANNON"]),
+        ("WEAPON_RANGED", &["BOWS", "CROSSBOWS", "THROWING"]), ("WEAPON_SPECIAL", &["LAUNCHERS", "THROWERS", "DMSO", "DART", "OTHER_SPECIAL"]),
+        ("WEAPON_CLOSE_COMBAT", &["BLADES", "CLUBS", "WHIPS", "UNARMED", "OTHER_CLOSE"]), ("ARMOR", &["ARMOR_BODY", "ARMOR_HELMET", "ARMOR_SHIELD", "ARMOR_SOCIAL", "ARMOR_CLOTHES"]),
+        ("ARMOR_ADDITION", &[""]), ("ACCESSORY", &["ACCESSORY"]), ("AMMUNITION", &["AMMUNITION", "ROCKETS", "MISSILES", "EXPLOSIVES", "GRENADES"]),
+        ("BIOWARE", &["BIOWARE_STANDARD", "BIOWARE_CULTURED"]), ("BIOLOGY", &["BIOTECH", "SLAP_PATCHES"]), ("CHEMICALS", &["DRUGS", "TOXINS"]),
+        ("CYBERWARE", &["CYBER_HEADWARE", "CYBERJACK", "CYBER_BODYWARE", "CYBER_EYEWARE", "CYBER_EARWARE", "CYBER_IMPLANT_WEAPON", "CYBER_LIMBS", "COMMLINK", "CYBERDECK"]),
+        ("ELECTRONICS", &["COMMLINK", "CYBERDECK", "ELECTRONIC_ACCESSORIES", "RIGGER_CONSOLE", "RFID", "ID_CREDIT"]), ("GENETICS", &["AUGMENTICS", "TRANSGENICS"]),
+        ("MAGICAL", &["MAGICAL_FORMULA", "MAGIC_SUPPLIES", "MAGIC_LODGE"]), ("NANOWARE", &["NANO_CYBERWARE", "NANOTECH_KIT"]),
+        ("SOFTWARE", &["AUTOSOFT", "BASIC_PROGRAM", "HACKING_PROGRAM", "SKILLSOFT", "OTHER_PROGRAMS"]), ("SURVIVAL", &["SURVIVAL_GEAR"]), ("TOOLS", &["TOOLS"]),
+        ("VEHICLES", &["BIKES", "CARS", "TRUCKS", "VANS", "BOATS", "SHIPS", "SUBMARINES", "FIXED_WING", "ROTORCRAFT", "VTOL", "LTAV", "GRAV", "SPECIAL_VEHICLES"]),
+        ("DRONE_MICRO", &["GROUND", "AIR", "AQUATIC"]), ("DRONE_MINI", &["GROUND", "AIR", "AQUATIC"]), ("DRONE_SMALL", &["GROUND", "AIR", "AQUATIC", "ANTHRO"]),
+        ("DRONE_MEDIUM", &["GROUND", "AIR", "AQUATIC", "ANTHRO"]), ("DRONE_LARGE", &["GROUND", "AIR", "AQUATIC", "ANTHRO"])];
+    let mut ess = 0.0;
+    for i in items.iter().filter(|i| i["type"].s() == "gear") {
+        let (t, st) = (i["system"]["type"].s(), i["system"]["subtype"].s());
+        let ok = subtypes.iter().find(|(a, _)| *a == t).map(|(_, l)| l.contains(&st)).unwrap_or(false);
+        assert!(ok, "{}: {t} / {st}", i["name"].py());
+        ess += i["system"]["essence"].num();
+    }
+    assert!((6.0 - ess - r["essence"].num()).abs() < 0.001, "the system's Essence (6 less the gear's) = ours: {ess} vs {}", r["essence"].py());
+    // a weapon: skill, damage, five Attack Ratings
+    let gun = items.iter().find(|i| i["system"]["type"].s() == "WEAPON_FIREARMS").expect("a firearm");
+    assert_eq!(gun["system"]["skill"].s(), "firearms");
+    assert_eq!(gun["system"]["attackRating"].len(), 5);
+    assert!(gun["system"]["dmg"].int() > 0);
+    // at most one body armor counts toward Defense Rating
+    let counted = items.iter().filter(|i| i["system"]["subtype"].s() == "ARMOR_BODY" && i["system"]["usedForPool"].truthy()).count();
+    assert!(counted <= 1);
+    // the fake SIN carries its license; the lifestyle sits on it
+    let sin = items.iter().find(|i| i["type"].s() == "sin" && i["name"].s() == "Jane Doe").expect("the added SIN");
+    assert_eq!(sin["system"]["quality"].s(), "SUPERFICIALLY_PLAUSIBLE");
+    assert!(sin["system"]["description"].s().contains("Firearms"));
+    let first_sin = items.iter().find(|i| i["type"].s() == "sin").unwrap()["name"].py();
+    if ch["lifestyle"].truthy() { assert!(items.iter().any(|i| i["type"].s() == "lifestyle" && i["system"]["sin"].py() == first_sin)); }
+    assert!(sys["notes"].s().contains("untested"));
+    let kind = |n: &str| items.iter().find(|i| i["name"].s() == n).map(|i| (i["system"]["type"].py(), i["system"]["subtype"].py()));
+    assert_eq!(kind("Helmet"), Some(("ARMOR".into(), "ARMOR_HELMET".into())));
+    assert_eq!(kind("Datajack"), Some(("CYBERWARE".into(), "CYBER_HEADWARE".into())), "a datajack isn't a Matrix cyberjack");
+    assert_eq!(kind("Medkit"), Some(("BIOLOGY".into(), "BIOTECH".into())));
+}

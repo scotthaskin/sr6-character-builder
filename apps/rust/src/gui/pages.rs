@@ -2158,7 +2158,7 @@ pub fn finish_dialog(app: &mut App, ui: &mut Ui, conv0: i64, sure0: bool) -> (Op
 fn sheet_page(app: &mut App, ui: &mut Ui) {
     ui.horizontal(|ui| {
         ui.heading("Character sheet");
-        for (label, what) in [("Export PDF…", "pdf"), ("Print…", "print"), ("Export HTML…", "html"), ("Export for Roll20…", "roll20")] {
+        for (label, what) in [("Export PDF…", "pdf"), ("Print…", "print"), ("Export HTML…", "html"), ("Export for Roll20…", "roll20"), ("Export for Foundry (untested)…", "foundry")] {
             if ui.button(label).clicked() { export(app, what); }
         }
     });
@@ -2173,7 +2173,7 @@ pub fn export(app: &mut App, what: &str) {
     let dir = app.start_dir_pub();
     let save = |ext: &str, filter: &str, suffix: &str| app.files.as_ref().and_then(|f| f.save(&dir, &format!("{}{suffix}.{ext}", base_name(app)), filter, ext))
         .map(|mut s| { if !s.to_lowercase().ends_with(&format!(".{ext}")) { s += &format!(".{ext}"); } s });
-    let what = if what.contains("PDF") { "pdf" } else if what.contains("HTML") { "html" } else if what.contains("Roll20") { "roll20" } else if what.contains("Print") { "print" } else { what };
+    let what = if what.contains("PDF") { "pdf" } else if what.contains("HTML") { "html" } else if what.contains("Roll20") { "roll20" } else if what.contains("Foundry") { "foundry" } else if what.contains("Print") { "print" } else { what };
     match what {
         "pdf" => if let Some(p) = save("pdf", "PDF", "") {
             let title = if app.ch["name"].truthy() { app.ch["name"].py() } else { "Character".into() };
@@ -2191,6 +2191,17 @@ pub fn export(app: &mut App, what: &str) {
                         to its Options tab, paste into the import box (\"Paste Genesis JSON Here\") and click Import.\n\nThe import replaces the character's skills, qualities, gear, \
                         weapons, spells and other lists, so use a new or spare character. Attributes are exported with augmentations included."));
                 }
+                Err(e) => app.info(APP_NAME, &e.to_string()),
+            }
+        },
+        "foundry" => if let Some(p) = save("json", "JSON", "-foundry") {          // a Foundry Actor document for the shadowrun6-eden system (untested)
+            let text = crate::foundry::export_text(&app.ch, &app.r);
+            match crate::fsx::write(&p, &text) {
+                Ok(()) => app.info("Export for Foundry (untested)", &format!("Saved {p}.\n\nThis export hasn't been tried in Foundry yet: check the character after \
+                    importing, and please report what's wrong.\n\nIn Foundry VTT with the \"Shadowrun 6 Eden\" (shadowrun6-eden) system, create a Player actor, \
+                    right-click it in the Actors list, choose \"Import Data\" and pick this file. The import replaces the whole actor, so use a new or spare one. \
+                    Attributes are exported unaugmented, with the augmentation as their modifier; accessories and vehicle mods are separate gear items \
+                    that say what they're fitted to.")),
                 Err(e) => app.info(APP_NAME, &e.to_string()),
             }
         },

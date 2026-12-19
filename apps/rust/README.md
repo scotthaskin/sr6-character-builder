@@ -22,7 +22,7 @@ Status (built in stages, like the C++ port):
    for the career spending check); all answer with the whole view, run one after another (a promise chain), and are
    async so the file dialogs (tauri-plugin-dialog) can block. Clipboard: tauri-plugin-clipboard-manager. Closing with
    unsaved changes asks first (CloseRequested → the save question, `refresh` event).
-3. **Sheet, exports, packaging**: done. `src/sheet.rs` (sheet HTML) and `src/roll20.rs` match the Python app exactly
+3. **Sheet, exports, packaging**: done. `src/sheet.rs` (sheet HTML), `src/foundry.rs` (Foundry VTT export for shadowrun6-eden, untested) and `src/roll20.rs` match the Python app exactly
    (checked against the Python app by the parity test until the freeze). `src/pdf.rs` lays the sheet HTML out as an A4 PDF itself (standard Helvetica fonts, metrics
    in `src/pdf_metrics.rs`); the Character Sheet page draws the same blocks; Print opens the HTML sheet in the browser.
    `build_all.sh` bumps the version in `Cargo.toml`, builds the front end once, then runs the spreadsheet comparison + interaction
