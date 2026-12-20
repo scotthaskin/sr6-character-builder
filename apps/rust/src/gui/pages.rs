@@ -295,9 +295,12 @@ pub(crate) fn attributes(app: &mut App, ui: &mut Ui) {
     // a Mundane has no Magic / Resonance (greyed out), unless an Astral talent lets them put points into Magic (Deus ex Arcana p.116)
     let no_magic = app.ch["magic_type"].s() == "Mundane" && !rules::mundane_allows(&app.ch).0;
     ui.grid(true, |ui| {
-        // column order: user's request, Dec 2026
+        // column order: user's request, Dec 2026; in play the creation points columns aren't shown (user's request, Dec 2026)
         for h in ["Attribute", "Augmented Rating", "Rating", "Effective Max", "Attribute pts", "Metatype Adj pts", "Karma ranks", "Max Mod",
-                  "Aug bonus", "Metatype Max", "Base", "Karma cost", "Other bonus", "Status"] { ui.strong(h); }
+                  "Aug bonus", "Metatype Max", "Base", "Karma cost", "Other bonus", "Status"] {
+            if career && (h == "Attribute pts" || h == "Metatype Adj pts") { continue; }
+            ui.strong(h);
+        }
         ui.end_row();
         for a in &dt.all_attrs {
             let aa = &r["attrs"][a.as_str()];
@@ -314,8 +317,10 @@ pub(crate) fn attributes(app: &mut App, ui: &mut Ui) {
             } else if manual { ui.enabled(open, |ui| { int(ui, &mut app.ch["attributes"][a.as_str()]["set"], 0, 30, false); }); }
             else { ui.strong(num(&aa["rating"])); }
             ui.label(num(&aa["eff_max"]));
-            if pm { ui.enabled(normal, |ui| { int(ui, &mut app.ch["attributes"][a.as_str()]["pts"], 0, 20, false); }); } else { ui.label(""); }
-            ui.enabled(normal, |ui| { int(ui, &mut app.ch["attributes"][a.as_str()]["adj"], 0, 20, false); });
+            if !career {
+                if pm { ui.enabled(normal, |ui| { int(ui, &mut app.ch["attributes"][a.as_str()]["pts"], 0, 20, false); }); } else { ui.label(""); }
+                ui.enabled(normal, |ui| { int(ui, &mut app.ch["attributes"][a.as_str()]["adj"], 0, 20, false); });
+            }
             ui.enabled(normal, |ui| { int(ui, &mut app.ch["attributes"][a.as_str()]["karma"], 0, 20, false); });
             // plain text on every row (user's request, Dec 2026): qualities set it for Physical / Mental attributes; nothing in the books changes
             // Edge's or Magic/Resonance's maximum, so theirs is only a value an older file or the spreadsheet may hold
@@ -444,9 +449,13 @@ pub(crate) fn skills(app: &mut App, ui: &mut Ui) {
     let astral_ok = rules::mundane_allows(&app.ch).1;
     if mundane { ui.hint(if astral_ok { "Mundane: the Magic and Resonance skills aren't shown." } else { "Mundane: the Magic, Resonance and Astral skills aren't shown." }); }
     ui.grid(true, |ui| {
-        let mut hs = vec!["Skill", "Linked", "Untrained?", "Skill pts", "Karma +ranks", "Rank", "Specialization", "Spec paid with", "Attribute", "Dice pool",
-                          "Pool w/ spec", "Karma cost", "Augmented by", "Status"];
-        if career { hs.extend(["Career specialization / expertise", ""]); }
+        // column order: user's request, Dec 2026 (rank, specialization and pools first; how it was bought after)
+        let mut hs = vec!["Skill", "Rank", "Specialization", "Dice pool", "Pool w/ spec", "Karma +ranks", "Spec paid with", "Linked", "Attribute",
+                          "Untrained?", "Karma cost", "Augmented by"];
+        if !career { hs.insert(5, "Skill pts"); }          // creation only (user's request, Dec 2026)
+        if career { hs.push("Career specialization / expertise"); }
+        hs.push("Status");
+        if career { hs.push(""); }
         for h in hs { ui.strong(h); }
         ui.end_row();
         for s in dt.skills.l() {
@@ -463,10 +472,6 @@ pub(crate) fn skills(app: &mut App, ui: &mut Ui) {
             let normal = normal && open;
             let career_open = career && open;
             ui.strong(&nm).tip(&skill_tip(s));
-            ui.label(s["linked"].py());
-            ui.label(if s["untrained"].truthy() { "Yes" } else { "No" });
-            ui.enabled(normal, |ui| { int(ui, &mut app.ch["skills"][nm.as_str()]["pts"], 0, 12, false); });
-            ui.enabled(normal, |ui| { int(ui, &mut app.ch["skills"][nm.as_str()]["karma"], 0, 12, false); });
             if career {
                 let (cur, top, tip) = rules::career_raise(&app.ch, &r, "Skill", &nm);
                 let mut raised = None;
@@ -475,8 +480,6 @@ pub(crate) fn skills(app: &mut App, ui: &mut Ui) {
             } else if manual { ui.enabled(open, |ui| { int(ui, &mut app.ch["skills"][nm.as_str()]["set"], 0, 15, false); }); } else { ui.strong(num(&x["rank"])); }
             let specs: Vec<String> = [vec![String::new()], s["specs"].l().iter().map(|v| v.py()).collect()].concat();
             ui.enabled(!career && open, |ui| { combo_edit(ui, ("spec", &nm), &mut app.ch["skills"][nm.as_str()]["spec"], &specs, 160.0); });
-            ui.enabled(normal, |ui| { combo(ui, ("paid", &nm), &mut app.ch["skills"][nm.as_str()]["spec_paid"], &strs(&["", "Points", "Karma"]), 80.0); });
-            ui.label(num(&x["attr"]));
             if career {          // the current pool, with specialization / expertise
                 let cs = &r["career"]["skills"][nm.as_str()];
                 ui.strong(num(&cs["pool"]));
@@ -485,15 +488,23 @@ pub(crate) fn skills(app: &mut App, ui: &mut Ui) {
                 if cs["pool_spec"].truthy() { p.push(format!("{} spec", num(&cs["pool_spec"]))); }
                 ui.label(p.join(" / "));
             } else { ui.strong(num(&x["pool"])); ui.label(if x["pool_spec"].is_none() { String::new() } else { num(&x["pool_spec"]) }); }
+            if !career { ui.enabled(normal, |ui| { int(ui, &mut app.ch["skills"][nm.as_str()]["pts"], 0, 12, false); }); }
+            ui.enabled(normal, |ui| { int(ui, &mut app.ch["skills"][nm.as_str()]["karma"], 0, 12, false); });
+            ui.enabled(normal, |ui| { combo(ui, ("paid", &nm), &mut app.ch["skills"][nm.as_str()]["spec_paid"], &strs(&["", "Points", "Karma"]), 80.0); });
+            ui.label(s["linked"].py());
+            ui.label(num(&x["attr"]));
+            ui.label(if s["untrained"].truthy() { "Yes" } else { "No" });
             ui.label(num(&x["karma_cost"]));
             ui.label(x["augmented_by"].py());
-            ui.status(x["status"].s());
             if career {
                 let cs = &r["career"]["skills"][nm.as_str()];
                 let mut p = vec![];
                 if cs["expertise"].truthy() { p.push(format!("Expertise: {} (+3)", cs["expertise"].py())); }
                 if cs["spec"].truthy() { p.push(format!("Spec: {} (+2)", cs["spec"].py())); }
                 ui.label(p.join(" · "));
+            }
+            ui.status(x["status"].s());
+            if career {
                 let (step, tip) = rules::career_spec_options(&r, &nm);
                 let label = if step.as_deref() == Some("Expertise") { "Expertise…" } else { "Specialize…" };
                 if ui.button_e(step.is_some() && career_open, label).tip(&tip).clicked() {
