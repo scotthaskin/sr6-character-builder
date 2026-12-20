@@ -2423,3 +2423,32 @@ fn manual_entry_amounts_hidden_in_career() {
         assert!(!has(&mut app, t), "page {p}: {t}");
     }
 }
+
+/// the Physical / Stun / Overflow monitors: hovering the Condition page's track or the Summary's label shows how the boxes were worked out
+#[test]
+fn condition_monitor_hover_shows_the_working() {
+    setup();
+    let mut app = App::new(None);
+    app.ch = rules::example_character();
+    app.ch["attributes"]["Willpower"]["pts"] = V::Int(1);          // Willpower 2: 8 + 1 = 9 boxes
+    app.ch["attributes"]["Willpower"]["adj"] = V::Int(0);
+    app.ch["attributes"]["Willpower"]["karma"] = V::Int(0);
+    app.after_change();
+    assert_eq!(app.r["attrs"]["Willpower"]["augmented"].int(), 2);
+    assert_eq!(app.r["derived"]["Stun boxes"].int(), 9);
+    let tips = |app: &mut App, page: usize| -> Vec<(String, String)> { app.page = page; let ui = app.page_pass(None);
+        ui.blocks.iter().flat_map(|b| &b.cols).flat_map(|c| &c.panels).flat_map(|p| &p.items).flat_map(|i| &i.cells)
+            .map(|c| (c.text.clone(), c.tip.clone())).collect() };
+    let cond = tips(&mut app, 11);
+    for (t, how) in [("Physical", "8 + Body ÷ 2"), ("Stun", "8 + 1 (Willpower 2 ÷ 2) = 9"), ("Overflow", "Body × 2")] {
+        assert!(cond.iter().any(|(x, tip)| x == t && tip.contains(how)), "Condition page {t}");
+    }
+    let sum = tips(&mut app, 8);
+    assert!(sum.iter().any(|(x, tip)| x == "Stun boxes" && tip.contains("= 9")), "Summary label");
+    // the optional rule (alternative condition monitors): 6 + Willpower = 8, and the hover says so
+    app.ch["gm_rules"].set("alt_monitors", true);
+    app.after_change();
+    assert_eq!(app.r["derived"]["Stun boxes"].int(), 8);
+    let cond = tips(&mut app, 11);
+    assert!(cond.iter().any(|(x, tip)| x == "Stun" && tip.contains("optional rule") && tip.contains("= 8")));
+}

@@ -74,8 +74,15 @@ pub fn page(app: &mut App, ui: &mut Ui) {
             for (label, key, dkey) in tracks {
                 let max = if dkey.is_empty() { r["social_boxes"].int() } else { r["derived"][dkey].int() };
                 let d = n(&app.ch["condition"][key]).int().min(max);
-                ui.strong(label).tip(&format!("{max} boxes"));
+                // hover: how the number of boxes was worked out, with the character's numbers (user's request, Dec 2026)
+                let how = if dkey.is_empty() {
+                    let w = &r["attrs"]["Willpower"]["augmented"];
+                    format!("8 + Willpower ÷ 2, rounded up (optional rule: social condition monitor, Companion p.156)\n8 + {} (Willpower {} ÷ 2) = {max}",
+                            (w.int() + 1) / 2, w.py())
+                } else { r["derived_how"][dkey].py() };
+                ui.strong(label).tip(&how);
                 ui.colored(boxes(d, max), if d >= max && max > 0 { BAD_FG } else { FG }, false);
+                ui.tip_last(&how);
                 let mut v = V::Int(d);
                 if int(ui, &mut v, 0, max, false) { set_c(&mut app.ch, key, v.int()); }
                 if ui.button_e(d > 0, "Clear").clicked() { set_c(&mut app.ch, key, 0); }

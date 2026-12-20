@@ -1931,7 +1931,7 @@ pub(crate) fn summary(app: &mut App, ui: &mut Ui) {
             ui.strong("Derived stats (Core p.67, p.38) · hover a value for how it was worked out");
             ui.grid(false, |ui| {
                 for k in DERIVED {
-                    ui.label(k).tip("Hover over the value to see how it was worked out");
+                    ui.label(k).tip(&r["derived_how"][k].py());          // the label too (user's request, Dec 2026)
                     ui.strong(num(&r["derived"][k])).tip(&r["derived_how"][k].py());          // how it was worked out
                     ui.end_row();
                 }
