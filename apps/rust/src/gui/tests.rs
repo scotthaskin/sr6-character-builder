@@ -2404,7 +2404,7 @@ fn manual_entry_amounts_hidden_in_career() {
     assert!(shown(&mut app));
     let has = |app: &mut App, t: &str| { let ui = app.page_pass(None);
         ui.blocks.iter().flat_map(|b| &b.cols).flat_map(|c| &c.panels).flat_map(|p| &p.items).flat_map(|i| &i.cells).any(|c| c.text.starts_with(t)) };
-    assert!(has(&mut app, "Manual entry") && has(&mut app, "Prime runner"));
+    assert!(has(&mut app, "Manual entry") && has(&mut app, "Prime runner") && has(&mut app, "Maximums:"));
     app.ch["career"]["finished"] = V::Bool(true);
     app.after_change();
     assert!(!shown(&mut app));
@@ -2412,6 +2412,7 @@ fn manual_entry_amounts_hidden_in_career() {
     assert!(!has(&mut app, "Manual entry") && !has(&mut app, "Prime runner") && !has(&mut app, "For a character already in play"));
     // the creation method and the priorities are hidden; metatype, SURGE and Magic / Resonance type are greyed out
     assert!(!has(&mut app, "Creation method") && !has(&mut app, "Priorities") && has(&mut app, "Metatype"));
+    assert!(!has(&mut app, "Maximums:") && !has(&mut app, "Adjustment points by priority"), "the metatype description is hidden");
     let ui = app.page_pass(None);
     let combos: Vec<_> = ui.blocks.iter().flat_map(|b| &b.cols).flat_map(|c| &c.panels).flat_map(|p| &p.items).flat_map(|i| &i.cells)
         .filter(|c| c.kind == crate::gui::ui::K_COMBO).collect();

@@ -160,7 +160,9 @@ pub(crate) fn identity(app: &mut App, ui: &mut Ui) {
         }));
         let m = &dt.metatype[app.ch["metatype"].s()];
         let c = &dt.collective[app.ch["collective"].s()];
-        if m.is_dict() || c.is_dict() {
+        // the metatype / SURGE description (racial qualities, maximums, adjustment points, Karma): help for choosing, hidden once
+        // creation is finished (user's request, Dec 2026)
+        if (m.is_dict() || c.is_dict()) && !career {
             ui.col_s(true, |ui| {
                 if m.is_dict() {
                     ui.para(format!("{} ({}) — racial: {}", m["name"].py(), m["src"].py(), m["racial"].py()));
