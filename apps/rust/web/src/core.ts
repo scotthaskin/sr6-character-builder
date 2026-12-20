@@ -11,7 +11,7 @@ const FG = 0xff1a1a1a;
 export interface Cell {
   kind: number; id: number; text: string; rich: string; value: string; num: number; lo: number; hi: number; on: boolean;
   enabled: boolean; tip: string; w: number; fg: number; bg: number; bold: boolean; italic: boolean; size: number;
-  wrap: boolean; sym: boolean; oi: number; cols: number[]; gcol: number; reveal: boolean;
+  wrap: boolean; sym: boolean; date?: boolean; oi: number; cols: number[]; gcol: number; reveal: boolean;
 }
 export interface Item { stripe: boolean; cells: Cell[]; grid: number; table: boolean; bad: boolean; vert: boolean }
 export interface Panel { title: string; framed: boolean; items: Item[]; popup?: boolean }
@@ -257,10 +257,13 @@ function cell(c: Cell, which: number): VNode {
   const w = c.w > 0 ? `width:${c.w}px` : "";
   switch (c.kind) {
     case K.TEXT: return textCell(c);
-    case K.EDIT:
-      return h("input", { key: `e${c.id}`, attrs: { type: "text", placeholder: c.text, spellcheck: "false", "data-id": String(c.id), ...tip }, style: w,
+    case K.EDIT: {
+      // a date: the browser's date control, unless an older file holds a free-text date (then text, so it isn't lost)
+      const isDate = c.date && (c.value === "" || /^\d{4}-\d{2}-\d{2}$/.test(c.value));
+      return h("input", { key: `${isDate ? "d" : "e"}${c.id}`, attrs: { type: isDate ? "date" : "text", placeholder: c.text, spellcheck: "false", "data-id": String(c.id), ...tip }, style: w,
         props: { value: c.value, disabled: dis }, init: el => { el.addEventListener("input", () => edit(+el.dataset.id!, (el as HTMLInputElement).value));
           if (c.on) setTimeout(() => el.focus(), 0); } });
+    }
     case K.MULTI:
       return h("textarea", { key: `m${c.id}`, attrs: { rows: String(c.num), placeholder: c.text, "data-id": String(c.id) }, props: { value: c.value, disabled: dis },
         init: el => el.addEventListener("input", () => edit(+el.dataset.id!, (el as HTMLTextAreaElement).value)) });

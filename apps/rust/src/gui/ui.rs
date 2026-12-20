@@ -63,6 +63,8 @@ pub struct Cell {
     pub size: f32,
     pub wrap: bool,
     pub sym: bool,
+    /// a text field holding a date: the front end shows a date control (when the value is blank or YYYY-MM-DD)
+    pub date: bool,
     #[serde(skip)]
     pub opts: Rc<Vec<String>>,
     /// index of `opts` in the view's option table (-1: none)
@@ -380,6 +382,8 @@ impl Ui {
     pub fn text_last(&mut self, t: &str) { if let Some(c) = self.last_cell() { c.text = t.to_string(); } }
     pub fn w_last(&mut self, w: f32) { if let Some(c) = self.last_cell() { c.w = w; } }
     /// the text field just added takes the keyboard focus when it appears
+    /// the text field just added holds a date (a date control in the window)
+    pub fn date_last(&mut self) { if let Some(c) = self.last_cell() { if c.kind == K_EDIT { c.date = true; } } }
     pub fn focus_last(&mut self) { if let Some(c) = self.last_cell() { if c.kind == K_EDIT { c.on = true; } } }
 
     /// every cell (tests: find a widget by its text)

@@ -104,14 +104,14 @@ fn contacts(app: &mut App, ui: &mut Ui) {
 fn karma_nuyen(app: &mut App, ui: &mut Ui) {
     app.st.part = 1;
     pages::career(app, ui);
-    if app.st.c_sub2 > 2 { app.st.c_sub2 = 0; }
+    if app.st.c_sub2 > 1 { app.st.c_sub2 = 0; }
     ui.horizontal(|ui| {
-        for (k, t) in ["Karma log", "Nuyen log", "Current ratings"].iter().enumerate() {
+        for (k, t) in ["Karma and nuyen log", "Current ratings"].iter().enumerate() {
             if ui.selectable(app.st.c_sub2 == k, t, app.st.c_sub2 == k).clicked() { app.st.c_sub2 = k; }
         }
     });
     ui.separator();
-    app.st.part = 2 + app.st.c_sub2 as u8;
+    app.st.part = if app.st.c_sub2 == 0 { 2 } else { 4 };
     pages::career(app, ui);
     app.st.part = 0;
 }

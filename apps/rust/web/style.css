@@ -112,10 +112,10 @@ body.classic #std, body:not(.classic) #cls { display: none; }
 .sym { font-size: 15px; letter-spacing: 1px; }
 hr.sep { flex: 1; border: 0; border-top: 1px solid #d0d0d0; margin: 4px 0; }
 
-input[type=text], select, textarea {
+input[type=text], input[type=date], select, textarea {
   height: 28px; border: 1px solid #b8b8b8; border-radius: 4px; background: #fff; padding: 0 7px; outline: none;
 }
-input[type=text]:focus, select:focus, textarea:focus { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+input[type=text]:focus, input[type=date]:focus, select:focus, textarea:focus { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
 input:disabled, select:disabled, textarea:disabled { background: #f0f0f0; color: #8a8a8a; }
 select.ph, option.ph { color: #8a8a8a; }          /* a dropdown's grey placeholder entry ("optional") */
 select.ph option:not(.ph) { color: var(--fg); }

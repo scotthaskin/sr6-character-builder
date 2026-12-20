@@ -2297,8 +2297,62 @@ fn classic_quality_and_magic_trees() {
     click(&mut app, "Add contact");
     assert_eq!(app.ch["contacts"].len(), nc + 1);
     app.menu("ctab:10");
-    click(&mut app, "Nuyen log");
+    click(&mut app, "Current ratings");
     assert_eq!(app.st.c_sub2, 1);
-    click(&mut app, "Add nuyen log entry");
-    assert_eq!(app.ch["career"]["nuyen_log"].len(), 1);
+    click(&mut app, "Karma and nuyen log");
+    click(&mut app, "Add log entry");
+    assert_eq!(app.ch["career"]["karma_log"].len(), 1);
+}
+
+/// the Career page's combined Karma and nuyen log: a line's Karma and nuyen parts are rows of the two logs sharing an entry number;
+/// typing into the missing part adds it, emptying a part of a line that has the other removes it, Work for the Man is one line
+#[test]
+fn combined_karma_and_nuyen_log() {
+    setup();
+    let mut app = App::new(None);
+    app.ch = rules::example_character();          // creation not finished: no spending questions (the log works the same)
+    app.ch["career"]["karma_log"] = l![d!{"date" => "", "reason" => "Old run", "earned" => 5, "type" => "", "what" => "", "from" => "", "to" => "", "override" => ""}];
+    app.ch["career"]["nuyen_log"] = l![d!{"date" => "", "desc" => "Old pay", "income" => 1000, "expense" => ""}];
+    app.after_change();
+    app.mark_saved();
+    app.menu("page:9");
+    // an older file's rows: a line each, Karma log first
+    assert_eq!(pages::log_entries(&app.ch), vec![(Some(0), None), (None, Some(0))]);
+    // the line's cells: date, reason, earned, income, expense, balance, type, what, from, to, auto, override, used, status, remove
+    let line = |app: &mut App, reason: &str| -> Vec<i32> {
+        let ui = app.page_pass(None);
+        let it = ui.blocks.iter().flat_map(|b| &b.cols).flat_map(|c| &c.panels).flat_map(|p| &p.items)
+            .find(|i| i.cells.get(1).map(|c| c.value == reason).unwrap_or(false)).expect("the line").clone();
+        it.cells.iter().map(|c| c.id).collect()
+    };
+    // income typed on the Karma-only line: a nuyen row with the line's entry number
+    let ids = line(&mut app, "Old run");
+    app.event(Ev::Edit(ids[3], "2000".into())); app.view();
+    assert_eq!(app.ch["career"]["nuyen_log"].len(), 2);
+    let e = app.ch["career"]["karma_log"][0]["entry"].int();
+    assert!(e > 0 && app.ch["career"]["nuyen_log"][1]["entry"].int() == e);
+    assert_eq!(app.ch["career"]["nuyen_log"][1]["desc"].s(), "Old run");
+    assert_eq!(pages::log_entries(&app.ch), vec![(Some(0), Some(1)), (None, Some(0))], "the line kept its place");
+    // the reason changed on the line: both parts
+    let ids = line(&mut app, "Old run");
+    app.event(Ev::Edit(ids[1], "Dock job".into())); app.view();
+    assert_eq!(app.ch["career"]["nuyen_log"][1]["desc"].s(), "Dock job");
+    // the Karma part emptied: it goes, the nuyen part stays
+    let ids = line(&mut app, "Dock job");
+    app.event(Ev::Edit(ids[2], "".into())); app.view();
+    assert_eq!(app.ch["career"]["karma_log"].len(), 0);
+    assert_eq!(app.ch["career"]["nuyen_log"].len(), 2);
+    // Add log entry: a new line at the bottom; Work for the Man: one line with both parts
+    click(&mut app, "Add log entry");
+    assert_eq!(pages::log_entries(&app.ch).last(), Some(&(Some(0), None)));
+    pages::convert_done(&mut app, true);
+    app.after_change();
+    let last = *pages::log_entries(&app.ch).last().unwrap();
+    assert!(last.0.is_some() && last.1.is_some(), "{last:?}");
+    // removing a line removes both parts
+    let why = app.ch["career"]["karma_log"][last.0.unwrap()]["reason"].py();
+    let ids = line(&mut app, &why);
+    let (nk, nn) = (app.ch["career"]["karma_log"].len(), app.ch["career"]["nuyen_log"].len());
+    app.event(Ev::Click(ids[14])); app.view();
+    assert_eq!((app.ch["career"]["karma_log"].len(), app.ch["career"]["nuyen_log"].len()), (nk - 1, nn - 1));
 }

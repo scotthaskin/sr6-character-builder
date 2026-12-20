@@ -215,7 +215,7 @@ impl App {
     pub fn log_raise(&mut self, typ: &str, what: &str, to: V, reason: &str, detail: &str) {
         let mut e = d! {"date" => "", "reason" => reason, "earned" => "", "type" => typ, "what" => what, "from" => "", "to" => to, "override" => ""};
         if !detail.is_empty() { e.set("detail", detail); }
-        self.ch["career"]["karma_log"].push(e);
+        pages::log_add(&mut self.ch, Some(e), None);
     }
 
     fn recompute(&mut self) {
@@ -324,8 +324,8 @@ impl App {
     /// row on the logs show where
     pub(crate) fn lock_purchases(&mut self) {
         self.ch["career"].set("purchases", V::list());
-        self.ch["career"]["nuyen_log"].push(crate::d! {"date" => "", "desc" => "Purchases locked", "income" => 0, "expense" => ""});
-        self.ch["career"]["karma_log"].push(crate::d! {"date" => "", "reason" => "Karma spending locked", "earned" => 0, "type" => "", "what" => "", "from" => "", "to" => "", "override" => ""});
+        pages::log_add(&mut self.ch, Some(crate::d! {"date" => "", "reason" => "Karma spending locked", "earned" => 0, "type" => "", "what" => "", "from" => "", "to" => "", "override" => ""}),
+                       Some(crate::d! {"date" => "", "desc" => "Purchases locked", "income" => 0, "expense" => ""}));
         self.after_change();
         self.msg("Purchases and Karma spending locked: they can no longer be undone");
     }

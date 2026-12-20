@@ -38,6 +38,12 @@ pub fn text(ui: &mut Ui, v: &mut V, hint_text: &str, width: f32) -> bool {
     let mut s = if v.is_none() { String::new() } else { v.py() };
     if ui.text_s(&mut s, hint_text, width) { *v = V::Str(s); true } else { false }
 }
+/// A date field bound to a value (YYYY-MM-DD text; older free-text dates stay a text field); returns true when edited
+pub fn date(ui: &mut Ui, v: &mut V) -> bool {
+    let hit = text(ui, v, "", 130.0);
+    ui.date_last();
+    hit
+}
 /// An integer box bound to a value. Returns true when edited.
 pub fn int(ui: &mut Ui, v: &mut V, lo: i64, hi: i64, blank_zero: bool) -> bool {
     let x = ival(v);
