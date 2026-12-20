@@ -213,7 +213,8 @@ pub(crate) fn identity(app: &mut App, ui: &mut Ui) {
             }
         }
     }
-    if manual {
+    // Karma / Total Karma / nuyen now: the starting point of career mode, fixed when creation is finished (then hidden, user's request, Dec 2026)
+    if manual && !career {
         ui.horizontal(|ui| {
             ui.label("Karma now"); int(ui, &mut app.ch["manual_karma"], -9999, 99999, false);
             ui.label("Total Karma earned"); int(ui, &mut app.ch["manual_tke"], 0, 99999, false);

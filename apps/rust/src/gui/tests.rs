@@ -2376,3 +2376,20 @@ fn combined_karma_and_nuyen_log() {
     app.event(Ev::Click(ids[7])); app.view();
     assert_eq!((app.ch["career"]["karma_log"].len(), app.ch["career"]["nuyen_log"].len()), (nk - 1, nn - 1));
 }
+
+/// manual entry's Karma now / Total Karma earned / Nuyen now: shown until creation is finished, then hidden (the values are fixed)
+#[test]
+fn manual_entry_amounts_hidden_in_career() {
+    setup();
+    let mut app = App::new(None);
+    app.ch = rules::example_character();
+    app.ch["manual"] = V::Bool(true);
+    app.after_change();
+    app.menu("page:0");
+    let shown = |app: &mut App| { let ui = app.page_pass(None);
+        ui.blocks.iter().flat_map(|b| &b.cols).flat_map(|c| &c.panels).flat_map(|p| &p.items).flat_map(|i| &i.cells).any(|c| c.text == "Karma now") };
+    assert!(shown(&mut app));
+    app.ch["career"]["finished"] = V::Bool(true);
+    app.after_change();
+    assert!(!shown(&mut app));
+}
