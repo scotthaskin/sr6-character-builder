@@ -91,8 +91,10 @@ pub fn identity_rows(app: &mut App, ui: &mut Ui, generate: bool) {
     // each option's hover text gives its Karma cost (user's request, Dec 2026; "name\u{1f}tip", see the front end's selectNode)
     let colls: Vec<String> = app.az(&[vec![String::new()], dt.collective.keys()].concat()).into_iter()
         .map(|c| if c.is_empty() { c } else { let x = &dt.collective[c.as_str()]; format!("{c}\u{1f}{} Karma · usually {}", x["karma"].py(), x["usual"].py()) }).collect();
+    // metatype, SURGE collective and Magic / Resonance type: locked (greyed out) once creation is finished (user's request, Dec 2026)
+    let locked = app.career();
     ui.label("Metatype");
-    ui.horizontal(|ui| {
+    ui.enabled(!locked, |ui| ui.horizontal(|ui| {
         combo(ui, "meta", &mut app.ch["metatype"], &metas, 300.0);
         if generate && ui.button("Random").tip("A random metatype; with Priority or Sum-to-Ten and a metatype priority chosen, one available at that priority").clicked() {
             let lt = app.ch["priorities"]["metatype"].py();
@@ -109,19 +111,19 @@ pub fn identity_rows(app: &mut App, ui: &mut Ui, generate: bool) {
         ui.text_last("optional");          // the blank entry, in grey (user's request, Dec 2026)
         let cx = &dt.collective[app.ch["collective"].s()];
         if cx.is_dict() { ui.tip_last(&format!("{}: {} Karma (Sixth World Companion p.117)", cx["name"].py(), cx["karma"].py())); }
-    });
+    }));
     ui.end_row();
     let mts = app.az(&[vec![String::new()], rules::magic_types()].concat());
     ui.label("Magic / Resonance type");
     let was = app.ch["magic_type"].py();
     let mut changed = false;
-    ui.horizontal(|ui| {
+    ui.enabled(!locked, |ui| ui.horizontal(|ui| {
         changed = combo(ui, "mtype", &mut app.ch["magic_type"], &mts, 300.0);
         if generate && ui.button("Random").tip("A random Magic / Resonance type (Mundane asks first if there's magic to remove, as when chosen)").clicked() {
             let c: Vec<String> = rules::magic_types().into_iter().filter(|t| *t != was).collect();
             app.ch["magic_type"] = V::from(c[rb(c.len())].as_str()); changed = true;
         }
-    });
+    }));
     if changed {
         if app.ch["magic_type"].s() == "Mundane" {
             app.ch.set("magic_type", was.replace("None", "").as_str());          // put back until confirmed (if there's magic to remove)
@@ -133,6 +135,7 @@ pub fn identity_rows(app: &mut App, ui: &mut Ui, generate: bool) {
         }
     }
     ui.end_row();
+    if locked { return; }          // the creation method: hidden once creation is finished (user's request, Dec 2026)
     ui.label("Creation method");
     ui.enabled(!manual, |ui| ui.horizontal(|ui| {
         combo(ui, "method", &mut app.ch["method"], &strs(&rules::METHODS), 300.0);
@@ -190,15 +193,15 @@ pub(crate) fn identity(app: &mut App, ui: &mut Ui) {
             if k % 3 == 2 { ui.end_row(); }
         }
     });
+    // prime runner and manual entry: creation choices, hidden once creation is finished (user's request, Dec 2026; the values stay in the file and still count)
+    if !career {
     ui.horizontal(|ui| {          // prime runner (Core p.63)
-        ui.enabled(!career, |ui| {
-            check(ui, &mut app.ch["prime"], "Prime runner (Core p.63): starting Karma");
-            let prime = app.ch["prime"].truthy();
-            if app.ch["prime_karma"].blank() && prime { app.ch["prime_karma"] = V::Int(100); }
-            ui.enabled(prime, |ui| { let mut v = if app.ch["prime_karma"].blank() { V::Int(100) } else { app.ch["prime_karma"].clone() };
-                if int(ui, &mut v, 0, 9999, false) { app.ch["prime_karma"] = v; } });
-        });
-        if !career { ui.hint("instead of 50 (the default 100 doubles it, as the book says; change it if your table uses another amount)"); }
+        check(ui, &mut app.ch["prime"], "Prime runner (Core p.63): starting Karma");
+        let prime = app.ch["prime"].truthy();
+        if app.ch["prime_karma"].blank() && prime { app.ch["prime_karma"] = V::Int(100); }
+        ui.enabled(prime, |ui| { let mut v = if app.ch["prime_karma"].blank() { V::Int(100) } else { app.ch["prime_karma"].clone() };
+            if int(ui, &mut v, 0, 9999, false) { app.ch["prime_karma"] = v; } });
+        ui.hint("instead of 50 (the default 100 doubles it, as the book says; change it if your table uses another amount)");
     });
     ui.separator();
     let mut man = app.ch["manual"].clone();
@@ -213,19 +216,20 @@ pub(crate) fn identity(app: &mut App, ui: &mut Ui) {
             }
         }
     }
-    // Karma / Total Karma / nuyen now: the starting point of career mode, fixed when creation is finished (then hidden, user's request, Dec 2026)
-    if manual && !career {
+    // Karma / Total Karma / nuyen now: the starting point of career mode, fixed when creation is finished
+    if manual {
         ui.horizontal(|ui| {
             ui.label("Karma now"); int(ui, &mut app.ch["manual_karma"], -9999, 99999, false);
             ui.label("Total Karma earned"); int(ui, &mut app.ch["manual_tke"], 0, 99999, false);
             ui.label("Nuyen now"); if let Some(v) = ui.spin_w(ival(&app.ch["manual_nuyen"]), -99_999_999, 999_999_999, false, 140.0) { app.ch["manual_nuyen"] = V::Int(v); }
         });
     }
-    if !career {
-        ui.hint("For a character already in play: type attribute ratings and skill ranks on their pages (points and creation Karma are ignored), and enter the \
-                  Karma, Total Karma and nuyen the character has now. Priorities, points, budgets and creation limits aren't checked. Then set Creation finished on \
-                  the Career page and log play from there.");
+    ui.hint("For a character already in play: type attribute ratings and skill ranks on their pages (points and creation Karma are ignored), and enter the \
+              Karma, Total Karma and nuyen the character has now. Priorities, points, budgets and creation limits aren't checked. Then set Creation finished on \
+              the Career page and log play from there.");
     }
+    // the priorities: hidden once creation is finished (user's request, Dec 2026; they no longer change anything)
+    if career { return; }
     ui.separator();
     ui.heading("Priorities");
     let pb = app.ch["method"].s() == "Point Buy";
@@ -299,7 +303,7 @@ pub(crate) fn attributes(app: &mut App, ui: &mut Ui) {
         // column order: user's request, Dec 2026; in play the creation points columns aren't shown (user's request, Dec 2026)
         for h in ["Attribute", "Augmented Rating", "Rating", "Effective Max", "Attribute pts", "Metatype Adj pts", "Karma ranks", "Max Mod",
                   "Aug bonus", "Metatype Max", "Base", "Karma cost", "Other bonus", "Status"] {
-            if career && (h == "Attribute pts" || h == "Metatype Adj pts" || h == "Karma ranks") { continue; }
+            if career && (h == "Attribute pts" || h == "Metatype Adj pts" || h == "Karma ranks" || h == "Karma cost") { continue; }
             ui.strong(h);
         }
         ui.end_row();
@@ -329,7 +333,7 @@ pub(crate) fn attributes(app: &mut App, ui: &mut Ui) {
             ui.label(if pm { num(&aa["aug"]) } else { String::new() });
             ui.label(num(&aa["meta_max"]));
             ui.label(num(&aa["base"]));
-            ui.label(num(&aa["karma_cost"]));
+            if !career { ui.label(num(&aa["karma_cost"])); }          // creation Karma: not shown in play (user's request, Dec 2026)
             if pm { int(ui, &mut app.ch["attributes"][a.as_str()]["other"], -10, 10, false); } else { ui.label(""); }
             let st = aa["status"].s();
             ui.status(st);
@@ -453,6 +457,7 @@ pub(crate) fn skills(app: &mut App, ui: &mut Ui) {
         // column order: user's request, Dec 2026 (rank, specialization and pools first; how it was bought after)
         let mut hs = vec!["Skill", "Rank", "Specialization", "Dice pool", "Pool w/ spec", "Linked", "Attribute",
                           "Untrained?", "Karma cost", "Augmented by"];
+        if career { hs.retain(|h| *h != "Karma cost"); }          // creation Karma: not shown in play (user's request, Dec 2026)
         if !career { for (k, h) in ["Skill pts", "Karma +ranks", "Spec paid with"].into_iter().enumerate() { hs.insert(5 + k, h); } }          // creation only (user's request, Dec 2026)
         if career { hs.push("Career specialization / expertise"); }
         hs.push("Status");
@@ -497,7 +502,7 @@ pub(crate) fn skills(app: &mut App, ui: &mut Ui) {
             ui.label(s["linked"].py());
             ui.label(num(&x["attr"]));
             ui.label(if s["untrained"].truthy() { "Yes" } else { "No" });
-            ui.label(num(&x["karma_cost"]));
+            if !career { ui.label(num(&x["karma_cost"])); }
             ui.label(x["augmented_by"].py());
             if career {
                 let cs = &r["career"]["skills"][nm.as_str()];
@@ -777,7 +782,8 @@ pub(crate) fn contacts(app: &mut App, ui: &mut Ui) {
             else { "Spend all Charisma × 6 contact points at creation (Core p.67): Connection + Loyalty = points, neither rating above Charisma. Every contact needs a name, a role, and Connection and Loyalty of at least 1." });
     let mut del = None;
     ui.grid(true, |ui| {
-        for h in ["Name", "Role", "Connection", "Loyalty", "Points", "Status", ""] { ui.strong(h); }
+        // contact points are a creation budget: the Points column isn't shown in play (user's request, Dec 2026)
+        for h in ["Name", "Role", "Connection", "Loyalty", "Points", "Status", ""] { if !(career && h == "Points") { ui.strong(h); } }
         ui.end_row();
         for i in 0..app.ch["contacts"].len() {
             let c = &mut app.ch["contacts"][i];
@@ -785,7 +791,7 @@ pub(crate) fn contacts(app: &mut App, ui: &mut Ui) {
             text(ui, &mut c["role"], "Fixer, Street doc…", 220.0);
             int(ui, &mut c["connection"], 0, 12, false);
             int(ui, &mut c["loyalty"], 0, 6, false);
-            ui.label(num(&r["contacts"][i]["points"]));
+            if !career { ui.label(num(&r["contacts"][i]["points"])); }
             ui.status(r["contacts"][i]["status"].s());
             if ui.button(X).tip("Remove").clicked() { del = Some(i); }
             ui.end_row();
@@ -905,7 +911,7 @@ pub(crate) fn magic(app: &mut App, ui: &mut Ui) {
             ui.strong("Overview");
             ui.grid(false, |ui| {
                 ui.label("Magic / Resonance type"); ui.strong(if app.ch["magic_type"].truthy() { app.ch["magic_type"].py() } else { rules::DASH.into() }); ui.end_row();
-                ui.label("Priority rating (free picks)"); ui.label(num(&r["magic_priority_rating"])); ui.end_row();
+                if !app.career() { ui.label("Priority rating (free picks)"); ui.label(num(&r["magic_priority_rating"])); ui.end_row(); }          // creation only (user's request, Dec 2026)
                 ui.label("Current rating after Essence"); ui.label(num(&r["magic_after_essence"])); ui.end_row();
                 ui.label("Tradition (magicians)"); combo(ui, "trad", &mut app.ch["magic"]["tradition"], &[vec![String::new()], strs(&rules::TRADITIONS)].concat(), 260.0); ui.end_row();
                 ui.label("Drain pool (WIL + tradition attr.)"); ui.label(cell(&r["drain_pool"])); ui.end_row();
@@ -1118,7 +1124,8 @@ pub(crate) fn gear(app: &mut App, ui: &mut Ui) {
                 if let Some(l_) = ui.dropdown(&cur, Rc::new(labels), 200.0, false) {
                     if let Some((_, v)) = types.iter().find(|(x, _)| *x == l_) { app.st.g_type = v.clone(); }
                 }
-                ui.checkbox(&mut app.st.g_avail, "Avail ≤ 6 only");
+                // the creation limit (Avail 6, Core p.68): gear bought in play isn't held to it, so the filter isn't shown (user's request, Dec 2026)
+                if app.career() { app.st.g_avail = false; } else { ui.checkbox(&mut app.st.g_avail, "Avail ≤ 6 only"); }
             });
             let words: Vec<String> = app.st.g_search.to_lowercase().split_whitespace().map(String::from).collect();
             // the tree as list rows: tabs, areas (click to open / close), items (click to pick, double-click to add)

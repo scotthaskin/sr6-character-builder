@@ -1808,7 +1808,7 @@ fn random_name_and_undo() {
         app.page = p;
         let ui = shown(&mut app);
         assert!(!ui.cells().iter().any(|c| c.text == "Undo"), "page {p}: no Undo");
-        assert_eq!(ui.cells().iter().filter(|c| c.text == "Random" && c.id != 0).count(), if p == 0 { 0 } else { 5 }, "page {p}");
+        assert_eq!(ui.cells().iter().filter(|c| c.text == "Random" && c.id != 0).count(), if p == 0 { 0 } else { 4 }, "page {p}");          // the Generate page: no method row in play
     }
 }
 
@@ -2059,6 +2059,19 @@ fn attributes_columns_and_bad_rows() {
         let st = r["cells"].as_array().unwrap().last().unwrap()["text"].as_str().unwrap();
         assert_eq!(r["bad"].as_bool() == Some(true), !st.is_empty() && st != rules::DASH && !st.starts_with("OK"), "{st}");
     }
+    // in play: the creation columns (points, Karma ranks, Karma cost) aren't shown, on the Skills page either
+    app.ch["career"]["finished"] = V::Bool(true);
+    app.after_change();
+    let rows = items(&mut app);
+    let head: Vec<&str> = rows[0]["cells"].as_array().unwrap().iter().map(|c| c["text"].as_str().unwrap()).collect();
+    assert_eq!(head, ["Attribute", "Augmented Rating", "Rating", "Effective Max", "Max Mod", "Aug bonus", "Metatype Max", "Base", "Other bonus", "Status"]);
+    assert!(rows[1..].iter().all(|r| r["cells"].as_array().unwrap().len() == head.len()));
+    app.menu("page:2");
+    let rows = items(&mut app);
+    let head: Vec<&str> = rows[0]["cells"].as_array().unwrap().iter().map(|c| c["text"].as_str().unwrap()).collect();
+    assert!(!head.contains(&"Karma cost") && !head.contains(&"Karma +ranks") && head.contains(&"Augmented by"), "{head:?}");
+    let g = rows[0]["grid"].clone();
+    assert!(rows[1..].iter().filter(|r| r["grid"] == g).all(|r| r["cells"].as_array().unwrap().len() == head.len()), "cells match the headers");
 }
 
 #[test]
@@ -2389,7 +2402,23 @@ fn manual_entry_amounts_hidden_in_career() {
     let shown = |app: &mut App| { let ui = app.page_pass(None);
         ui.blocks.iter().flat_map(|b| &b.cols).flat_map(|c| &c.panels).flat_map(|p| &p.items).flat_map(|i| &i.cells).any(|c| c.text == "Karma now") };
     assert!(shown(&mut app));
+    let has = |app: &mut App, t: &str| { let ui = app.page_pass(None);
+        ui.blocks.iter().flat_map(|b| &b.cols).flat_map(|c| &c.panels).flat_map(|p| &p.items).flat_map(|i| &i.cells).any(|c| c.text.starts_with(t)) };
+    assert!(has(&mut app, "Manual entry") && has(&mut app, "Prime runner"));
     app.ch["career"]["finished"] = V::Bool(true);
     app.after_change();
     assert!(!shown(&mut app));
+    // the manual entry and prime runner choices are hidden too (user's request, Dec 2026)
+    assert!(!has(&mut app, "Manual entry") && !has(&mut app, "Prime runner") && !has(&mut app, "For a character already in play"));
+    // the creation method and the priorities are hidden; metatype, SURGE and Magic / Resonance type are greyed out
+    assert!(!has(&mut app, "Creation method") && !has(&mut app, "Priorities") && has(&mut app, "Metatype"));
+    let ui = app.page_pass(None);
+    let combos: Vec<_> = ui.blocks.iter().flat_map(|b| &b.cols).flat_map(|c| &c.panels).flat_map(|p| &p.items).flat_map(|i| &i.cells)
+        .filter(|c| c.kind == crate::gui::ui::K_COMBO).collect();
+    assert!(combos.len() >= 3 && combos.iter().take(3).all(|c| !c.enabled), "metatype, SURGE, Magic / Resonance type locked");
+    // contacts' Points column, the magic overview's priority rating and the gear catalog's Avail 6 filter aren't shown in play
+    for (p, t) in [(4, "Points"), (5, "Priority rating (free picks)"), (6, "Avail ≤ 6 only")] {
+        app.page = p;
+        assert!(!has(&mut app, t), "page {p}: {t}");
+    }
 }
