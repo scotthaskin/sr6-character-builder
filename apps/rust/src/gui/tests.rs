@@ -2297,9 +2297,9 @@ fn classic_quality_and_magic_trees() {
     click(&mut app, "Add contact");
     assert_eq!(app.ch["contacts"].len(), nc + 1);
     app.menu("ctab:10");
-    click(&mut app, "Current ratings");
+    click(&mut app, "Spent on other pages");
     assert_eq!(app.st.c_sub2, 1);
-    click(&mut app, "Karma and nuyen log");
+    click(&mut app, "Karma and Nuyen log");
     click(&mut app, "Add log entry");
     assert_eq!(app.ch["career"]["karma_log"].len(), 1);
 }
@@ -2318,7 +2318,7 @@ fn combined_karma_and_nuyen_log() {
     app.menu("page:9");
     // an older file's rows: a line each, Karma log first
     assert_eq!(pages::log_entries(&app.ch), vec![(Some(0), None), (None, Some(0))]);
-    // the line's cells: date, reason, earned, income, expense, balance, type, what, from, to, auto, override, used, status, remove
+    // the line's cells: date, reason, Karma earned, Karma spent, income, expense, status, remove
     let line = |app: &mut App, reason: &str| -> Vec<i32> {
         let ui = app.page_pass(None);
         let it = ui.blocks.iter().flat_map(|b| &b.cols).flat_map(|c| &c.panels).flat_map(|p| &p.items)
@@ -2327,7 +2327,7 @@ fn combined_karma_and_nuyen_log() {
     };
     // income typed on the Karma-only line: a nuyen row with the line's entry number
     let ids = line(&mut app, "Old run");
-    app.event(Ev::Edit(ids[3], "2000".into())); app.view();
+    app.event(Ev::Edit(ids[4], "2000".into())); app.view();
     assert_eq!(app.ch["career"]["nuyen_log"].len(), 2);
     let e = app.ch["career"]["karma_log"][0]["entry"].int();
     assert!(e > 0 && app.ch["career"]["nuyen_log"][1]["entry"].int() == e);
@@ -2345,6 +2345,26 @@ fn combined_karma_and_nuyen_log() {
     // Add log entry: a new line at the bottom; Work for the Man: one line with both parts
     click(&mut app, "Add log entry");
     assert_eq!(pages::log_entries(&app.ch).last(), Some(&(Some(0), None)));
+    // Karma spent typed on a line: an amount ("Other" with the amount as its cost)
+    app.ch["career"]["karma_log"][0].set("reason", "Bribe");
+    app.after_change();
+    let ids = line(&mut app, "Bribe");
+    app.event(Ev::Edit(ids[3], "3".into())); app.view();
+    assert_eq!((app.ch["career"]["karma_log"][0]["type"].s(), app.ch["career"]["karma_log"][0]["override"].int()), ("Other", 3));
+    // a raise from another page: its reason says what was bought; it's listed read-only under "Spent on other pages", not in the log
+    app.log_raise("Attribute", "Body", V::Int(7), "Raised on the Attributes page", "");
+    app.after_change();
+    let k = app.ch["career"]["karma_log"].len() - 1;
+    assert_eq!(app.ch["career"]["karma_log"][k]["reason"].s(), "Body to 7: Raised on the Attributes page");
+    let ui = app.page_pass(None);
+    let items: Vec<_> = ui.blocks.iter().flat_map(|b| &b.cols).flat_map(|c| &c.panels).flat_map(|p| &p.items).cloned().collect();
+    assert!(!items.iter().any(|i| i.cells.iter().any(|c| c.value.starts_with("Body to 7"))), "not an editable line");
+    let it = items.iter().find(|i| i.cells.get(1).map(|c| c.text.starts_with("Body to 7")).unwrap_or(false)).expect("listed read-only");
+    assert!(it.cells.iter().all(|c| c.kind == crate::gui::ui::K_TEXT));
+    assert_eq!((it.cells[2].text.as_str(), it.cells[3].text.as_str()), ("Attributes", "-35"));
+    assert!(!items.iter().any(|i| i.cells.iter().any(|c| c.text.starts_with("Current ratings"))));
+    app.ch["career"]["karma_log"].lm().remove(k);
+    app.after_change();
     pages::convert_done(&mut app, true);
     app.after_change();
     let last = *pages::log_entries(&app.ch).last().unwrap();
@@ -2353,6 +2373,6 @@ fn combined_karma_and_nuyen_log() {
     let why = app.ch["career"]["karma_log"][last.0.unwrap()]["reason"].py();
     let ids = line(&mut app, &why);
     let (nk, nn) = (app.ch["career"]["karma_log"].len(), app.ch["career"]["nuyen_log"].len());
-    app.event(Ev::Click(ids[14])); app.view();
+    app.event(Ev::Click(ids[7])); app.view();
     assert_eq!((app.ch["career"]["karma_log"].len(), app.ch["career"]["nuyen_log"].len()), (nk - 1, nn - 1));
 }

@@ -354,7 +354,7 @@ fn buy(app: &mut App, d: &V, s: &Summary, pay_nuyen: f64, karma: i64, career: bo
     }
     if career && karma > 0 {
         super::pages::log_add(&mut app.ch, Some(d! {"date" => "", "reason" => format!("Custom cyberdeck {n}: parts paid with Karma (Hack & Slash p.35)"),
-            "earned" => "", "type" => "Other", "what" => "", "from" => "", "to" => "", "override" => karma}), None);
+            "earned" => "", "type" => "Other", "what" => "", "from" => "", "to" => "", "override" => karma, "from_page" => "Gear (custom deck)"}), None);
     }
     if career { app.preconfirmed = true; }          // the dialog showed the price
     app.msg(&format!("Bought {n}: {} parts{}", s.rows.len(), if karma > 0 { format!(", {karma} Karma") } else { String::new() }));

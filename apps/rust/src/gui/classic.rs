@@ -106,7 +106,7 @@ fn karma_nuyen(app: &mut App, ui: &mut Ui) {
     pages::career(app, ui);
     if app.st.c_sub2 > 1 { app.st.c_sub2 = 0; }
     ui.horizontal(|ui| {
-        for (k, t) in ["Karma and nuyen log", "Current ratings"].iter().enumerate() {
+        for (k, t) in ["Karma and Nuyen log", "Spent on other pages"].iter().enumerate() {
             if ui.selectable(app.st.c_sub2 == k, t, app.st.c_sub2 == k).clicked() { app.st.c_sub2 = k; }
         }
     });

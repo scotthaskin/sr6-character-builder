@@ -213,6 +213,10 @@ impl App {
 
     /// Karma log entry for a purchase made on another page (the log works out the cost); detail names a specialization
     pub fn log_raise(&mut self, typ: &str, what: &str, to: V, reason: &str, detail: &str) {
+        // the reason names what was bought (the log shows only the amounts)
+        let thing = if what.is_empty() { typ.to_string() } else { what.to_string() };
+        let to_part = if to.truthy() && !matches!(typ, "Positive quality" | "Remove negative quality") { format!(" to {}", to.py()) } else { String::new() };
+        let reason = if reason.starts_with("Specialization:") || reason.starts_with("Expertise:") { format!("{what} {reason}") } else { format!("{thing}{to_part}: {reason}") };
         let mut e = d! {"date" => "", "reason" => reason, "earned" => "", "type" => typ, "what" => what, "from" => "", "to" => to, "override" => ""};
         if !detail.is_empty() { e.set("detail", detail); }
         pages::log_add(&mut self.ch, Some(e), None);
@@ -324,8 +328,8 @@ impl App {
     /// row on the logs show where
     pub(crate) fn lock_purchases(&mut self) {
         self.ch["career"].set("purchases", V::list());
-        pages::log_add(&mut self.ch, Some(crate::d! {"date" => "", "reason" => "Karma spending locked", "earned" => 0, "type" => "", "what" => "", "from" => "", "to" => "", "override" => ""}),
-                       Some(crate::d! {"date" => "", "desc" => "Purchases locked", "income" => 0, "expense" => ""}));
+        pages::log_add(&mut self.ch, Some(crate::d! {"date" => "", "reason" => "Karma spending locked", "earned" => 0, "type" => "", "what" => "", "from" => "", "to" => "", "override" => "", "from_page" => "Lock"}),
+                       Some(crate::d! {"date" => "", "desc" => "Purchases locked", "income" => 0, "expense" => "", "from_page" => "Lock"}));
         self.after_change();
         self.msg("Purchases and Karma spending locked: they can no longer be undone");
     }

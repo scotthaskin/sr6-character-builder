@@ -1739,7 +1739,7 @@ pub fn price_done(app: &mut App, then: PriceThen, amount: i64) {
             let desc = format!("{}{}", if amount != 0 { format!("Sold {name}") } else { format!("Traded / gave away / lost {name}") },
                                if paid.truthy() { format!(" (bought in play for {})", money(&paid)) } else { String::new() });
             log_add(&mut app.ch, None, Some(d! {"date" => "", "desc" => desc, "income" => if amount != 0 { V::Int(amount) } else { V::from("") },
-                                                "expense" => if paid.truthy() { paid } else { V::from("") }}));
+                                                "expense" => if paid.truthy() { paid } else { V::from("") }, "from_page" => "Gear"}));
             gone.sort_unstable_by(|a, b| b.cmp(a));
             for k in gone { app.ch["gear"].lm().remove(k); }
             app.st.o_sel = None;
@@ -1949,7 +1949,6 @@ pub(crate) fn summary(app: &mut App, ui: &mut Ui) {
 // ============================================================================================== Career
 pub(crate) fn career(app: &mut App, ui: &mut Ui) {
     let r = app.r.clone();
-    let dt = rules::data();
     let fin = app.career();
     let c = &r["career"];
     let part = app.st.part;          // the classic interface draws the page in parts (0: all)
@@ -2001,11 +2000,11 @@ pub(crate) fn career(app: &mut App, ui: &mut Ui) {
         }));
     });
     }
-    if p_karma {          // the combined Karma and nuyen log (part 2; 3 is no longer used)
     // one log for Karma and nuyen (user's request, Dec 2026): a line has a Karma part, a nuyen part or both. Saved as the two logs
     // as before, a line's rows sharing an "entry" number (log_entries()), so the rules, the spreadsheet and older files are unchanged.
-    ui.strong("Karma and nuyen log");
-    ui.hint("Fill in the Karma part, the nuyen part or both on a line (e.g. a run's pay: Karma earned and nuyen income). Date and reason are shared.");
+    ui.strong("Karma and Nuyen log");
+    ui.hint("What came in and went out: fill in Karma, nuyen or both on a line (e.g. a run's pay, a bribe). What's bought or sold on the other \
+              pages is listed below it (Spent on other pages).");
     fn numfield(ui: &mut Ui, v: &mut V, hint_: &str) -> bool {
         let mut s = if v.is_none() { String::new() } else { v.py() };
         if ui.text_s(&mut s, hint_, 60.0) {
@@ -2014,23 +2013,28 @@ pub(crate) fn career(app: &mut App, ui: &mut Ui) {
             true
         } else { false }
     }
-    let types = app.az(&[vec![String::new()], rules::adv_types()].concat());
-    let entries = log_entries(&app.ch);
+    // two lists (user's request, Dec 2026): this log only adds or takes away Karma and nuyen; what the other pages spend is listed below, read-only
+    let all_entries = log_entries(&app.ch);
+    let page_line = |ch: &V, (k, nn): (Option<usize>, Option<usize>)| k.is_some_and(|k| is_page_spend(&ch["career"]["karma_log"][k], true))
+        || nn.is_some_and(|n| is_page_spend(&ch["career"]["nuyen_log"][n], false));
+    let entries: Vec<(Option<usize>, Option<usize>)> = all_entries.iter().copied().filter(|&e| !page_line(&app.ch, e)).collect();
+    let spends: Vec<(Option<usize>, Option<usize>)> = all_entries.iter().copied().filter(|&e| page_line(&app.ch, e)).collect();
+    if p_karma {          // the Karma and Nuyen log (part 2)
     let mut del: Option<(Option<usize>, Option<usize>)> = None;
     let mut edited = false;
     let mut add_k: Vec<(usize, V)> = vec![];          // a Karma part for the line whose nuyen row is .0
     let mut add_n: Vec<(usize, V)> = vec![];          // a nuyen part for the line whose Karma row is .0
     ui.grid(true, |ui| {
-        // what came in and went out first (Karma earned, income, expense, balance), then the Karma spending details
-        for h in ["Date", "Run / reason", "Karma earned", "Income", "Expense", "Balance", "Spend on", "What (attribute, skill, quality…)", "From", "To", "Cost (auto)",
-                  "Cost override", "Cost used", "Status", ""] { ui.strong(h); }
+        // only what came in and went out (user's request, Dec 2026): what a Karma line bought (Spend on, What, From, To) stays in the row,
+        // written by the page it was bought on, and isn't shown as columns
+        for h in ["Date", "Run / reason", "Karma earned", "Karma spent", "Income", "Expense", "Status", ""] { ui.strong(h); }
         ui.end_row();
         for &(k, nn) in &entries {
             // date and reason: shared by the line's parts
             let src = match k { Some(k) => app.ch["career"]["karma_log"][k].clone(), None => app.ch["career"]["nuyen_log"][nn.unwrap()].clone() };
             let mut when = src["date"].clone();
             let mut why = if k.is_some() { src["reason"].clone() } else { src["desc"].clone() };
-            if date(ui, &mut when) | text(ui, &mut why, "", 190.0) {
+            if date(ui, &mut when) | text(ui, &mut why, "", 300.0) {
                 edited = true;
                 if let Some(k) = k { let e = &mut app.ch["career"]["karma_log"][k]; e.set("date", when.clone()); e.set("reason", why.clone()); }
                 if let Some(n) = nn { let e = &mut app.ch["career"]["nuyen_log"][n]; e.set("date", when.clone()); e.set("desc", why.clone()); }
@@ -2039,24 +2043,27 @@ pub(crate) fn career(app: &mut App, ui: &mut Ui) {
             let rr = k.map(|k| c["karma_rows"][k].clone()).unwrap_or(V::None);
             let mut e = match k { Some(k) => app.ch["career"]["karma_log"][k].clone(), None => blank_karma_row() };
             let mut hit = numfield(ui, &mut e["earned"], "");
+            // Karma spent: a purchase made on another page has its cost worked out (fixed here); any other line takes an amount
+            let typ = e["type"].py();
+            if k.is_some() && !typ.is_empty() && typ != "Other" {
+                let bought = format!("{typ}{}{}: {} Karma (Core p.68-69)", if e["what"].truthy() { format!(" {}", e["what"].py()) } else { String::new() },
+                                     if e["to"].truthy() { format!(", {} → {}", num(&rr["from"]), e["to"].py()) } else { String::new() }, num(&rr["used"]));
+                ui.strong(num(&rr["used"])).tip(&bought);
+            } else {
+                let mut spent = e["override"].clone();
+                if numfield(ui, &mut spent, "") {
+                    hit = true;
+                    e.set("type", if spent.is_none() || spent.py().is_empty() { "" } else { "Other" });
+                    e.set("override", spent);
+                }
+            }
             // the nuyen part
             let mut ne = match nn { Some(n) => app.ch["career"]["nuyen_log"][n].clone(), None => blank_nuyen_row() };
             let mut n_hit = numfield(ui, &mut ne["income"], "");
             n_hit |= numfield(ui, &mut ne["expense"], "");
-            ui.label(match nn { Some(n) => money(&c["nuyen_running"][n]), None => String::new() });
-            hit |= combo(ui, ("ktype", k), &mut e["type"], &types, 150.0);
-            let opts: Vec<String> = match e["type"].s() {
-                "Attribute" => dt.all_attrs.clone(), "Active skill" => dt.skills.l().iter().map(|s| s["name"].py()).collect(),
-                "Positive quality" => dt.data["qualities"].l().iter().filter(|q| q["type"].s() == "Positive").map(|q| q["name"].py()).collect(),
-                "Remove negative quality" => dt.data["qualities"].l().iter().filter(|q| q["type"].s() == "Negative").map(|q| q["name"].py()).collect(),
-                "Spell" => dt.data["spells"].l().iter().map(|s| s["name"].py()).collect(), "Complex form" => dt.data["forms"].l().iter().map(|f| f["name"].py()).collect(),
-                _ => vec![] };
-            hit |= if opts.is_empty() { text(ui, &mut e["what"], "", 210.0) } else { combo_edit(ui, ("kwhat", k), &mut e["what"], &app_az(&opts), 210.0) };
-            hit |= numfield(ui, &mut e["from"], &num(&rr["from"]));
-            hit |= numfield(ui, &mut e["to"], "");
-            ui.label(if k.is_some() { num(&rr["auto"]) } else { String::new() });
-            hit |= numfield(ui, &mut e["override"], "");
-            if k.is_some() { ui.strong(num(&rr["used"])); ui.status(rr["status"].s()); } else { ui.label(""); ui.label(""); }
+            // a problem with a Karma purchase (e.g. above the attribute's maximum); nothing when all is well
+            let st = rr["status"].py();
+            if k.is_some() && !(st.is_empty() || st == "OK" || st == "None" || st == rules::DASH) { ui.status(&st); } else { ui.label(""); }
             if hit {
                 edited = true;
                 match k { Some(k) => app.ch["career"]["karma_log"][k] = e, None => { e.set("date", when.clone()); e.set("reason", why.clone()); add_k.push((nn.unwrap(), e)); } }
@@ -2102,32 +2109,73 @@ pub(crate) fn career(app: &mut App, ui: &mut Ui) {
     }
     ui.horizontal(|ui| {
         if ui.button("Add log entry").tip("A new line: fill in its Karma part, its nuyen part or both").clicked() { log_add(&mut app.ch, Some(blank_karma_row()), None); }
-        undo_spend(app, ui, "karma");
-        undo_spend(app, ui, "nuyen");
         if ui.button_e(fin, "Work for the Man / Work for the People…")
             .tip("Career mode: trade 1 Karma for 2,000¥ or 2,000¥ for 1 Karma, once between adventures (Missions Guide p.20)").clicked() {
             app.dialogs.push(Dlg::Convert { to_nuyen: true });
         }
     });
     }
-    if p_rat {
-    ui.strong("Current ratings (creation value + Karma log)");
+    if p_rat {          // spent on other pages (part 4)
+    // what the other pages spent (and gear sold): read-only here; undone with the Undo buttons
+    ui.strong("Spent on other pages");
+    ui.hint("Read-only: Karma and nuyen used on the other pages, and what for. Change them where they were bought (or undo the last one here).");
+    let mut tot_k = V::Int(0);
+    let mut tot_n = V::Int(0);
     ui.grid(true, |ui| {
-        for h in ["Attribute / skill", "Creation", "Current", "Augmented / dice pool"] { ui.strong(h); }
+        for h in ["Date", "What for", "Page", "Karma", "Nuyen", "Status"] { ui.strong(h); }
         ui.end_row();
-        for a in &dt.all_attrs {
-            let x = &c["attrs"][a.as_str()];
-            ui.strong(a).tip(&attr_tip(a)); ui.label(num(&x["creation"])); ui.strong(num(&x["current"])); ui.label(num(&x["augmented"])); ui.end_row();
+        for &(k, nn) in &spends {
+            let (row, kr) = match k { Some(k) => (app.ch["career"]["karma_log"][k].clone(), c["karma_rows"][k].clone()), None => (app.ch["career"]["nuyen_log"][nn.unwrap()].clone(), V::None) };
+            ui.label(row["date"].py());
+            ui.label(if k.is_some() { row["reason"].py() } else { row["desc"].py() });
+            ui.label(spend_page(&row));
+            let karma = match k { Some(_) => n(&row["earned"]) - &kr["used"], None => V::Int(0) };
+            let nuyen = match nn { Some(nj) => { let x = &app.ch["career"]["nuyen_log"][nj]; n(&x["income"]) - n(&x["expense"]) } None => V::Int(0) };
+            ui.label(if karma.truthy() { num(&karma) } else { String::new() });
+            ui.label(if nuyen.truthy() { money(&nuyen) } else { String::new() });
+            let st = kr["status"].py();
+            if !(st.is_empty() || st == "OK" || st == "None" || st == rules::DASH) { ui.status(&st); } else { ui.label(""); }
+            tot_k = &tot_k + &karma; tot_n = &tot_n + &nuyen;
+            ui.end_row();
         }
-        for s in dt.skills.l() {
-            let x = &c["skills"][s["name"].s()];
-            ui.label(s["name"].py()).tip(&skill_tip(s)); ui.label(num(&x["creation"])); ui.strong(num(&x["current"])); ui.label(num(&x["pool"])); ui.end_row();
+        // gear bought in play (Gear page): what was paid, or the book price
+        for (i, g) in app.ch["gear"].l().iter().enumerate() {
+            let rg = &r["gear"][i];
+            if !(g["in_play"].truthy() && fin && rg["found"].truthy()) { continue; }
+            let cost = if g["paid"].blank() { rg["total"].clone() } else { n(&g["paid"]) };
+            let mut what = format!("Bought {}", g["name"].py());
+            if g["label"].truthy() { what = format!("{what} \u{201c}{}\u{201d}", g["label"].py()); }
+            if n(&g["qty"]) > 1 { what = format!("{what} ×{}", num(&g["qty"])); }
+            ui.label(""); ui.label(what); ui.label("Gear"); ui.label("");
+            ui.label(if cost.truthy() { money(&(V::Int(0) - &cost)) } else { String::new() }); ui.label("");
+            tot_n = &tot_n - &cost;
+            ui.end_row();
         }
+    });
+    if spends.is_empty() && !app.ch["gear"].l().iter().any(|g| g["in_play"].truthy()) { ui.hint("Nothing yet."); }
+    ui.horizontal(|ui| {
+        ui.label(format!("Karma: {} · Nuyen: {}", num(&tot_k), money(&tot_n)));
+        ui.space(20.0);
+        undo_spend(app, ui, "karma");
+        undo_spend(app, ui, "nuyen");
     });
     }
 }
-fn app_az(v: &[String]) -> Vec<String> { az(&[vec![String::new()], v.to_vec()].concat(), &[]) }
 
+/// a log row written by another page (a raise, a quality, a grade, a gear sale, the custom deck's Karma, a lock marker):
+/// listed under "Spent on other pages", not in the editable log. Older rows: a Karma row with a purchase type.
+fn is_page_spend(row: &V, karma: bool) -> bool {
+    row["from_page"].truthy() || (karma && !matches!(row["type"].s(), "" | "Other"))
+}
+/// the page a log row came from
+fn spend_page(row: &V) -> String {
+    if row["from_page"].truthy() { return row["from_page"].py(); }
+    match row["type"].s() {
+        "Attribute" => "Attributes", "Active skill" | "Knowledge skill" | "Specialization" | "Expertise" => "Skills",
+        "Positive quality" | "Remove negative quality" => "Qualities", "Spell" | "Complex form" => "Magic",
+        "Initiation" | "Submersion" | "Transhumanism" => "Advanced options", _ => "",
+    }.into()
+}
 fn blank_karma_row() -> V { d! {"date" => "", "reason" => "", "earned" => "", "type" => "", "what" => "", "from" => "", "to" => "", "override" => ""} }
 fn blank_nuyen_row() -> V { d! {"date" => "", "desc" => "", "income" => "", "expense" => ""} }
 /// the lines of the combined Karma and nuyen log: (Karma row, nuyen row), at least one of them. Rows sharing an "entry" number are
