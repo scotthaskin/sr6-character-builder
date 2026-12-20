@@ -3,8 +3,8 @@
   "private": true,
   "description": "TypeScript front end of the Rust app: draws the pages the Rust side describes",
   "scripts": {
-    "build": "tsc --noEmit && esbuild src/main.ts --bundle --minify --target=es2021 --external:./pkg/* --outfile=dist/main.js && cp index.html style.css dist/",
-    "build-web": "tsc --noEmit && esbuild src/main.ts --bundle --minify --target=es2021 --format=esm --external:./pkg/* --outfile=dist-web/main.js && cp index.html style.css dist-web/"
+    "build": "tsc --noEmit && esbuild src/main.ts --bundle --minify --target=es2021 --external:./pkg/* --outfile=dist/main.js && cp index.html dist/ && cat style.css classic.css > dist/style.css",
+    "build-web": "tsc --noEmit && esbuild src/main.ts --bundle --minify --target=es2021 --format=esm --external:./pkg/* --outfile=dist-web/main.js && cp index.html dist-web/ && cat style.css classic.css > dist-web/style.css"
   },
   "devDependencies": {
     "@tauri-apps/api": "2.12.5",

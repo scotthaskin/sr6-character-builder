@@ -2138,3 +2138,167 @@ fn foundry_export_of_the_example_character() {
     assert_eq!(kind("Datajack"), Some(("CYBERWARE".into(), "CYBER_HEADWARE".into())), "a datajack isn't a Matrix cyberjack");
     assert_eq!(kind("Medkit"), Some(("BIOLOGY".into(), "BIOTECH".into())));
 }
+
+/// View > Classic interface: the Chummer-style tabs draw every tab with the summary panel, Ctrl-style tab switching
+/// skips Magic for a Mundane, and switching back gives the page list (user's request, Dec 2026)
+#[test]
+fn classic_interface_tabs() {
+    setup();
+    let mut app = App::new(None);
+    app.ch = rules::example_character();
+    app.after_change();
+    app.classic = false;
+    app.menu("classic_toggle");
+    assert!(app.classic);
+    for k in 0..classic::TABS.len() {
+        app.menu(&format!("ctab:{k}"));
+        let v = app.view();
+        if classic::tab_shown(&app, k) { assert_eq!(v["classic"]["tab"], k, "tab {k}"); }
+        assert!(!v["blocks"].as_array().unwrap().is_empty() || k == classic::TABS.len() - 1, "tab {k} is empty");
+        assert!(v["classic"]["side"].as_array().is_some_and(|s| !s.is_empty()), "summary panel");
+        assert!(v["classic"]["status"][0].as_str().unwrap().starts_with("Karma: "));
+    }
+    // the Common tab holds the attributes; a change there is the same character
+    app.menu("ctab:0");
+    assert!(app.page_pass(None).cells().iter().any(|c| c.text == "Attributes" || c.text.starts_with("Attribute")));
+    // a Mundane has no Magic tab: asking for it stays where it was
+    app.ch["magic_type"] = V::from("Mundane");
+    app.after_change();
+    app.menu("ctab:3");
+    let v = app.view();
+    assert_ne!(v["classic"]["tab"], 3);
+    assert!(v["classic"]["tabs"].as_array().unwrap().iter().all(|t| t["i"] != 3));
+    app.menu("classic_toggle");
+    let v = app.view();
+    assert!(!app.classic && v["classic"].is_null() && !v["nav"].as_array().unwrap().is_empty());
+}
+
+/// classic interface, gear tabs: a tree of what the character has, Add… opens the Select dialog (OK closes it,
+/// Add & More keeps it open), Add to selected fits to the selected item, the detail pane has the row's boxes
+#[test]
+fn classic_gear_tabs_and_select_dialog() {
+    setup();
+    let mut app = App::new(None);
+    app.ch = rules::example_character();
+    app.after_change();
+    app.classic = true;
+    app.menu("ctab:4");          // Cyberware and Bioware
+    let v = app.view();
+    let tree: Vec<String> = v["list"].as_array().unwrap().iter().map(|r| r["cols"][0].as_str().unwrap().to_string()).collect();
+    assert!(tree.iter().any(|t| t.starts_with("Cyberware (")), "{tree:?}");
+    assert!(tree.iter().any(|t| t.starts_with("Wired reflexes")), "{tree:?}");
+    // pick Wired reflexes in the tree: the detail pane shows its row on its side (the Grade box among them)
+    let k = tree.iter().position(|t| t.starts_with("Wired reflexes")).unwrap();
+    app.event(Ev::List(0, k as i32, false)); app.view();
+    let i = app.st.o_sel.unwrap();
+    assert!(app.ch["gear"][i]["name"].s().starts_with("Wired reflexes"));
+    let ui = app.page_pass(None);
+    assert!(ui.blocks.iter().flat_map(|b| &b.cols).flat_map(|c| &c.panels).flat_map(|p| &p.items).any(|it| it.vert), "detail pane drawn on its side");
+    // Add ware…: the Select dialog lists ware only; Add & More keeps it open, OK closes it
+    let n0 = app.ch["gear"].len();
+    click(&mut app, "Add ware…");
+    assert!(matches!(app.dialogs.last(), Some(Dlg::Select(_))));
+    let d = app.view();
+    let rows = d["dialog"]["list"].as_array().unwrap();
+    let k = rows.iter().position(|r| r["cols"][0] == "Datajack").expect("Datajack listed");
+    assert!(!rows.iter().any(|r| r["cols"][0] == "Ares Predator VI"), "only ware");
+    app.event(Ev::List(1, k as i32, false)); app.view();
+    click(&mut app, "Add & More");
+    assert_eq!(app.ch["gear"].len(), n0 + 1);
+    assert!(matches!(app.dialogs.last(), Some(Dlg::Select(_))), "still open");
+    click(&mut app, "OK");
+    assert_eq!(app.ch["gear"].len(), n0 + 2);
+    assert!(app.dialogs.is_empty());
+    // Street Gear > Weapons: Add to selected fits an accessory to the selected weapon
+    app.menu("ctab:5");
+    app.st.c_sub = 2;
+    let w = (0..app.ch["gear"].len()).find(|&j| app.ch["gear"][j]["name"].s() == "Ares Predator VI").expect("a Predator");
+    app.st.o_sel = Some(w);
+    click(&mut app, "Add to selected…");
+    let d = app.view();
+    let rows = d["dialog"]["list"].as_array().unwrap();
+    let k = rows.iter().position(|r| r["cols"][0].as_str().unwrap().starts_with("Laser sight")).expect("an accessory for the pistol");
+    app.event(Ev::List(1, k as i32, false)); app.view();
+    click(&mut app, "OK");
+    let on = rules::mounted_on(&app.ch);
+    let a = app.ch["gear"].len() - 1;
+    let a = (0..=a).rev().find(|&j| app.ch["gear"][j]["name"].s().starts_with("Laser sight")).unwrap();
+    assert_eq!(on.get(&a), Some(&w), "fitted to the pistol");
+}
+
+/// classic interface, Common and Magic tabs: qualities and spells / powers / forms as trees with a detail pane and Add buttons
+#[test]
+fn classic_quality_and_magic_trees() {
+    setup();
+    let mut app = App::new(None);
+    app.ch = rules::example_character();
+    app.after_change();
+    app.classic = true;
+    app.menu("ctab:0");
+    let v = app.view();
+    let tree: Vec<String> = v["list"].as_array().unwrap().iter().map(|r| r["cols"][0].as_str().unwrap().to_string()).collect();
+    assert!(tree.iter().any(|t| t.starts_with("Positive (")) && tree.iter().any(|t| t.starts_with("Negative (")) && tree.iter().any(|t| t.starts_with("Racial")), "{tree:?}");
+    let k = tree.iter().position(|t| t.starts_with("Positive (")).unwrap() + 1;
+    app.event(Ev::List(0, k as i32, false)); app.view();
+    assert_eq!(app.st.q_sel.as_ref().map(|x| x.0.as_str()), Some("positive"));
+    let n0 = app.ch["negative"].len();
+    click(&mut app, "Delete");
+    assert_eq!(app.ch["positive"].len() + 1, rules::example_character()["positive"].len(), "removed");
+    click(&mut app, "Add negative…");
+    assert!(matches!(app.dialogs.last(), Some(Dlg::Select(_))), "the Select window");
+    let d = app.view();
+    let rows = d["dialog"]["list"].as_array().unwrap();
+    assert!(rows.len() > 20);
+    app.event(Ev::List(1, 0, false)); app.view();
+    click(&mut app, "Add & More");
+    assert_eq!(app.ch["negative"].len(), n0 + 1, "added");
+    assert!(matches!(app.dialogs.last(), Some(Dlg::Select(_))), "still open");
+    click(&mut app, "Cancel");
+    assert!(app.dialogs.is_empty());
+    // an adept: Magic tab lists powers (no spells), Add power… opens the picker, a picked power shows in the tree and its pane
+    app.ch["magic_type"] = V::from("Adept");
+    app.after_change();
+    app.menu("ctab:3");
+    pages::picked(&mut app, PickFor::Powers, vec!["Improved Reflexes".into()]);
+    app.after_change();
+    let v = app.view();
+    let tree: Vec<String> = v["list"].as_array().unwrap().iter().map(|r| r["cols"][0].as_str().unwrap().to_string()).collect();
+    assert!(tree.iter().any(|t| t.starts_with("Adept powers (")) && !tree.iter().any(|t| t.starts_with("Spells")), "{tree:?}");
+    let k = tree.iter().position(|t| t.starts_with("Improved Reflexes")).expect("the power");
+    app.event(Ev::List(0, k as i32, false)); app.view();
+    assert_eq!(app.st.c_msel, Some(("powers".into(), app.ch["magic"]["powers"].len() - 1)));
+    click(&mut app, "Add power…");
+    assert!(matches!(app.dialogs.last(), Some(Dlg::Select(_))));
+    app.dialogs.clear();
+    // right click: a context menu with Delete; using it removes the power and closes the menu
+    let np = app.ch["magic"]["powers"].len();
+    app.event(Ev::ListMenu(0, k as i32)); app.view();
+    assert!(app.st.c_popup);
+    let ui = app.page_pass(None);
+    assert!(ui.blocks.iter().flat_map(|b| &b.cols).flat_map(|c| &c.panels).any(|p| p.popup), "popup drawn");
+    let del = ui.blocks.iter().flat_map(|b| &b.cols).flat_map(|c| &c.panels).filter(|p| p.popup).flat_map(|p| &p.items).flat_map(|i| &i.cells)
+        .find(|c| c.text == "Delete").map(|c| c.id).unwrap();
+    app.event(Ev::Click(del)); app.view();
+    assert_eq!(app.ch["magic"]["powers"].len(), np - 1);
+    assert!(!app.st.c_popup, "closed");
+    // any other event closes a context menu
+    pages::picked(&mut app, PickFor::Powers, vec!["Killing Hands".into()]);
+    app.after_change(); app.view();
+    app.event(Ev::ListMenu(0, 1)); app.view();
+    assert!(app.st.c_popup);
+    app.event(Ev::List(0, 1, false)); app.view();
+    assert!(!app.st.c_popup);
+    // Contacts tab: a card per contact; Karma and Nuyen: the logs as sub-tabs
+    app.menu("ctab:2");
+    let nc = app.ch["contacts"].len();
+    let ui = app.page_pass(None);
+    let cards = ui.blocks.iter().flat_map(|b| &b.cols).flat_map(|c| &c.panels).filter(|p| p.framed).count();
+    assert!(cards >= nc, "{cards} cards for {nc} contacts");
+    click(&mut app, "Add contact");
+    assert_eq!(app.ch["contacts"].len(), nc + 1);
+    app.menu("ctab:10");
+    click(&mut app, "Nuyen log");
+    assert_eq!(app.st.c_sub2, 1);
+    click(&mut app, "Add nuyen log entry");
+    assert_eq!(app.ch["career"]["nuyen_log"].len(), 1);
+}

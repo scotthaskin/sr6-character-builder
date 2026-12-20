@@ -15,6 +15,7 @@ pub mod generate;
 pub mod condition;
 pub mod matrix;
 pub mod names;
+pub mod classic;
 #[cfg(test)]
 mod tests;
 
@@ -88,6 +89,8 @@ pub enum Dlg {
     SpecName { skill: String, opts: Vec<String>, name: String },
     Deck { d: V },
     Vehicle { d: V },
+    /// the classic interface's Select dialog (classic.rs)
+    Select(classic::Select),
 }
 
 #[derive(Default)]
@@ -95,7 +98,9 @@ pub struct Settings { pub recent: Vec<String>, pub lastdir: String,
                       /// Gear page: the user's order of the gear tables, and the collapsed ones (by title)
                       pub gear_order: Vec<String>, pub gear_closed: Vec<String>,
                       /// look for a newer release when the program starts (Help menu; on unless switched off)
-                      pub check_updates: bool }
+                      pub check_updates: bool,
+                      /// the classic interface (Chummer-style tabs, classic.rs) instead of the page list (View menu)
+                      pub classic: bool }
 fn settings_path() -> std::path::PathBuf {
     if cfg!(target_arch = "wasm32") { return "/local/rust-app.json".into(); }          // the browser's local storage
     let base = std::env::var("APPDATA").or_else(|_| std::env::var("XDG_CONFIG_HOME")).unwrap_or_else(|_| format!("{}/.config", std::env::var("HOME").unwrap_or_default()));
@@ -106,13 +111,13 @@ impl Settings {
         let v = crate::fsx::read_to_string(&settings_path().to_string_lossy()).ok().and_then(|t| V::parse(&t).ok()).unwrap_or(V::None);
         let strs = |k: &str| v[k].l().iter().map(|x| x.py()).collect::<Vec<String>>();
         Settings { recent: strs("recent"), lastdir: v["lastdir"].s().to_string(), gear_order: strs("gear_order"), gear_closed: strs("gear_closed"),
-                   check_updates: v["check_updates"].is_none() || v["check_updates"].truthy() }
+                   check_updates: v["check_updates"].is_none() || v["check_updates"].truthy(), classic: v["classic"].truthy() }
     }
     pub(crate) fn save(&self) {
         if cfg!(test) { return; }          // tests don't touch the user's settings
         let p = settings_path();
         let l = |x: &Vec<String>| V::List(x.iter().map(V::from).collect());
-        let v = d! {"recent" => l(&self.recent), "lastdir" => self.lastdir.as_str(), "gear_order" => l(&self.gear_order), "gear_closed" => l(&self.gear_closed), "check_updates" => self.check_updates};
+        let v = d! {"recent" => l(&self.recent), "lastdir" => self.lastdir.as_str(), "gear_order" => l(&self.gear_order), "gear_closed" => l(&self.gear_closed), "check_updates" => self.check_updates, "classic" => self.classic};
         let _ = crate::fsx::write(&p.to_string_lossy(), v.to_json(Some(1)));
     }
 }
@@ -127,6 +132,14 @@ pub struct PageState {
     pub q_sel: Option<(String, usize)>,
     pub gen_arch: Option<usize>,          // Generate Character page
     pub c_amount: i64,          // Condition page: damage to take
+    pub c_tab: usize,          // classic interface: the open tab (classic::TABS)
+    pub c_sub: usize,          // classic interface: Street Gear's open sub-tab (classic::STREET)
+    pub o_only: Option<usize>,
+    pub m_head: bool,
+    pub part: u8,          // contacts / career page: draw only a part (classic interface; 0 = all)
+    pub c_sub2: usize,          // classic Karma and Nuyen tab: the open sub-tab
+    pub c_popup: bool, pub c_popup_new: bool,          // classic interface: a context menu is open / was opened in this pass          // magic page: only the overview and limits (the classic interface's Magic tab)
+    pub c_msel: Option<(String, usize)>,          // classic Magic tab: the selected spell / power / form ("spells" / "powers" / "forms", index)          // gear page: draw only this row, on its side (the classic interface's detail pane)
     pub name_hist: Vec<String>,          // names the Random button replaced, last one last (at most pages::NAME_HISTORY)
 }
 
@@ -169,6 +182,8 @@ pub struct App {
     pub pending_open: Option<(String, String, Box<dyn FnOnce(&mut App, String) + Send>)>,
     /// set when the program should end (Quit, or closing after the save question)
     pub quit: bool,
+    /// the classic interface (Chummer-style tabs, classic.rs) instead of the page list; View menu, kept in the settings
+    pub classic: bool,
 }
 
 impl App {
@@ -184,7 +199,8 @@ impl App {
         let r = rules::compute(&ch);
         let mut app = App { last_ch: ch.clone(), ch, r, path: None, dirty: false, page: 0, dialogs: vec![], st: PageState::default(), book_orders,
             settings: Settings::load(), status_msg: String::new(), status_at: None, changed_at: None, history: vec![], hist_pos: 0, accepted: String::new(), accepted_r: V::None,
-            saved_snap: String::new(), preconfirmed: false, pending_id: None, allow_close: false, clipboard: None, files: None, pending_open: None, quit: false };
+            saved_snap: String::new(), preconfirmed: false, pending_id: None, allow_close: false, clipboard: None, files: None, pending_open: None, quit: false, classic: false };
+        app.classic = app.settings.classic;
         app.mark_saved();
         if let Some(p) = path { app.open_path(&p); }
         app
@@ -455,6 +471,13 @@ impl App {
         let mut keep: Option<Dlg> = None;
         let mut action: Option<Act> = None;
         match top {
+            Dlg::Select(mut sel) => {
+                let before = self.dialogs.len();
+                if classic::select_dialog(self, ui, &mut sel) {
+                    // Add & More: stays open, under a dialog the buying opened (the price in career mode, on all / split one)
+                    if self.dialogs.len() > before { self.dialogs.insert(before, Dlg::Select(sel)); } else { keep = Some(Dlg::Select(sel)); }
+                }
+            }
             Dlg::Message { title, text } => {
                 ui.title = title.clone();
                 ui.para(&text);
@@ -554,6 +577,12 @@ impl App {
             "redo" => self.redo(),
             #[cfg(not(target_arch = "wasm32"))]
             "update_check" => { crate::update::start_check(APP_VERSION, true); self.msg("Checking for updates…"); }
+            "classic_toggle" => {          // View menu: the classic (Chummer-style) interface or the page list
+                self.classic = !self.classic;
+                self.settings.classic = self.classic;
+                self.settings.save();
+                self.msg(if self.classic { "Classic interface" } else { "Page list interface" });
+            }
             "update_toggle" => {
                 self.settings.check_updates = !self.settings.check_updates;
                 self.settings.save();
@@ -570,7 +599,8 @@ impl App {
                 self.info(APP_NAME, &t);
             }
             _ => {
-                if let Some(p) = m.strip_prefix("recent:") { self.maybe_save_then(Next::OpenPath(p.to_string())); }
+                if let Some(k) = m.strip_prefix("ctab:").and_then(|x| x.parse::<usize>().ok()) { classic::go_tab(self, k); }
+                else if let Some(p) = m.strip_prefix("recent:") { self.maybe_save_then(Next::OpenPath(p.to_string())); }
                 else if let Some(k) = m.strip_prefix("page:").and_then(|x| x.parse::<usize>().ok()) { if self.page_shown(k) { self.page = k; } }
             }
         }
@@ -580,7 +610,7 @@ impl App {
     /// the page drawn, with an optional pending event
     pub fn page_pass(&mut self, ev: Option<Ev>) -> Ui {
         let mut ui = Ui::new(0, ev);
-        pages::show(self, &mut ui);
+        if self.classic { classic::show(self, &mut ui); } else { pages::show(self, &mut ui); }
         ui
     }
     pub fn dialog_pass(&mut self, ev: Option<Ev>) -> Option<Ui> {
@@ -687,7 +717,11 @@ impl App {
         let name = format!("{}  ·  {}  ·  {}", if self.ch["name"].truthy() { self.ch["name"].py() } else { "Unnamed runner".into() }, dash(&self.ch["metatype"]), dash(&self.ch["magic_type"]));
         let nav: Vec<serde_json::Value> = PAGES.iter().enumerate().filter(|(i, _)| self.page_shown(*i)).map(|(i, p)| json!({"text": p, "p": i, "bad": pages::issues(i, r)})).collect();
         let status_msg = match self.status_at { Some(t) if t.elapsed() < Duration::from_secs(5) => self.status_msg.clone(), _ => String::new() };
+        let mut side = if self.classic { Some(classic::side(self)) } else { None };
+        if let Some(sd) = &mut side { ui::intern_opts(&mut sd.blocks, &mut table, &mut index); }
+        let classic = if self.classic { classic::view_extra(self, side.as_ref().map(|s| &s.blocks)) } else { serde_json::Value::Null };
         json!({
+            "classic": classic,
             "title": title, "name": name, "right": right, "legal": legal, "status": status, "msg": status_msg,
             "nav": nav, "page": self.page, "blocks": page.blocks, "list": page.lists[0],
             "dialog": dlg.as_ref().map(|d| json!({"title": d.title, "width": d.width, "blocks": d.blocks, "list": d.lists[1]})),

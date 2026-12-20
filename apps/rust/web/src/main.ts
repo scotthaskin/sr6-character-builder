@@ -1,476 +1,13 @@
-// Shadowrun 6E Character Builder: the TypeScript front end of the Rust app. The Rust side (src/gui/) describes every
-// page and dialog as a tree of blocks > columns > panels > lines / grid rows > cells; this file draws that tree as HTML
-// and sends edits and clicks back by the cell's id. Every command answers with the whole view, which is patched into
-// the page (elements are reused where the same widget stays, so a field being typed in keeps its focus).
-import { invoke } from "@tauri-apps/api/core";
-import { listen } from "@tauri-apps/api/event";
+// Shadowrun 6E Character Builder: the window's own layout, in either interface (the shared parts are in core.ts):
+// - the page list: a summary strip, the pages on the left;
+// - the classic interface (user's request, Dec 2026; View > Classic interface, kept in the settings), laid out like
+//   Chummer5a: a toolbar, the character as a document tab, a row of tabs, the tab's contents with a summary panel on
+//   the right and status bar segments (classic.css; our own code and drawings).
+import { start, patch, h, blocksNode, send, PAGE_KEYS, type View, type VNode, type MItem } from "./core";
 
-// ---------------------------------------------------------------------------------------------- the view (Rust: App::view)
-const K = { TEXT: 0, EDIT: 1, MULTI: 2, SPIN: 3, COMBO: 4, CHECK: 5, BUTTON: 6, SELECT: 7, SPACE: 8, SEP: 9, LIST: 10, RICH: 11, RADIO: 12, HTML: 13 } as const;
-const FG = 0xff1a1a1a;
-
-interface Cell {
-  kind: number; id: number; text: string; rich: string; value: string; num: number; lo: number; hi: number; on: boolean;
-  enabled: boolean; tip: string; w: number; fg: number; bg: number; bold: boolean; italic: boolean; size: number;
-  wrap: boolean; sym: boolean; oi: number; cols: number[]; gcol: number; reveal: boolean;
-}
-interface Item { stripe: boolean; cells: Cell[]; grid: number; table: boolean; bad: boolean }
-interface Panel { title: string; framed: boolean; items: Item[] }
-interface Col { panels: Panel[]; stretch: boolean }
-interface Block { cols: Col[] }
-interface Row { mark: string; cols: string[]; level: number; selected: boolean; bold: boolean; italic: boolean; tip: string }
-interface Dialog { title: string; width: number; blocks: Block[]; list: Row[] }
-interface View {
-  title: string; name: string; right: string[]; legal: boolean; status: string; msg: string;
-  nav: { text: string; p: number; bad: boolean }[]; page: number; blocks: Block[]; list: Row[]; dialog: Dialog | null;
-  opts: string[][]; recent: string[]; canUndo: boolean; canRedo: boolean; pending: boolean; commitMs: number; checkUpdates?: boolean;
-}
-// (the JSON shape serde reads for Rust's ui::Ev: one-value variants take the value, the others an array)
-type Ev = { t: "Edit"; a: [number, string] } | { t: "Click"; a: number } | { t: "Dbl"; a: number }
-        | { t: "List"; a: [number, number, boolean] } | { t: "ListDbl"; a: [number, number] };
-
-// ---------------------------------------------------------------------------------------------- talking to Rust
-// Two hosts: the desktop window (Tauri: invoke) or a browser (the web app: the engine as WebAssembly, src/web.rs, with
-// `call(cmd, arg)` answering {view, web}: what only the browser does, files, downloads, local storage, the clipboard)
-const WEB = !("__TAURI_INTERNALS__" in window);
-interface Wasm { call(cmd: string, arg: string): string; stage(path: string, data: Uint8Array): void; start(data: string): void;
-                pdfs_clear(): void; pdf_add(path: string): string }
-let wasm: Wasm | null = null;
-interface WebOut { action: string; name: string; b64: string }
-interface WebInfo { pick: { kind: string; ext: string } | null; out: WebOut[]; clipboard: string | null; dirty: boolean; need_pdf: string | null }
-/** the rulebook PDFs the user chose this visit (by their /pdf/ path): read again whenever the engine asks for one */
-const pdfFiles = new Map<string, File>();
-let lastNeed: string | null = null;
-let dirty = false;
-
-let chain: Promise<void> = Promise.resolve();
-/** commands run one after another, so the answers come back in order */
-function send(cmd: string, args: Record<string, unknown> = {}): void {
-  if (WEB && cmd === "menu" && args.m === "rebooks") { choosePdfs(); return; }          // the browser picks the PDFs
-  chain = chain.then(async () => {
-    try {
-      if (WEB) {
-        const arg = cmd === "event" ? JSON.stringify(args.ev) : cmd === "menu" ? String(args.m) : cmd === "picked" ? String(args.p) : "";
-        const r = JSON.parse(wasm!.call(cmd, arg)) as { view: View; web: WebInfo };
-        render(r.view);
-        webAfter(r.web);
-      } else render(await invoke<View>(cmd, args));
-    }
-    catch (e) { console.error(cmd, e); document.getElementById("statusbar")!.textContent = `Error: ${e}`; }
-  });
-}
-
-// ---------------------------------------------------------------------------------------------- the browser's part
-const bytesOf = (b64: string) => Uint8Array.from(atob(b64), c => c.charCodeAt(0));
-const MIME: Record<string, string> = { pdf: "application/pdf", html: "text/html", json: "application/json", sr6: "application/json", bav: "text/plain" };
-function webAfter(w: WebInfo): void {
-  dirty = w.dirty;
-  for (const o of w.out) {
-    const ext = o.name.split(".").pop()!.toLowerCase();
-    if (o.action === "store") { try { localStorage.setItem("sr6:" + o.name, new TextDecoder().decode(bytesOf(o.b64))); } catch { /* private window */ } continue; }
-    const url = URL.createObjectURL(new Blob([bytesOf(o.b64)], { type: MIME[ext] ?? "application/octet-stream" }));
-    if (o.action === "open") window.open(url, "_blank");
-    else { const a = document.createElement("a"); a.href = url; a.download = o.name; document.body.append(a); a.click(); a.remove(); }
-    setTimeout(() => URL.revokeObjectURL(url), 60000);
-  }
-  if (w.clipboard !== null) navigator.clipboard?.writeText(w.clipboard).catch(() => { /* no permission: the file was saved */ });
-  if (w.pick) pickFile(w.pick.kind, w.pick.ext);
-  // the engine wants a rulebook PDF it was given earlier (one is held at a time): hand it over and draw again (once per
-  // book in a row, so a file that can't be read doesn't loop)
-  if (w.need_pdf && w.need_pdf !== lastNeed && pdfFiles.has(w.need_pdf)) {
-    const path = w.need_pdf;
-    lastNeed = path;
-    chain = chain.then(async () => {
-      document.getElementById("statusbar")!.textContent = `Reading ${pdfFiles.get(path)!.name}…`;
-      wasm!.stage(path, new Uint8Array(await pdfFiles.get(path)!.arrayBuffer()));
-    });
-    send("view");
-  } else if (!w.need_pdf) lastNeed = null;
-}
-/** File > Choose rulebook PDFs… in a browser: PDF files or a folder; each is recognised by what's inside */
-function choosePdfs(): void {
-  const box = document.createElement("div");
-  box.id = "pickbox";
-  box.innerHTML = `<div class="pick"><div class="pick-title">Choose your rulebook PDFs</div>
-    <div>Pick the PDF files (or the folder they're in). They're read on your computer: nothing is uploaded or kept, so choose them again after reloading the page.</div>
-    <label>PDF files: <input type="file" accept=".pdf" multiple></label>
-    <label>Or a folder: <input type="file" webkitdirectory></label>
-    <div><button>Cancel</button></div></div>`;
-  const close = () => box.remove();
-  for (const input of box.querySelectorAll("input")) {
-    input.onchange = async () => {
-      const files = [...(input.files ?? [])].filter(f => f.name.toLowerCase().endsWith(".pdf"));
-      close();
-      if (!files.length) return;
-      const status = document.getElementById("statusbar")!;
-      chain = chain.then(async () => {
-        wasm!.pdfs_clear();
-        pdfFiles.clear();
-        lastNeed = null;
-        for (const [k, f] of files.entries()) {
-          status.textContent = `Reading ${f.name} (${k + 1} of ${files.length})…`;
-          await new Promise(r => setTimeout(r, 0));          // let the status show
-          const path = `/pdf/${f.name}`;
-          wasm!.stage(path, new Uint8Array(await f.arrayBuffer()));
-          if (wasm!.pdf_add(path)) pdfFiles.set(path, f);
-        }
-        status.textContent = "";
-      });
-      send("menu", { m: "books" });
-    };
-  }
-  (box.querySelector("button") as HTMLButtonElement).onclick = close;
-  document.body.append(box);
-}
-/** the app asked for a file: a small dialog with the browser's file picker (it needs a click of its own) */
-function pickFile(kind: string, ext: string): void {
-  const box = document.createElement("div");
-  box.id = "pickbox";
-  box.innerHTML = `<div class="pick"><div class="pick-title"></div><input type="file"><div><button>Cancel</button></div></div>`;
-  (box.querySelector(".pick-title") as HTMLElement).textContent = `Open a ${kind.toLowerCase()} (.${ext})`;
-  const input = box.querySelector("input") as HTMLInputElement;
-  input.accept = ext === "sr6" ? ".sr6,.json" : `.${ext}`;
-  const close = () => box.remove();
-  input.onchange = async () => {
-    const f = input.files?.[0];
-    close();
-    if (!f) { send("unpicked"); return; }
-    wasm!.stage(`/upload/${f.name}`, new Uint8Array(await f.arrayBuffer()));
-    send("picked", { p: `/upload/${f.name}` });
-  };
-  (box.querySelector("button") as HTMLButtonElement).onclick = () => { close(); send("unpicked"); };
-  document.body.append(box);
-}
-const ev = (e: Ev) => send("event", { ev: e });
-const edit = (id: number, v: string) => ev({ t: "Edit", a: [id, v] });
-const click = (id: number) => ev({ t: "Click", a: id });
-
-// ---------------------------------------------------------------------------------------------- a tiny virtual DOM
-interface VNode {
-  tag: string;
-  key?: string;
-  cls?: string;
-  attrs?: Record<string, string>;
-  style?: string;
-  text?: string;
-  html?: string;
-  props?: Record<string, unknown>;
-  kids?: VNode[];
-  init?: (el: HTMLElement) => void;
-  /** children made by init (a dropdown's options): left alone on updates */
-  own?: boolean;
-}
-type El = HTMLElement & { __v?: VNode };
-
-function h(tag: string, o: Omit<VNode, "tag" | "kids"> = {}, kids?: VNode[]): VNode { return { tag, ...o, kids }; }
-const keyOf = (v: VNode) => `${v.tag}|${v.key ?? ""}`;
-
-function create(v: VNode): El {
-  const el = document.createElement(v.tag) as El;
-  update(el, v, true);
-  v.init?.(el);
-  return el;
-}
-function update(el: El, v: VNode, fresh = false): void {
-  const old = fresh ? undefined : el.__v;
-  if ((old?.cls ?? "") !== (v.cls ?? "")) el.className = v.cls ?? "";
-  if ((old?.style ?? "") !== (v.style ?? "")) el.setAttribute("style", v.style ?? "");
-  const oa = old?.attrs ?? {}, na = v.attrs ?? {};
-  for (const k in oa) if (!(k in na)) el.removeAttribute(k);
-  for (const k in na) if (oa[k] !== na[k]) el.setAttribute(k, na[k]);
-  for (const k in v.props ?? {}) {
-    const val = v.props![k];
-    // a field being typed in keeps what's typed (Rust mirrors it anyway)
-    if (k === "value" && el === document.activeElement && !fresh) continue;
-    if ((el as unknown as Record<string, unknown>)[k] !== val) (el as unknown as Record<string, unknown>)[k] = val;
-  }
-  if (v.html !== undefined) { if (old?.html !== v.html) el.innerHTML = v.html; }
-  else if (v.text !== undefined) { if (fresh || old?.text !== v.text) el.textContent = v.text; }
-  else if (!v.own) patch(el, v.kids ?? []);
-  el.__v = v;
-}
-function patch(parent: HTMLElement, vs: VNode[]): void {
-  for (let i = 0; i < vs.length; i++) {
-    const cur = parent.children[i] as El | undefined;
-    if (cur && cur.__v && keyOf(cur.__v) === keyOf(vs[i])) update(cur, vs[i]);
-    else if (cur) parent.replaceChild(create(vs[i]), cur);
-    else parent.appendChild(create(vs[i]));
-  }
-  while (parent.children.length > vs.length) parent.removeChild(parent.lastElementChild!);
-}
-
-// ---------------------------------------------------------------------------------------------- cells
-const css = (argb: number) => `rgba(${(argb >>> 16) & 255},${(argb >>> 8) & 255},${argb & 255},${((argb >>> 24) & 255) / 255})`;
-let opts: string[][] = [];
-
-/** the little HTML the detail texts use: h3, p, b, i, br (anything else becomes text) */
-function clean(html: string): string {
-  const doc = new DOMParser().parseFromString(`<div>${html}</div>`, "text/html");
-  const out = (n: Node): string => {
-    if (n.nodeType === Node.TEXT_NODE) return esc(n.textContent ?? "");
-    if (n.nodeType !== Node.ELEMENT_NODE) return "";
-    const tag = (n as Element).tagName.toLowerCase();
-    const inner = Array.from(n.childNodes).map(out).join("");
-    return ["h3", "p", "b", "i", "br"].includes(tag) ? (tag === "br" ? "<br>" : `<${tag}>${inner}</${tag}>`) : inner;
-  };
-  return Array.from(doc.body.firstChild!.childNodes).map(out).join("");
-}
-const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-
-/** a datalist for typed-text dropdowns, shared by identical option lists */
-const lists = new Map<string, string>();
-function datalist(o: string[]): string {
-  const sig = o.join("\u0001");
-  let id = lists.get(sig);
-  if (!id) {
-    id = `dl${lists.size}`;
-    lists.set(sig, id);
-    const dl = document.createElement("datalist");
-    dl.id = id;
-    for (const x of o) if (x) { const op = document.createElement("option"); op.value = x.split("\u001f")[0]; dl.appendChild(op); }
-    document.getElementById("datalists")!.appendChild(dl);
-  }
-  return id;
-}
-
-function textCell(c: Cell): VNode {
-  const st: string[] = [];
-  if (c.fg && c.fg !== FG) st.push(`color:${css(c.fg)}`);
-  if (c.bg) st.push(`background:${css(c.bg)}`);
-  if (c.size && c.size !== 13) st.push(`font-size:${c.size}px`);
-  let cls = c.wrap ? "para" : "t";
-  if (c.bold) cls += " bold";
-  if (c.italic) cls += " ital";
-  if (c.sym) cls += " sym";
-  if (c.bg && c.w === 0) cls += " banner";
-  else if (c.bg) cls += " status";
-  if (c.fg === 0xff6e6e6e && c.wrap) cls += " hint";
-  return h(c.wrap || (c.bg && c.w === 0) ? "div" : "span", { key: "t", cls, style: st.join(";"), text: c.text, attrs: c.tip ? { title: c.tip } : {} });
-}
-
-function cell(c: Cell, which: number): VNode {
-  const tip: Record<string, string> = c.tip ? { title: c.tip } : {};
-  const dis = !c.enabled;
-  const w = c.w > 0 ? `width:${c.w}px` : "";
-  switch (c.kind) {
-    case K.TEXT: return textCell(c);
-    case K.EDIT:
-      return h("input", { key: `e${c.id}`, attrs: { type: "text", placeholder: c.text, spellcheck: "false", "data-id": String(c.id), ...tip }, style: w,
-        props: { value: c.value, disabled: dis }, init: el => { el.addEventListener("input", () => edit(+el.dataset.id!, (el as HTMLInputElement).value));
-          if (c.on) setTimeout(() => el.focus(), 0); } });
-    case K.MULTI:
-      return h("textarea", { key: `m${c.id}`, attrs: { rows: String(c.num), placeholder: c.text, "data-id": String(c.id) }, props: { value: c.value, disabled: dis },
-        init: el => el.addEventListener("input", () => edit(+el.dataset.id!, (el as HTMLTextAreaElement).value)) });
-    case K.SPIN:
-      return h("span", { key: `n${c.id}`, cls: dis ? "num off" : "num", style: `width:${c.w || 84}px`, attrs: tip }, [
-        h("input", { attrs: { type: "text", inputmode: "numeric", "data-id": String(c.id) }, props: { value: c.value, disabled: dis },
-          init: el => el.addEventListener("input", () => edit(+el.dataset.id!, (el as HTMLInputElement).value)) }),
-        h("span", { cls: "arr" }, [
-          h("button", { text: "▲", attrs: { tabindex: "-1", "data-id": String(c.id) }, props: { disabled: dis || c.num >= c.hi },
-            init: el => el.addEventListener("click", () => edit(+el.dataset.id!, "▴")) }),
-          h("button", { text: "▼", attrs: { tabindex: "-1", "data-id": String(c.id) }, props: { disabled: dis || c.num <= c.lo },
-            init: el => el.addEventListener("click", () => edit(+el.dataset.id!, "▾")) }),
-        ]),
-      ]);
-    case K.COMBO: {
-      const o = c.oi >= 0 ? opts[c.oi] : [];
-      if (c.on) {          // typed text, with the options as suggestions
-        return h("input", { key: `c${c.id}`, attrs: { type: "text", list: datalist(o), spellcheck: "false", "data-id": String(c.id), ...tip }, style: w,
-          props: { value: c.value, disabled: dis }, init: el => el.addEventListener("input", () => edit(+el.dataset.id!, (el as HTMLInputElement).value)) });
-      }
-      return selectNode(c, o.some(x => x.split("\u001f")[0] === c.value) ? o : [c.value, ...o], w, dis, tip);          // options may carry a hover text
-    }
-    case K.CHECK:
-      return h("label", { key: `k${c.id}`, cls: dis ? "chk off" : "chk", attrs: tip }, [
-        h("input", { attrs: { type: "checkbox", "data-id": String(c.id) }, props: { checked: c.on, disabled: dis },
-          init: el => el.addEventListener("change", () => edit(+el.dataset.id!, (el as HTMLInputElement).checked ? "1" : "0")) }),
-        ...(c.text ? [h("span", { text: c.text })] : []),
-      ]);
-    case K.RADIO:
-      return h("label", { key: `r${c.id}`, cls: dis ? "chk off" : "chk" }, [
-        h("input", { attrs: { type: "radio", "data-id": String(c.id) }, props: { checked: c.on, disabled: dis },
-          init: el => el.addEventListener("click", () => click(+el.dataset.id!)) }),
-        h("span", { text: c.text }),
-      ]);
-    case K.BUTTON:
-      return h("button", { key: `b${c.id}`, text: c.text, attrs: { "data-id": String(c.id), ...tip }, props: { disabled: dis },
-        init: el => el.addEventListener("click", () => click(+el.dataset.id!)) });
-    case K.SELECT:
-      return h("div", { key: `l${c.id}`, cls: `sel${c.on ? " on" : ""}${c.bold ? " bold" : ""}${c.reveal ? " reveal" : ""}`, text: c.text, attrs: { "data-id": String(c.id), ...tip },
-        init: el => { el.addEventListener("click", () => click(+el.dataset.id!)); el.addEventListener("dblclick", () => ev({ t: "Dbl", a: +el.dataset.id! })); } });
-    case K.SPACE: return h("span", { key: "sp", style: `width:${c.w}px;flex:none` });
-    case K.SEP: return h("hr", { key: "hr", cls: "sep" });
-    case K.LIST: return listNode(c, which);
-    case K.RICH: return h("div", { key: "rich", cls: "rich", html: clean(c.rich) });
-    case K.HTML:
-      return h("iframe", { key: "html", cls: "sheet", attrs: { sandbox: "allow-same-origin", srcdoc: c.rich },
-        init: el => el.addEventListener("load", () => {          // as tall as the sheet
-          const d = (el as HTMLIFrameElement).contentDocument;
-          if (d) (el as HTMLIFrameElement).style.height = `${d.documentElement.scrollHeight + 20}px`;
-        }) });
-  }
-  return h("span", { key: "?" });
-}
-
-/** a dropdown; rebuilt when its options change */
-function selectNode(c: Cell, all: string[], w: string, dis: boolean, tip: Record<string, string>): VNode {
-  // c.text: the blank entry's grey placeholder (e.g. "optional"), shown while nothing is chosen
-  return h("select", { key: `s${c.id}|${hash(all.join("\u0001"))}`, own: true, cls: c.text && !c.value ? "ph" : "",
-    attrs: { "data-id": String(c.id), ...tip }, style: w, props: { disabled: dis, value: c.value },
-    init: el => {
-      for (const x of all) {          // "value\u001ftip": an option with its own hover text
-        const [v, t] = x.split("\u001f");
-        const op = document.createElement("option"); op.value = v; op.textContent = v || c.text || " ";
-        if (!v && c.text) op.className = "ph";
-        if (t) op.title = t;
-        el.appendChild(op);
-      }
-      (el as HTMLSelectElement).value = c.value;
-      el.addEventListener("change", () => {
-        const v = (el as HTMLSelectElement).value;
-        if (c.text) el.classList.toggle("ph", !v);
-        edit(+el.dataset.id!, v);
-      });
-    } });
-}
-function hash(s: string): number { let x = 5381; for (let i = 0; i < s.length; i++) x = ((x * 33) ^ s.charCodeAt(i)) >>> 0; return x; }
-
-/** a scrolling list (the gear catalog on the page, the picker in a dialog) */
-let pageList: Row[] = [];
-let dialogList: Row[] = [];
-function listNode(c: Cell, which: number): VNode {
-  const rows = which === 0 ? pageList : dialogList;
-  const widths = c.cols;
-  const head = c.text ? [h("div", { cls: "lrow lhead" }, [h("span", { cls: "mark" }),
-    ...c.text.split("\t").map((t, k) => h("span", { cls: "bold sorth", style: k < widths.length ? `width:${widths[k]}px` : "", text: t,
-      attrs: { "data-col": String(k), title: "Sort by this column (click again to reverse)" },
-      init: el => el.addEventListener("click", () => ev({ t: "List", a: [which, -1 - +el.dataset.col!, false] })) }))])] : [];
-  return h("div", { key: `list${which}`, cls: "list", style: `height:${c.lo}px;width:${c.w}px` }, [...head, ...rows.map((r, i) =>
-    h("div", { cls: `lrow${r.selected ? " on" : ""}`, style: `padding-left:${r.level * 18 + 4}px`, attrs: { "data-row": String(i), ...(r.tip ? { title: r.tip } : {}) },
-      init: el => {
-        el.addEventListener("click", e => ev({ t: "List", a: [which, +el.dataset.row!, e.ctrlKey || e.metaKey || e.shiftKey] }));
-        el.addEventListener("dblclick", () => ev({ t: "ListDbl", a: [which, +el.dataset.row!] }));
-      } }, [
-      h("span", { cls: "mark", text: r.mark === "▸" ? "▶" : r.mark === "▾" ? "▼" : r.mark }),
-      ...r.cols.map((t, k) => h("span", { cls: `${r.bold ? "bold" : ""}${r.italic ? " ital" : ""}`, style: k < widths.length ? `width:${widths[k]}px` : "", text: t })),
-    ]))]);
-}
-
-// ---------------------------------------------------------------------------------------------- blocks > columns > panels > rows
-function panelKids(p: Panel, which: number): VNode[] {
-  const out: VNode[] = [];
-  if (p.title) out.push(h("div", { key: "title", cls: "ptitle", text: p.title }));
-  let i = 0;
-  while (i < p.items.length) {
-    const it = p.items[i];
-    if (it.grid > 0) {          // a grid: consecutive rows of one grid become a table, cells drawn together share a column
-      const rows: Item[] = [];
-      while (i < p.items.length && p.items[i].grid === it.grid) rows.push(p.items[i++]);
-      const ncol = Math.max(...rows.map(r => r.cells.reduce((m, c) => Math.max(m, c.gcol + 1), 0)), 1);
-      const table = rows.some(r => r.table);
-      // a data table's first row is its header when it's all bold text
-      const head = table && rows[0].cells.length > 0 && rows[0].cells.every(c => c.kind === K.TEXT && (c.bold || c.text === ""));
-      // a column that's empty text in every row (e.g. the Point Buy column when another method is used, or the ware columns
-      // of the armor table) isn't drawn; the header doesn't count, except in a table with no rows yet
-      const body = head && rows.length > 1 ? rows.slice(1) : rows;
-      const used = Array.from({ length: ncol }, (_, k) => body.some(r => r.cells.some(c => c.gcol === k && !(c.kind === K.TEXT && c.text === ""))));
-      out.push(h("table", { key: table ? "table" : "form", cls: table ? "grid table" : "grid form" }, [h("tbody", {}, rows.map((r, ri) => {
-        const tds: VNode[] = [];
-        for (let k = 0; k < ncol; k++) {
-          if (!used[k]) continue;
-          const cs = r.cells.filter(c => c.gcol === k).map(c => cell(c, which));
-          tds.push(h(head && ri === 0 ? "th" : "td", {}, cs.length > 1 ? [h("div", { cls: "grp" }, cs)] : cs));
-        }
-        const isBody = !(head && ri === 0);
-        return h("tr", { cls: [r.stripe && isBody ? "stripe" : "", r.bad && isBody ? "bad" : ""].filter(x => x).join(" ") }, tds);
-      }).concat(head && rows.length === 1          // no rows yet: an empty white area under the headers, as an empty Qt table
-        ? [h("tr", { cls: "none" }, [h("td", { attrs: { colspan: String(used.filter(x => x).length) } })])] : []))]));
-    } else {
-      out.push(h("div", { key: "line", cls: it.stripe ? "line stripe" : "line" }, it.cells.map(c => cell(c, which))));
-      i++;
-    }
-  }
-  return out;
-}
-function blocksNode(blocks: Block[], which: number): VNode[] {
-  return blocks.map(b => h("div", { cls: "block" }, b.cols.map(c =>
-    h("div", { cls: c.stretch ? "col stretch" : "col" }, c.panels.map(p => h("div", { cls: p.framed ? "panel framed" : "panel" }, panelKids(p, which)))))));
-}
-
-// ---------------------------------------------------------------------------------------------- menus
-interface MItem { label: string; cmd?: string; key?: string; off?: boolean; sub?: MItem[]; sep?: boolean }
-const PAGE_KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9"];
-function menus(v: View): { title: string; items: MItem[] }[] {
-  const all = menusAll(v);
-  if (!WEB) return all;
-  const skip = new Set(["recent", "quit", "update_check", "update_toggle"]);          // the browser's version is always current
-  for (const m of all) {
-    m.items = m.items.filter(i => !(i.cmd && skip.has(i.cmd)) && !(i.label === "Open recent"));
-    for (const i of m.items) if (i.cmd === "rebooks") i.label = "Choose rulebook PDFs…";
-    m.items = m.items.filter((i, k, a) => !(i.sep && (k === 0 || a[k - 1].sep || k === a.length - 1)));
-  }
-  return all;
-}
-function menusAll(v: View): { title: string; items: MItem[] }[] {
-  return [
-    { title: "File", items: [
-      { label: "New character", cmd: "new", key: "Ctrl+N" }, { label: "Open…", cmd: "open", key: "Ctrl+O" },
-      { label: "Open recent", sub: v.recent.length ? v.recent.map(p => ({ label: p, cmd: `recent:${p}` })) : [{ label: "(none)", off: true }] },
-      { label: "Save", cmd: "save", key: "Ctrl+S" }, { label: "Save as…", cmd: "saveas" }, { label: "", sep: true },
-      { label: "Load example character (Razor)", cmd: "example" }, { label: "", sep: true },
-      { label: "Export character sheet as PDF…", cmd: "pdf" }, { label: "Export character sheet as HTML…", cmd: "html" },
-      { label: "Export for Roll20…", cmd: "roll20" }, { label: "Export for Foundry (untested)…", cmd: "foundry" }, { label: "Print character sheet…", cmd: "print" }, { label: "", sep: true },
-      { label: "Rulebook PDFs…", cmd: "books" }, { label: "Reacquire PDFs", cmd: "rebooks" }, { label: "", sep: true },
-      { label: "Quit", cmd: "quit" },
-    ] },
-    { title: "Edit", items: [
-      { label: "Undo", cmd: "undo", key: "Ctrl+Z", off: !v.canUndo }, { label: "Redo", cmd: "redo", key: "Ctrl+Y", off: !v.canRedo },
-    ] },
-    { title: "Go", items: v.nav.map(n => ({ label: n.text, cmd: `page:${n.p}`, key: n.p < 9 ? `Ctrl+${PAGE_KEYS[n.p]}` : undefined })) },
-    { title: "Help", items: [{ label: "Rules built in", cmd: "rules" }, { label: "", sep: true },
-      { label: "Check for updates now", cmd: "update_check" },
-      { label: `Check for updates at start: ${v.checkUpdates ? "on" : "off"}`, cmd: "update_toggle" }, { label: "", sep: true },
-      { label: "About", cmd: "about" }] },
-  ];
-}
-let openMenu = -1;
-function menuItems(items: MItem[]): VNode[] {
-  return items.map(m => m.sep ? h("div", { cls: "msep" }) : h("div", {
-    cls: `mi${m.off ? " off" : ""}${m.sub ? " sub" : ""}`, attrs: { "data-cmd": m.cmd ?? "" },
-    init: el => el.addEventListener("click", e => {
-      const cmd = el.dataset.cmd;
-      if (!cmd || el.classList.contains("off")) return;
-      e.stopPropagation();
-      openMenu = -1;
-      renderMenus();
-      send("menu", { m: cmd });
-    }) }, [h("span", { text: m.label }), ...(m.key ? [h("span", { cls: "key", text: m.key })] : []),
-           ...(m.sub ? [h("span", { cls: "key", text: "▶" }), h("div", { cls: "items" }, menuItems(m.sub))] : [])]));
-}
-let lastView: View | null = null;
-function renderMenus(): void {
-  if (!lastView) return;
-  patch(document.getElementById("menubar")!, menus(lastView).map((m, i) => h("div", { cls: `menu${openMenu === i ? " open" : ""}`, attrs: { "data-i": String(i) } }, [
-    h("div", { cls: "title", text: m.title, init: el => {
-      el.addEventListener("click", e => { e.stopPropagation(); const k = +(el.parentElement as HTMLElement).dataset.i!; openMenu = openMenu === k ? -1 : k; renderMenus(); });
-      el.addEventListener("mouseenter", () => { const k = +(el.parentElement as HTMLElement).dataset.i!; if (openMenu >= 0 && openMenu !== k) { openMenu = k; renderMenus(); } });
-    } }),
-    h("div", { cls: "items" }, menuItems(m.items)),
-  ])));
-}
-document.addEventListener("click", () => { if (openMenu >= 0) { openMenu = -1; renderMenus(); } });
-
-// ---------------------------------------------------------------------------------------------- the whole window
-let commitTimer = 0;
-let msgTimer = 0;
+// ---------------------------------------------------------------------------------------------- the page list
 let shownPage = -1;
-function render(v: View): void {
-  lastView = v;
-  opts = v.opts;
-  pageList = v.list;
-  dialogList = v.dialog?.list ?? [];
-  document.title = v.title;
-  renderMenus();
+function drawList(v: View): void {
   document.getElementById("strip-name")!.textContent = v.name;
   patch(document.getElementById("strip-right")!, v.right.map(t => h("span", { text: t })));
   const st = document.getElementById("strip-status")!;
@@ -483,58 +20,76 @@ function render(v: View): void {
   if (shownPage !== v.page) { shownPage = v.page; document.getElementById("page-scroll")!.scrollTo(0, 0); }
   // a cell to bring into view once (e.g. gear just bought)
   page.querySelector(".reveal")?.scrollIntoView({ block: "center", inline: "nearest" });
-  const sb = document.getElementById("statusbar")!;
-  sb.textContent = v.msg;
-  clearTimeout(msgTimer);
-  if (v.msg) msgTimer = window.setTimeout(() => { sb.textContent = ""; }, 5000);
-  const ov = document.getElementById("overlay")!;
-  if (v.dialog) {
-    ov.hidden = false;
-    document.getElementById("dialog")!.style.width = `${v.dialog.width}px`;
-    document.getElementById("dialog-title")!.textContent = v.dialog.title;
-    patch(document.getElementById("dialog-body")!, [h("div", { cls: "blocks", key: `d${v.dialog.title}` }, blocksNode(v.dialog.blocks, 1))]);
-  } else {
-    ov.hidden = true;
-    patch(document.getElementById("dialog-body")!, []);
-  }
-  // career mode: the spending check runs once typing pauses (Rust keeps "pending" until it ran)
-  clearTimeout(commitTimer);
-  if (v.pending) commitTimer = window.setTimeout(() => send("commit"), v.commitMs);
 }
 
-// keyboard shortcuts (as in the other apps); Ctrl+Z / Ctrl+Y in a text field undo the typing instead
-document.addEventListener("keydown", e => {
-  if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
-  const inText = (e.target as HTMLElement).matches?.("input[type=text], textarea");
-  const k = e.key.toLowerCase();
-  const map: Record<string, string> = { n: "new", o: "open", s: "save", z: e.shiftKey ? "redo" : "undo", y: "redo" };
-  if (PAGE_KEYS.includes(k) && !e.shiftKey) { e.preventDefault(); send("menu", { m: `page:${+k - 1}` }); return; }
-  if (map[k] && !(inText && (k === "z" || k === "y"))) { e.preventDefault(); send("menu", { m: map[k] }); }
-  if (!WEB && (k === "r" || k === "p")) e.preventDefault();          // no web view reload / print (a browser keeps them)
+// ---------------------------------------------------------------------------------------------- the classic interface
+// toolbar: our own small line drawings (24 x 24, stroke only)
+const ICONS: Record<string, string> = {
+  new: "M6 3h8l4 4v14H6z M14 3v4h4",
+  open: "M3 7h6l2 2h10v10H3z",
+  save: "M5 4h12l3 3v13H5z M8 4v5h8V4 M8 20v-6h8v6",
+  print: "M7 9V4h10v5 M5 9h14v7H5z M7 14h10v6H7z",
+  pdf: "M6 3h8l4 4v14H6z M9 12h6 M9 15h6 M9 18h4",
+  undo: "M9 7L4 12l5 5 M4 12h10a5 5 0 0 1 0 10h-2",
+  redo: "M15 7l5 5-5 5 M20 12H10a5 5 0 0 0 0 10h2",
+  example: "M12 3l2.5 5.5L20 9l-4 4 1 6-5-3-5 3 1-6-4-4 5.5-.5z",
+};
+function tool(cmd: string, tip: string, off = false): VNode {
+  return h("button", { key: `tb${cmd}`, cls: "tool", attrs: { title: tip, "data-cmd": cmd }, props: { disabled: off },
+    html: `<svg viewBox="0 0 24 24" width="18" height="18"><path d="${ICONS[cmd]}" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"/></svg>`,
+    init: el => el.addEventListener("click", () => send("menu", { m: el.dataset.cmd! })) });
+}
+let shownTab = -1;
+function drawClassic(v: View): void {
+  const c = v.classic!;
+  patch(document.getElementById("toolbar")!, [
+    tool("new", "New character (Ctrl+N)"), tool("open", "Open… (Ctrl+O)"), tool("save", "Save (Ctrl+S)"), h("span", { key: "s1", cls: "tsep" }),
+    tool("print", "Print character sheet"), tool("pdf", "Export character sheet as PDF"), h("span", { key: "s2", cls: "tsep" }),
+    tool("undo", "Undo (Ctrl+Z)", !v.canUndo), tool("redo", "Redo (Ctrl+Y)", !v.canRedo), h("span", { key: "s3", cls: "tsep" }),
+    tool("example", "Load the example character"),
+  ]);
+  const unsaved = v.title.split(" — ")[0].endsWith(" *");
+  patch(document.getElementById("mdi")!, [h("div", { key: "doc", cls: `doc${v.legal ? "" : " bad"}`, attrs: { title: v.status } }, [
+    h("span", { cls: "dot" }), h("span", { text: `${c.char}${unsaved ? " *" : ""}` })])]);
+  patch(document.getElementById("tabs")!, c.tabs.map(t => h("div", { key: `t${t.i}`, cls: `tab${t.i === c.tab ? " on" : ""}${t.bad ? " badp" : ""}`, text: t.text,
+    attrs: { "data-i": String(t.i), title: t.bad ? "Something on this tab needs attention" : "" },
+    init: el => el.addEventListener("click", () => send("menu", { m: `ctab:${el.dataset.i}` })) })));
+  const page = document.getElementById("c-page")!;
+  patch(page, [h("div", { cls: "blocks", key: `p${c.tab}` }, blocksNode(v.blocks, 0))]);
+  if (shownTab !== c.tab) { shownTab = c.tab; document.getElementById("c-page-scroll")!.scrollTo(0, 0); }
+  page.querySelector(".reveal")?.scrollIntoView({ block: "center", inline: "nearest" });
+  patch(document.getElementById("side")!, [h("div", { cls: "blocks", key: "side" }, blocksNode(c.side ?? [], 0))]);
+}
+
+// ---------------------------------------------------------------------------------------------- either
+let classicOn = false;
+let tabOrder: number[] = [];          // Ctrl+number: the n-th tab shown (Magic is hidden for a Mundane)
+function draw(v: View): void {
+  const on = !!v.classic;
+  if (on !== classicOn) {          // switched: the other interface's page is cleared (its widget ids are reused)
+    classicOn = on;
+    document.body.classList.toggle("classic", on);
+    patch(document.getElementById(on ? "page" : "c-page")!, []);
+    patch(document.getElementById(on ? "nav" : "side")!, []);
+    shownPage = shownTab = -1;
+  }
+  if (on) drawClassic(v); else drawList(v);
+  tabOrder = v.classic?.tabs.map(t => t.i) ?? [];
+  patch(document.getElementById("sb-right")!, (v.classic?.status ?? []).map((t, k) => h("span", { key: `s${k}`, cls: "seg", text: t })));
+}
+function viewMenu(v: View): { title: string; items: MItem[] }[] {
+  const toggle: MItem = { label: v.classic ? "Page list interface" : "Classic interface (Chummer-style)", cmd: "classic_toggle" };
+  if (v.classic) {
+    return [{ title: "View", items: [...v.classic.tabs.map((t, k) => ({ label: t.text, cmd: `ctab:${t.i}`, key: k < 9 ? `Ctrl+${PAGE_KEYS[k]}` : undefined })),
+                                     { label: "", sep: true }, toggle] }];
+  }
+  return [{ title: "Go", items: v.nav.map(n => ({ label: n.text, cmd: `page:${n.p}`, key: n.p < 9 ? `Ctrl+${PAGE_KEYS[n.p]}` : undefined })) },
+          { title: "View", items: [toggle] }];
+}
+
+start({
+  draw,
+  statusMsg: m => { document.getElementById("statusbar")!.textContent = m || (classicOn ? "Ready" : ""); },
+  menus: viewMenu,
+  goKey: k => classicOn ? (k < tabOrder.length ? `ctab:${tabOrder[k]}` : "") : `page:${k}`,
 });
-document.addEventListener("contextmenu", e => { if (!(e.target as HTMLElement).matches?.("input[type=text], textarea")) e.preventDefault(); });
-
-// ---------------------------------------------------------------------------------------------- start
-async function boot(): Promise<void> {
-  if (!WEB) {
-    listen("refresh", () => send("view"));          // e.g. closing the window asked about saving first
-    send("view");
-    return;
-  }
-  const status = document.getElementById("statusbar")!;
-  status.textContent = "Loading…";
-  // the engine (wasm-bindgen's module, next to this page in pkg/) and the rules data
-  const pkg = "./pkg/sr6.js";          // made by wasm-bindgen when the site is built (web/build_web.sh), not bundled
-  const mod = await import(pkg) as unknown as Wasm & { default: () => Promise<unknown> };
-  await mod.default();
-  wasm = mod;
-  for (let k = 0; k < localStorage.length; k++) {          // settings kept from earlier visits
-    const key = localStorage.key(k)!;
-    if (key.startsWith("sr6:")) wasm.stage(key.slice(4), new TextEncoder().encode(localStorage.getItem(key) ?? ""));
-  }
-  wasm.start(await (await fetch("sr6data.json")).text());
-  status.textContent = "";
-  window.addEventListener("beforeunload", e => { if (dirty) { e.preventDefault(); e.returnValue = ""; } });
-  send("view");
-}
-boot().catch(e => { console.error(e); document.getElementById("statusbar")!.textContent = `Couldn't start: ${e}`; });

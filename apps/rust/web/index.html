@@ -9,17 +9,32 @@
 </head>
 <body>
   <div id="menubar"></div>
-  <div id="strip">
-    <span id="strip-name"></span>
-    <span class="grow"></span>
-    <span id="strip-right"></span>
-    <span id="strip-status" class="pill"></span>
+  <!-- the page list (default) -->
+  <div id="std" class="mode">
+    <div id="strip">
+      <span id="strip-name"></span>
+      <span class="grow"></span>
+      <span id="strip-right"></span>
+      <span id="strip-status" class="pill"></span>
+    </div>
+    <div id="main">
+      <nav id="nav"></nav>
+      <div id="page-scroll"><div id="page"></div></div>
+    </div>
   </div>
-  <div id="main">
-    <nav id="nav"></nav>
-    <div id="page-scroll"><div id="page"></div></div>
+  <!-- the classic interface (View > Classic interface): Chummer-style tabs, classic.css -->
+  <div id="cls" class="mode">
+    <div id="toolbar"></div>
+    <div id="mdi"></div>
+    <div id="frame">
+      <div id="tabs"></div>
+      <div id="c-main">
+        <div id="c-page-scroll"><div id="c-page"></div></div>
+        <aside id="side"></aside>
+      </div>
+    </div>
   </div>
-  <div id="statusbar"></div>
+  <div id="sbar"><span id="statusbar"></span><span id="sb-right"></span></div>
   <div id="overlay" hidden>
     <div id="dialog">
       <div id="dialog-title"></div>

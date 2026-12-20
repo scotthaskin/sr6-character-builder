@@ -36,9 +36,10 @@ pub const SHEET_RED: u32 = 0xffa5281b;
 /// An event from the window: the id of the cell that drew the widget (JSON: {"t": "Edit", "a": [id, "text"]})
 #[derive(Clone, Debug, PartialEq, Deserialize)]
 #[serde(tag = "t", content = "a")]
-pub enum Ev { Edit(i32, String), Click(i32), Dbl(i32), List(i32, i32, bool), ListDbl(i32, i32) }
+pub enum Ev { Edit(i32, String), Click(i32), Dbl(i32), List(i32, i32, bool), ListDbl(i32, i32), /// a right click on a list row (the classic interface's context menus)
+    ListMenu(i32, i32) }
 impl Ev {
-    pub fn id(&self) -> i32 { match self { Ev::Edit(i, _) | Ev::Click(i) | Ev::Dbl(i) => *i, Ev::List(l, _, _) | Ev::ListDbl(l, _) => -1 - *l } }
+    pub fn id(&self) -> i32 { match self { Ev::Edit(i, _) | Ev::Click(i) | Ev::Dbl(i) => *i, Ev::List(l, _, _) | Ev::ListDbl(l, _) | Ev::ListMenu(l, _) => -1 - *l } }
 }
 
 #[derive(Clone, Debug, PartialEq, Default, Serialize)]
@@ -76,9 +77,11 @@ pub struct Cell {
 pub struct Item { pub stripe: bool, pub cells: Vec<Cell>, /// grid number (0: a plain line); rows of one grid line up
     pub grid: i32, /// a data table (striped grid: drawn with cell lines and a header row) rather than a label / value form
     pub table: bool, /// the row's status is bad: the front end shades the whole row red
-    pub bad: bool }
+    pub bad: bool, /// a table drawn on its side: each column becomes a row (header, then the value; the classic interface's detail pane)
+    pub vert: bool }
 #[derive(Clone, Debug, PartialEq, Default, Serialize)]
-pub struct Panel { pub title: String, pub framed: bool, pub items: Vec<Item>, #[serde(skip)] open: bool }
+pub struct Panel { pub title: String, pub framed: bool, pub items: Vec<Item>, #[serde(skip)] open: bool, /// a context menu: drawn where the mouse was right-clicked
+    pub popup: bool }
 #[derive(Clone, Debug, PartialEq, Default, Serialize)]
 pub struct Col { pub panels: Vec<Panel>, pub stretch: bool }
 #[derive(Clone, Debug, PartialEq, Default, Serialize)]
@@ -88,7 +91,8 @@ pub struct Row { pub mark: String, pub cols: Vec<String>, pub level: i32, pub se
 
 /// what was clicked in a list
 #[derive(Clone, Debug, PartialEq)]
-pub enum ListHit { Row(usize, bool, bool), Header(usize) }
+pub enum ListHit { Row(usize, bool, bool), Header(usize), /// right click on a row
+    Menu(usize) }
 
 struct GridState { new_row: bool, rows: usize, striped: bool, col: i32, id: i32 }
 
@@ -125,12 +129,14 @@ pub struct Ui {
     /// dialog title / width (dialog builders)
     pub title: String,
     pub width: f32,
+    /// tables drawn now are shown on their side (Item.vert)
+    pub vert: bool,
 }
 
 impl Ui {
     pub fn new(first_id: i32, ev: Option<Ev>) -> Ui {
         Ui { drawing: ev.is_none(), ev, blocks: vec![], next: first_id, enabled: true, in_side: false, in_group: false, line: 0, line_new: false, grid: None, grids: 0,
-             lists: [vec![], vec![]], title: String::new(), width: 560.0 }
+             lists: [vec![], vec![]], title: String::new(), width: 560.0, vert: false }
     }
     fn id(&mut self) -> i32 { self.next += 1; self.next }
     pub fn next_id(&self) -> i32 { self.next }
@@ -172,9 +178,10 @@ impl Ui {
             if g.new_row { new_row = true; g.new_row = false; stripe = g.striped && g.rows % 2 == 1; }
         }
         let grid = self.grid.is_some();
+        let vert = self.vert;
         self.line_new = false;
         let p = self.panel();
-        if grid { if new_row || p.items.is_empty() { p.items.push(Item { stripe, cells: vec![], grid: gid, table, bad: false }); } }
+        if grid { if new_row || p.items.is_empty() { p.items.push(Item { stripe, cells: vec![], grid: gid, table, bad: false, vert }); } }
         else if !in_line || new_line || p.items.is_empty() { p.items.push(Item::default()); }
         p.items.last_mut().unwrap().cells.push(c);
     }
@@ -213,13 +220,18 @@ impl Ui {
     }
     /// a framed group (panel); side by side with others inside `side`
     pub fn group(&mut self, f: impl FnOnce(&mut Ui)) { self.group_t("", f) }
+    /// a context menu (buttons, one per line): the front end shows it where the mouse was right-clicked
+    pub fn popup(&mut self, f: impl FnOnce(&mut Ui)) {
+        self.group_t("", f);
+        if let Some(p) = self.blocks.last_mut().and_then(|b| b.cols.last_mut()).and_then(|c| c.panels.last_mut()) { p.popup = true; }
+    }
     pub fn group_t(&mut self, title: &str, f: impl FnOnce(&mut Ui)) {
         if self.in_group { f(self); return; }
         // a group on its own takes the page width (so stacked groups line up); side by side they size to their content
         if !self.in_side { self.blocks.push(Block { cols: vec![Col { panels: vec![], stretch: true }], flow: false }); }
         let b = self.blocks.last_mut().unwrap();
         if b.cols.is_empty() { b.cols.push(Col::default()); }
-        b.cols.last_mut().unwrap().panels.push(Panel { title: title.into(), framed: true, open: true, items: vec![] });
+        b.cols.last_mut().unwrap().panels.push(Panel { title: title.into(), framed: true, open: true, items: vec![], popup: false });
         self.in_group = true;
         f(self);
         self.in_group = false;
@@ -354,6 +366,7 @@ impl Ui {
                 Some(Ev::List(_, r, _)) if r < 0 => out = Some(ListHit::Header((-r - 1) as usize)),
                 Some(Ev::List(_, r, ctrl)) => out = Some(ListHit::Row(r as usize, ctrl, false)),
                 Some(Ev::ListDbl(_, r)) if r >= 0 => out = Some(ListHit::Row(r as usize, false, true)),
+                Some(Ev::ListMenu(_, r)) if r >= 0 => out = Some(ListHit::Menu(r as usize)),
                 _ => {}
             }
         }

@@ -1,0 +1,96 @@
+
+/* ===================================================================== the classic interface (body.classic; after style.css)
+   A classic Windows desktop look, like Chummer5a's (our own stylesheet): grey dialog colour, square controls, flat
+   toolbar, raised tabs, group boxes with their title on the frame, sunken status bar segments. */
+body.classic {
+  --fg: #000; --line: #a0a0a0; --panel: #f0f0f0; --page: #f0f0f0; --side: #f0f0f0; --accent: #0078d7;
+  --sel: #cce8ff; --hover: #e5f3ff; --stripe: #f7f7f7;
+  font: 12px "Segoe UI", Tahoma, "DejaVu Sans", "Noto Sans", sans-serif; background: #f0f0f0;
+}
+.classic #menubar { background: #fff; border-bottom: 0; padding: 0 2px; }
+.classic .menu > .title { padding: 3px 8px; border-radius: 0; }
+.classic .menu.open > .title, .classic .menu > .title:hover { background: #cce8ff; }
+.classic .menu .items { border-radius: 0; border-color: #a0a0a0; box-shadow: 2px 2px 4px #0004; padding: 2px; background: #f2f2f2; }
+.classic .mi { padding: 4px 24px 4px 26px; border-radius: 0; }
+.classic .mi:hover { background: #91c9f7; }
+
+#toolbar { display: flex; align-items: center; gap: 1px; padding: 2px 4px; background: #f0f0f0; border-bottom: 1px solid #d5d5d5; flex: none; }
+#toolbar .tool { width: 26px; height: 24px; padding: 0; border: 1px solid transparent; border-radius: 0; background: none; display: inline-flex; align-items: center; justify-content: center; color: #2b2b2b; }
+#toolbar .tool:hover:not(:disabled) { background: #e5f3ff; border-color: #cce8ff; }
+#toolbar .tool:active:not(:disabled) { background: #cce8ff; border-color: #99d1ff; }
+#toolbar .tool:disabled { color: #b5b5b5; }
+#toolbar .tsep { width: 1px; height: 18px; background: #c8c8c8; margin: 0 4px; }
+
+/* the character as a document tab (Chummer opens each character in a tab) */
+#mdi { display: flex; padding: 4px 4px 0; background: #f0f0f0; flex: none; }
+#mdi .doc { display: flex; align-items: center; gap: 6px; padding: 3px 12px; background: #fff; border: 1px solid #a0a0a0; border-bottom: 0; font-weight: 600; }
+#mdi .doc .dot { width: 8px; height: 8px; border-radius: 50%; background: #2e9a44; }
+#mdi .doc.bad .dot { background: #c42b1c; }
+
+#frame { flex: 1; display: flex; flex-direction: column; min-height: 0; background: #fff; border-top: 1px solid #a0a0a0; padding: 4px 4px 0; }
+#tabs { display: flex; flex-wrap: wrap; padding: 0 2px; flex: none; position: relative; z-index: 1; }
+#tabs .tab { padding: 3px 9px; margin-right: -1px; margin-top: 2px; border: 1px solid #acacac; background: #f0f0f0; cursor: default; white-space: nowrap; }
+#tabs .tab:hover { background: #d8eaf9; }
+#tabs .tab.on { background: #fff; border-bottom-color: #fff; margin-top: 0; padding-bottom: 5px; }
+#tabs .tab.badp { color: #a00000; }
+#tabs .tab.badp::after { content: " ⚠"; }
+#c-main { border: 1px solid #acacac; margin-top: -1px; background: #fff; }
+#c-page { padding: 8px; }
+#side { width: 330px; flex: none; overflow: auto; background: #f0f0f0; border-left: 1px solid #acacac; padding: 6px; }
+#side .grid td { height: 20px; padding: 1px 6px 1px 2px; }
+#side .grid.form td { border-bottom: 0; }
+
+/* group boxes: title on the frame */
+.classic .panel.framed { border: 1px solid #dcdcdc; border-radius: 0; background: transparent; padding: 12px 8px 8px; position: relative; margin-top: 6px; }
+.classic .panel.framed > .ptitle { position: absolute; top: -8px; left: 6px; padding: 0 3px; background: #fff; font-weight: 400; color: #003399; }
+.classic #side .panel.framed > .ptitle { background: #f0f0f0; }
+.classic .ptitle { color: #003399; }
+
+/* controls: square, 1px borders */
+.classic input[type=text], .classic select, .classic textarea, .classic .num { height: 22px; border: 1px solid #7a7a7a; border-radius: 0; padding: 0 4px; }
+.classic .num { padding: 0; }
+.classic .num input[type=text] { height: 20px; }
+.classic .num .arr button { background: #f0f0f0; }
+.classic input[type=text]:focus, .classic select:focus, .classic .num:focus-within { border-color: #0078d7; box-shadow: none; }
+.classic button { height: 23px; padding: 0 10px; border: 1px solid #adadad; border-radius: 0; background: #e1e1e1; }
+.classic button:hover:not(:disabled) { background: #e5f1fb; border-color: #0078d7; }
+.classic button:active:not(:disabled) { background: #cce4f7; border-color: #005499; }
+.classic .line { min-height: 24px; gap: 6px; }
+.classic .grid td, .classic .grid th { height: 24px; }
+/* data tables like a grid control: thin grey lines, plain header */
+.classic .grid.table { border: 1px solid #a0a0a0; }
+.classic .grid.table td, .classic .grid.table th { border: 1px solid #e3e3e3; padding: 1px 5px; }
+.classic .grid.table th { background: #fff; color: #000; font-weight: 400; border-bottom: 1px solid #a0a0a0; }
+.classic .grid.table th .t { font-weight: 400; }
+.classic .grid.table tbody tr:hover td { background: #e5f3ff; }
+.classic .list { border: 1px solid #828790; }
+.classic .lrow { height: 19px; }
+.classic .lrow.on, .classic .sel.on { background: #0078d7; color: #fff; }
+.classic .lrow.lhead { background: #fff; border-bottom: 1px solid #e5e5e5; }
+.classic .sel { border-radius: 0; }
+.classic .status { border-radius: 0; }
+.classic .banner { border-radius: 0; }
+
+/* status bar: sunken segments */
+.classic #sbar { height: 22px; padding: 0 2px; background: #f0f0f0; border-top: 1px solid #d5d5d5; }
+.classic #statusbar { padding: 0 6px; }
+#sb-right .seg { display: inline-block; padding: 1px 10px; margin-left: 2px; border-left: 1px solid #c8c8c8; }
+
+/* dialogs: a window with a title bar */
+.classic #dialog { border-radius: 0; border: 1px solid #707070; box-shadow: 3px 3px 10px #0005; background: #f0f0f0; }
+.classic #dialog-title { background: #fff; font-size: 12px; font-weight: 400; padding: 6px 10px; border-bottom: 1px solid #e0e0e0; }
+.classic #dialog-body { padding: 8px 10px 10px; }
+.classic #overlay { background: #0002; }
+#c-main { flex: 1; display: flex; min-height: 0; }
+#c-page-scroll { flex: 1; overflow: auto; }
+#c-page { min-width: min-content; }
+/* a gear row on its side (the detail pane): label column, then the boxes */
+.grid.vert th { text-align: right; font-weight: 400; color: #333; padding-right: 10px; white-space: nowrap; }
+.grid.vert tr.bad td { color: var(--bad-fg); }
+.grid.vert .sel, .grid.vert .sel.on, .grid.vert .sel:hover { background: none; color: inherit; font-weight: 600; padding-left: 0; }
+/* context menu (right click on a tree item) */
+.panel.popup { position: fixed; z-index: 50; background: #fff; border: 1px solid #a0a0a0; box-shadow: 2px 3px 6px rgba(0,0,0,.25); padding: 2px 0; min-width: 180px; }
+.panel.popup .line { display: block; padding: 0; }
+.panel.popup button { display: block; width: 100%; text-align: left; border: 0; background: none; padding: 4px 22px; border-radius: 0; }
+.panel.popup button:hover:not(:disabled) { background: #0078d7; color: #fff; }
+.panel.popup button:disabled { color: #a0a0a0; }

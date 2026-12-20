@@ -34,7 +34,7 @@ fn undo_spend(app: &mut App, ui: &mut Ui, kind: &str) {
 /// how many names the character name's Undo can go back (Random keeps the names it replaces)
 pub const NAME_HISTORY: usize = 10;
 
-fn chk(r: &V, i: usize) -> &str { r["checks"][i][1].s() }
+pub(crate) fn chk(r: &V, i: usize) -> &str { r["checks"][i][1].s() }
 pub fn issues(page: usize, r: &V) -> bool {
     let any = |ix: &[usize]| ix.iter().any(|&i| chk(r, i) != "OK");
     match page {
@@ -145,7 +145,7 @@ pub fn identity_rows(app: &mut App, ui: &mut Ui, generate: bool) {
 }
 
 // ============================================================================================== Identity & Priorities
-fn identity(app: &mut App, ui: &mut Ui) {
+pub(crate) fn identity(app: &mut App, ui: &mut Ui) {
     let r = app.r.clone();
     let dt = rules::data();
     let career = app.career();
@@ -277,7 +277,7 @@ fn identity(app: &mut App, ui: &mut Ui) {
 
 
 // ============================================================================================== Attributes
-fn attributes(app: &mut App, ui: &mut Ui) {
+pub(crate) fn attributes(app: &mut App, ui: &mut Ui) {
     let r = app.r.clone();
     let dt = rules::data();
     let career = app.career();
@@ -422,7 +422,7 @@ fn contents_tip(kind: &str, name: &str, none: bool) -> String {
 }
 
 // ============================================================================================== Skills
-fn skills(app: &mut App, ui: &mut Ui) {
+pub(crate) fn skills(app: &mut App, ui: &mut Ui) {
     let r = app.r.clone();
     let dt = rules::data();
     let career = app.career();
@@ -569,13 +569,13 @@ pub fn book_html(src: &str, page: &str, name: &str) -> String {
 }
 
 pub fn quality_detail_pub(q: &V) -> String { quality_detail(q) }
-fn quality_detail(q: &V) -> String {
+pub(crate) fn quality_detail(q: &V) -> String {
     let (src, page, name) = (q["src"].py(), q["page"].py(), q["name"].py());
     format!("<h3>{}</h3><p><b>{}</b> · {} Karma per level · max level {} · {} p.{}</p>{}{}", esc(&name), q["type"].py(), q["karma"].py(), q["max"].py(),
             esc(&src), esc(&page), if q["note"].truthy() { format!("<p><i>{}</i></p>", esc(&q["note"].py())) } else { String::new() }, book_html(&src, &page, &name))
 }
 
-fn qualities(app: &mut App, ui: &mut Ui) {
+pub(crate) fn qualities(app: &mut App, ui: &mut Ui) {
     let r = app.r.clone();
     let dt = rules::data();
     let career = app.career();
@@ -692,7 +692,7 @@ fn qualities(app: &mut App, ui: &mut Ui) {
     }); }
 }
 
-fn set_quality_level(app: &mut App, key: &str, i: usize, v: i64) {
+pub(crate) fn set_quality_level(app: &mut App, key: &str, i: usize, v: i64) {
     let q = app.ch[key][i].clone();
     if app.career() {          // levels bought (positive) or bought off (negative) on the Karma log
         let (old, new) = (ival(&q["level"]).max(1), v.max(1));
@@ -702,7 +702,7 @@ fn set_quality_level(app: &mut App, key: &str, i: usize, v: i64) {
     app.ch[key][i]["level"] = if v != 0 { V::Int(v) } else { V::from("") };
 }
 
-fn remove_quality(app: &mut App, key: &str, i: usize) {
+pub(crate) fn remove_quality(app: &mut App, key: &str, i: usize) {
     let q = app.ch[key][i].clone();
     if app.career() {
         if key == "negative" {          // bought off: 2 x its bonus for every level (Core p.69)
@@ -719,7 +719,7 @@ fn remove_quality(app: &mut App, key: &str, i: usize) {
 
 /// Raise a racial quality (e.g. an ork's Built Tough 1) by one level: the bought levels go in a positive quality row of the same
 /// name (creation: its Karma per level; career mode: 2 x, logged on the Karma log, Core p.69).
-fn buy_racial_level(app: &mut App, name: &str) {
+pub(crate) fn buy_racial_level(app: &mut App, name: &str) {
     if let Some(i) = app.ch["positive"].l().iter().position(|q| q["name"].s() == name) {
         let new = ival(&app.ch["positive"][i]["level"]).max(1) + 1;
         set_quality_level(app, "positive", i, new);
@@ -753,10 +753,11 @@ pub fn picked(app: &mut App, target: PickFor, names: Vec<String>) {
 }
 
 // ============================================================================================== Contacts & Martial Arts
-fn contacts(app: &mut App, ui: &mut Ui) {
+pub(crate) fn contacts(app: &mut App, ui: &mut Ui) {
     let r = app.r.clone();
     let dt = rules::data();
     let career = app.career();
+    if app.st.part != 1 {          // the classic interface draws the contacts as cards (part 1: martial arts only)
     ui.heading("Contacts");
     ui.hint(if career { "Contacts are earned and improved in play. Every contact needs a name, a role, and Connection and Loyalty of at least 1." }
             else { "Spend all Charisma × 6 contact points at creation (Core p.67): Connection + Loyalty = points, neither rating above Charisma. Every contact needs a name, a role, and Connection and Loyalty of at least 1." });
@@ -783,6 +784,7 @@ fn contacts(app: &mut App, ui: &mut Ui) {
         ui.status(chk(&r, 13));
     });
     ui.separator();
+    }
     ui.heading("Martial arts");
     undo_spend(app, ui, "karma");
     ui.hint(&format!("Firing Squad p.97-103, Deadly Arts p.48. A style costs {} Karma including its signature technique; each further technique {} Karma.",
@@ -820,20 +822,20 @@ fn contacts(app: &mut App, ui: &mut Ui) {
 }
 
 // ============================================================================================== Magic & Resonance
-fn spell_detail(s: &V) -> String {
+pub(crate) fn spell_detail(s: &V) -> String {
     format!("<h3>{}</h3><p>{}{} · Type {} · Range {} · Duration {} · Drain {}{} · {}</p>", s["name"].py(), s["category"].py(),
             if s["subtype"].truthy() { format!(" · {}", s["subtype"].py()) } else { String::new() }, s["type"].py(), s["range"].py(), s["duration"].py(), s["drain"].py(),
             if s["damage"].truthy() { format!(" · Damage {}", s["damage"].py()) } else { String::new() }, s["src"].py())
         + &book_html(&s["src"].py(), &s["page"].py(), &s["name"].py())
 }
-fn power_detail(p: &V) -> String {
+pub(crate) fn power_detail(p: &V) -> String {
     let mut extra = String::new();
     if p["battr"].truthy() { extra = format!(" · +{} {} per level", p["bonus"].py(), if p["battr"].s() == "DETAIL" { "chosen attribute".into() } else { p["battr"].py() }); }
     if p["init"].truthy() { extra += &format!(" · +{} initiative die per level", p["init"].py()); }
     format!("<h3>{}</h3><p>{} PP per level · max level {}{extra} · {}</p>", p["name"].py(), p["pp"].py(), p["max"].py(), p["src"].py())
         + &book_html(&p["src"].py(), &p["page"].py(), &p["name"].py())
 }
-fn form_detail(f: &V) -> String {
+pub(crate) fn form_detail(f: &V) -> String {
     format!("<h3>{}</h3><p>Fade {} · Duration {} · {}</p>", f["name"].py(), f["fade"].py(), f["duration"].py(), f["src"].py())
         + &book_html(&f["src"].py(), &f["page"].py(), &f["name"].py())
 }
@@ -873,7 +875,7 @@ fn magic_priority_e(app: &mut App) {
     app.ch["priorities"].set("magic", "E");
 }
 
-fn magic(app: &mut App, ui: &mut Ui) {
+pub(crate) fn magic(app: &mut App, ui: &mut Ui) {
     let r = app.r.clone();
     let dt = rules::data();
     let career = app.career();
@@ -925,6 +927,7 @@ fn magic(app: &mut App, ui: &mut Ui) {
             }); }
         });
     });
+    if app.st.m_head { return; }          // the classic interface draws the lists itself
     // spells
     let search_row = |ui: &mut Ui, title: &str, s: &mut String, ph: &str| { ui.horizontal(|ui| { ui.strong(title); ui.text_s(s, ph, 340.0); }); };
     search_row(ui, "Spells", &mut app.st.sp_search, "Search your spells (name, category, type, range, damage, book)…");
@@ -1015,9 +1018,9 @@ fn magic(app: &mut App, ui: &mut Ui) {
 }
 
 // ============================================================================================== Gear & Lifestyle
-const TAB_ORDER: [&str; 13] = ["Armor", "Weapons", "Ware", "Commlinks", "Cyberdecks", "Software", "Electronics", "ID", "Tools", "Misc", "Drugs", "Magical", "Vehicles"];
+pub(crate) const TAB_ORDER: [&str; 13] = ["Armor", "Weapons", "Ware", "Commlinks", "Cyberdecks", "Software", "Electronics", "ID", "Tools", "Misc", "Drugs", "Magical", "Vehicles"];
 /// the Gear page's tables of your gear (the user's choice, Nov 2026)
-const GEAR_GROUPS: [&str; 16] = ["Cyberlimbs", "Cyberware", "Bioware", "Geneware", "Weapons", "Armor", "Commlinks", "Cyberdecks", "Software",
+pub(crate) const GEAR_GROUPS: [&str; 16] = ["Cyberlimbs", "Cyberware", "Bioware", "Geneware", "Weapons", "Armor", "Commlinks", "Cyberdecks", "Software",
                                   "Electronics", "ID", "Tools", "Drugs", "Magical", "Vehicles", "Other gear"];
 /// the tables in the user's order (titles from the settings; unknown ones dropped, missing ones added in the default order)
 pub(crate) fn gear_order(saved: &[String]) -> Vec<usize> {
@@ -1025,20 +1028,20 @@ pub(crate) fn gear_order(saved: &[String]) -> Vec<usize> {
     for k in saved.iter().filter_map(|t| GEAR_GROUPS.iter().position(|g| g == t)).chain(0..GEAR_GROUPS.len()) { if !o.contains(&k) { o.push(k); } }
     o
 }
-fn gear_group(area: &str) -> usize {
+pub(crate) fn gear_group(area: &str) -> usize {
     match area {
         "Cyberlimbs" => 0, "Cyberware" | "Cyber Eyeware" | "Cyber Earware" => 1, "Bioware" => 2, "Geneware" => 3,
         // the other tabs by name (Weapons, Armor, Commlinks ... Vehicles); Misc and Nanotech: Other gear
         _ => { let t = area_tab(area); GEAR_GROUPS[4..15].iter().position(|g| *g == t).map(|k| k + 4).unwrap_or(15) }
     }
 }
-fn area_tab(area: &str) -> String { let t = &rules::data().area_tab[area]; if t.is_none() { "Misc".into() } else { t.py() } }
-fn type_match(area: &str, typ: &str) -> bool {
+pub(crate) fn area_tab(area: &str) -> String { let t = &rules::data().area_tab[area]; if t.is_none() { "Misc".into() } else { t.py() } }
+pub(crate) fn type_match(area: &str, typ: &str) -> bool {
     if typ.is_empty() { return true; }
     let (kind, name) = typ.split_once(':').unwrap_or(("", ""));
     if kind == "area" { area == name } else { area_tab(area) == name }
 }
-fn gear_detail(g: &V) -> String {
+pub(crate) fn gear_detail(g: &V) -> String {
     if !g.is_dict() { return String::new(); }
     let mut bits = vec![format!("<b>{}</b> / {} · area {}", g["cat"].py(), g["sub"].py(), g["area"].py())];
     if g["rmax"].truthy() { bits.push(format!("Rating {}-{}", num(&g["rmin"]), num(&g["rmax"]))); }
@@ -1058,10 +1061,13 @@ fn gear_detail(g: &V) -> String {
     format!("<h3>{}</h3><p>{}</p><p>{}</p>{}", g["name"].py(), bits.join(" · "), g["stats"].py(), book_html(&g["src"].py(), &g["page"].py(), &g["name"].py()))
 }
 
-fn gear(app: &mut App, ui: &mut Ui) {
+pub(crate) fn gear(app: &mut App, ui: &mut Ui) {
     let r = app.r.clone();
     let dt = rules::data();
     let career = app.career();
+    // the classic interface's detail pane: only row `only`, drawn on its side, nothing else of the page
+    let only = app.st.o_only.filter(|&k| k < app.ch["gear"].len());
+    if only.is_none() {
     ui.horizontal(|ui| {
         ui.heading("Gear & Lifestyle");
         ui.space(20.0);
@@ -1210,6 +1216,7 @@ fn gear(app: &mut App, ui: &mut Ui) {
             if let Some((_, v)) = types.iter().find(|(x, _)| *x == l_) { app.st.o_type = v.clone(); }
         }
     });
+    }
     let words: Vec<String> = app.st.o_search.to_lowercase().split_whitespace().map(String::from).collect();
     let mounted = rules::mounted_on(&app.ch);
     let grades: Vec<String> = [vec![String::new()], dt.data["grades"].l().iter().map(|g| g["name"].py()).collect()].concat();
@@ -1224,6 +1231,7 @@ fn gear(app: &mut App, ui: &mut Ui) {
     let mut attach: Option<(usize, usize)> = None;
     // one table per kind of gear; an accessory / fitted item goes in its host's table, under the host
     let shown: Vec<bool> = (0..app.ch["gear"].len()).map(|i| {
+        if let Some(k) = only { return i == k; }
         let x = &app.ch["gear"][i];
         let nm = x["name"].py();
         let g = &dt.gear[nm.as_str()];
@@ -1232,7 +1240,7 @@ fn gear(app: &mut App, ui: &mut Ui) {
     }).collect();
     let grp_own = |i: usize| gear_group(dt.gear[app.ch["gear"][i]["name"].s()]["area"].s());
     let grp: Vec<usize> = (0..app.ch["gear"].len()).map(|i| grp_own(rules::root_host(&mounted, i))).collect();
-    let filtering = !words.is_empty() || !app.st.o_type.is_empty();
+    let filtering = only.is_some() || !words.is_empty() || !app.st.o_type.is_empty();
     if std::mem::take(&mut app.st.o_collapse_empty) {          // "Collapse empty": tables with no gear rows at all (whatever the filter)
         for (gi, t) in GEAR_GROUPS.iter().enumerate() {
             if !grp.contains(&gi) && !app.settings.gear_closed.iter().any(|x| x == t) { app.settings.gear_closed.push(t.to_string()); }
@@ -1245,17 +1253,18 @@ fn gear(app: &mut App, ui: &mut Ui) {
     let order = gear_order(&app.settings.gear_order);
     let mut toggle: Option<usize> = None;
     let mut shift: Option<(usize, isize)> = None;
+    ui.vert = only.is_some();
     for (pos, &gi) in order.iter().enumerate() {
         let title = GEAR_GROUPS[gi];
         let count = (0..grp.len()).filter(|&i| grp[i] == gi && shown[i]).count();
         if filtering && count == 0 { continue; }
-        let closed = app.settings.gear_closed.iter().any(|x| x == title);
-        ui.horizontal(|ui| {
+        let closed = only.is_none() && app.settings.gear_closed.iter().any(|x| x == title);
+        if only.is_none() { ui.horizontal(|ui| {
             if ui.button(if closed { "▸" } else { "▾" }).tip(if closed { "Show this table" } else { "Hide this table" }).clicked() { toggle = Some(gi); }
             ui.strong(if count > 0 { format!("{title} ({count})") } else { title.to_string() });
             if ui.button_e(pos > 0, "↑").tip("Move this table up").clicked() { shift = Some((pos, -1)); }
             if ui.button_e(pos + 1 < order.len(), "↓").tip("Move this table down").clicked() { shift = Some((pos, 1)); }
-        });
+        }); }
         if closed { continue; }
         ui.grid(true, |ui| {
             let limbs = gi == 0;          // the Cyberlimbs table: each full limb's own Strength and Agility (Core p.289)
@@ -1436,6 +1445,7 @@ fn gear(app: &mut App, ui: &mut Ui) {
             }
         });
     }
+    ui.vert = false;
     if let Some(gi) = toggle {
         let t = GEAR_GROUPS[gi].to_string();
         if app.settings.gear_closed.contains(&t) { app.settings.gear_closed.retain(|x| *x != t); } else { app.settings.gear_closed.push(t); }
@@ -1454,6 +1464,7 @@ fn gear(app: &mut App, ui: &mut Ui) {
     if let Some(j) = merge { app.st.o_sel = merge_rows(&mut app.ch, j); }
     if let Some(i) = remove { gear_remove(app, i); }
     if let Some(i) = split { app.st.o_sel = Some(split_one(&mut app.ch, i).0); }
+    if only.is_some() { return; }
     let by = &r["gear_cost_by_tab"];
     let parts: Vec<String> = TAB_ORDER.iter().filter(|t| by[**t].truthy()).map(|t| format!("{t}: {}", money(&by[*t]))).collect();
     ui.strong(format!("Gear total {}", money(&r["gear_cost"])));
@@ -1496,7 +1507,7 @@ fn set_gear_num(app: &mut App, i: usize, key: &str, v: i64) {
     app.ch["gear"][i][key] = if v != 0 { V::Int(v) } else { V::from("") };
 }
 
-fn add_selected(app: &mut App) {
+pub(crate) fn add_selected(app: &mut App) {
     let Some(name) = app.st.g_sel.clone() else { return; };
     let g = rules::data().gear[name.as_str()].clone();
     let sel = app.st.o_sel.filter(|&i| i < app.ch["gear"].len() && rules::acc_kind(&name).is_some() && rules::cap_fits(&name, app.ch["gear"][i]["name"].s()) && rules::is_host_for(&d! {"name" => name.as_str()}, &app.ch["gear"][i]));
@@ -1673,7 +1684,7 @@ pub fn buy_fitted(app: &mut App, name: &str, j: usize, split: bool) {
     add_to(app, name, Some(j));
 }
 
-fn gear_remove(app: &mut App, i: usize) {
+pub(crate) fn gear_remove(app: &mut App, i: usize) {
     let it = app.ch["gear"][i].clone();
     if app.career() && it["name"].truthy() {
         let fitted: Vec<usize> = rules::mounted_on(&app.ch).iter().filter(|(_, &h)| h == i).map(|(&k, _)| k).collect();
@@ -1724,7 +1735,7 @@ pub fn price_done(app: &mut App, then: PriceThen, amount: i64) {
 }
 
 // ============================================================================================== Advanced Options
-fn extras(app: &mut App, ui: &mut Ui) {
+pub(crate) fn extras(app: &mut App, ui: &mut Ui) {
     let r = app.r.clone();
     let career = app.career();
     ui.heading("Advanced options");
@@ -1835,9 +1846,9 @@ fn extras(app: &mut App, ui: &mut Ui) {
 }
 
 // ============================================================================================== Summary & Validation
-const DERIVED: [&str; 11] = ["Initiative", "Defense Rating (Body + armor)", "Attack Rating, unarmed", "Composure (WIL+CHA)", "Judge Intentions (WIL+INT)",
+pub(crate) const DERIVED: [&str; 11] = ["Initiative", "Defense Rating (Body + armor)", "Attack Rating, unarmed", "Composure (WIL+CHA)", "Judge Intentions (WIL+INT)",
                              "Memory (LOG+INT)", "Lift/Carry (BOD+WIL)", "Physical boxes", "Stun boxes", "Overflow boxes", "Matrix attribute restriction"];
-fn summary(app: &mut App, ui: &mut Ui) {
+pub(crate) fn summary(app: &mut App, ui: &mut Ui) {
     let r = app.r.clone();
     let career = app.career();
     let legal = r["legal"].truthy();
@@ -1923,11 +1934,14 @@ fn summary(app: &mut App, ui: &mut Ui) {
 }
 
 // ============================================================================================== Career
-fn career(app: &mut App, ui: &mut Ui) {
+pub(crate) fn career(app: &mut App, ui: &mut Ui) {
     let r = app.r.clone();
     let dt = rules::data();
     let fin = app.career();
     let c = &r["career"];
+    let part = app.st.part;          // the classic interface draws the page in parts (0: all)
+    let (p_head, p_karma, p_nuyen, p_rat) = (part == 0 || part == 1, part == 0 || part == 2, part == 0 || part == 3, part == 0 || part == 4);
+    if p_head {
     ui.heading("Career");
     if fin {
         ui.hint("Log Karma earned on runs and what you spend it on (costs from Core p.68-69), and nuyen in and out. Gear bought in play is paid from the nuyen balance \
@@ -1973,7 +1987,8 @@ fn career(app: &mut App, ui: &mut Ui) {
             });
         }));
     });
-    ui.strong("Karma log");
+    }
+    if p_karma { ui.strong("Karma log"); }
     let numfield = |ui: &mut Ui, v: &mut V, hint_: &str| {
         let mut s = if v.is_none() { String::new() } else { v.py() };
         if ui.text_s(&mut s, hint_, 60.0) {
@@ -1982,6 +1997,7 @@ fn career(app: &mut App, ui: &mut Ui) {
         }
     };
     let types = app.az(&[vec![String::new()], rules::adv_types()].concat());
+    if p_karma {
     let mut del = None;
     {
         ui.grid(true, |ui| {
@@ -2017,6 +2033,8 @@ fn career(app: &mut App, ui: &mut Ui) {
     if ui.button("Add Karma log entry").clicked() {
         app.ch["career"]["karma_log"].push(d! {"date" => "", "reason" => "", "earned" => "", "type" => "", "what" => "", "from" => "", "to" => "", "override" => ""});
     }
+    }
+    if p_nuyen {
     ui.strong("Nuyen log");
     let mut del = None;
     ui.grid(true, |ui| {
@@ -2042,6 +2060,8 @@ fn career(app: &mut App, ui: &mut Ui) {
             app.dialogs.push(Dlg::Convert { to_nuyen: true });
         }
     });
+    }
+    if p_rat {
     ui.strong("Current ratings (creation value + Karma log)");
     ui.grid(true, |ui| {
         for h in ["Attribute / skill", "Creation", "Current", "Augmented / dice pool"] { ui.strong(h); }
@@ -2055,6 +2075,7 @@ fn career(app: &mut App, ui: &mut Ui) {
             ui.label(s["name"].py()).tip(&skill_tip(s)); ui.label(num(&x["creation"])); ui.strong(num(&x["current"])); ui.label(num(&x["pool"])); ui.end_row();
         }
     });
+    }
 }
 fn app_az(v: &[String]) -> Vec<String> { az(&[vec![String::new()], v.to_vec()].concat(), &[]) }
 
@@ -2155,7 +2176,7 @@ pub fn finish_dialog(app: &mut App, ui: &mut Ui, conv0: i64, sure0: bool) -> (Op
 }
 
 // ============================================================================================== Character Sheet
-fn sheet_page(app: &mut App, ui: &mut Ui) {
+pub(crate) fn sheet_page(app: &mut App, ui: &mut Ui) {
     ui.horizontal(|ui| {
         ui.heading("Character sheet");
         for (label, what) in [("Export PDF…", "pdf"), ("Print…", "print"), ("Export HTML…", "html"), ("Export for Roll20…", "roll20"), ("Export for Foundry (untested)…", "foundry")] {
