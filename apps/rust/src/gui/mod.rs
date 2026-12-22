@@ -125,7 +125,9 @@ pub struct Settings { pub recent: Vec<String>, pub lastdir: String,
                       /// the classic interface (Chummer-style tabs, classic.rs) instead of the page list (View menu)
                       pub classic: bool,
                       /// the original interface's career side panel hidden (Interface menu; user's request, Dec 2026; never the Classic one)
-                      pub side_hidden: bool }
+                      pub side_hidden: bool,
+                      /// the side panel during creation (user's request, Dec 2026: off by default there, on in play; each remembered)
+                      pub side_creation: bool }
 fn settings_path() -> std::path::PathBuf {
     if cfg!(target_arch = "wasm32") { return "/local/rust-app.json".into(); }          // the browser's local storage
     let base = std::env::var("APPDATA").or_else(|_| std::env::var("XDG_CONFIG_HOME")).unwrap_or_else(|_| format!("{}/.config", std::env::var("HOME").unwrap_or_default()));
@@ -136,13 +138,13 @@ impl Settings {
         let v = crate::fsx::read_to_string(&settings_path().to_string_lossy()).ok().and_then(|t| V::parse(&t).ok()).unwrap_or(V::None);
         let strs = |k: &str| v[k].l().iter().map(|x| x.py()).collect::<Vec<String>>();
         Settings { recent: strs("recent"), lastdir: v["lastdir"].s().to_string(), gear_order: strs("gear_order"), gear_closed: strs("gear_closed"),
-                   check_updates: v["check_updates"].is_none() || v["check_updates"].truthy(), classic: v["classic"].truthy(), side_hidden: v["side_hidden"].truthy() }
+                   check_updates: v["check_updates"].is_none() || v["check_updates"].truthy(), classic: v["classic"].truthy(), side_hidden: v["side_hidden"].truthy(), side_creation: v["side_creation"].truthy() }
     }
     pub(crate) fn save(&self) {
         if cfg!(test) { return; }          // tests don't touch the user's settings
         let p = settings_path();
         let l = |x: &Vec<String>| V::List(x.iter().map(V::from).collect());
-        let v = d! {"recent" => l(&self.recent), "lastdir" => self.lastdir.as_str(), "gear_order" => l(&self.gear_order), "gear_closed" => l(&self.gear_closed), "check_updates" => self.check_updates, "classic" => self.classic, "side_hidden" => self.side_hidden};
+        let v = d! {"recent" => l(&self.recent), "lastdir" => self.lastdir.as_str(), "gear_order" => l(&self.gear_order), "gear_closed" => l(&self.gear_closed), "check_updates" => self.check_updates, "classic" => self.classic, "side_hidden" => self.side_hidden, "side_creation" => self.side_creation};
         let _ = crate::fsx::write(&p.to_string_lossy(), v.to_json(Some(1)));
     }
 }
@@ -647,7 +649,9 @@ impl App {
             "example" => self.maybe_save_then(Next::Example),
             "pdf" | "html" | "roll20" | "foundry" | "print" | "rules" => pages::export(self, m),
             // Interface menu: show / hide the original interface's career side panel (user's request, Dec 2026; an app setting)
-            "side_panel" => { self.settings.side_hidden = !self.settings.side_hidden; self.settings.save(); }
+            // the side panel's setting for the current mode: creation (off by default) or play (on by default), each remembered
+            "side_panel" => { if self.career() { self.settings.side_hidden = !self.settings.side_hidden; } else { self.settings.side_creation = !self.settings.side_creation; }
+                              self.settings.save(); }
             "books" => { let t = crate::books::report(); self.info("Rulebook PDFs", &t); }
             "rebooks" => { crate::books::rescan(); let t = crate::books::report(); self.info("Rulebook PDFs", &t); }
             "quit" => self.maybe_save_then(Next::Quit),
@@ -695,8 +699,11 @@ impl App {
     }
     /// the right-hand panel, in career mode only, in the page-list interface (side.rs; user's request, Dec 2026; the classic
     /// interface has its own side panel)
+    /// whether the original interface's side panel is shown: in play unless switched off, during creation only if switched on (user's
+    /// request, Dec 2026); never the Classic interface's (that has its own)
+    pub fn side_shown(&self) -> bool { if self.career() { !self.settings.side_hidden } else { self.settings.side_creation } }
     pub fn side_pass(&mut self, ev: Option<Ev>) -> Option<Ui> {
-        if !self.career() || self.classic || self.settings.side_hidden { return None; }
+        if self.classic || !self.side_shown() { return None; }
         let mut ui = Ui::new(SIDE_BASE, ev);
         side::show(self, &mut ui);
         Some(ui)
@@ -822,7 +829,7 @@ impl App {
             "side": side.as_ref().map(|sd| json!(sd.blocks)),
             "dialog": dlg.as_ref().map(|d| json!({"title": d.title, "width": d.width, "blocks": d.blocks, "list": d.lists[1]})),
             "opts": table.iter().map(|o| o.as_ref().clone()).collect::<Vec<_>>(),
-            "recent": self.settings.recent, "canUndo": self.can_undo(), "sideShown": !self.settings.side_hidden, "checkUpdates": self.settings.check_updates, "canRedo": self.can_redo(),
+            "recent": self.settings.recent, "canUndo": self.can_undo(), "sideShown": self.side_shown(), "checkUpdates": self.settings.check_updates, "canRedo": self.can_redo(),
             "pending": self.pending(), "commitMs": COMMIT_DELAY.as_millis() as u64,
         })
     }

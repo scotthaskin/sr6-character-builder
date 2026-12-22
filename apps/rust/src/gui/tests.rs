@@ -3227,7 +3227,7 @@ fn save_as_uses_the_current_file_name() {
     assert_eq!(app.save_as_start(), ("/some/folder".to_string(), "my runner v2.sr6".to_string()));
 }
 
-/// the Interface menu shows / hides the career side panel
+/// the Interface menu shows / hides the side panel: in play on by default, during creation off by default, each remembered
 #[test]
 fn side_panel_hidden_from_the_interface_menu() {
     setup();
@@ -3240,6 +3240,17 @@ fn side_panel_hidden_from_the_interface_menu() {
     assert!(app.view()["side"].is_null() && app.view()["sideShown"] == false, "hidden");
     app.menu("side_panel");
     assert!(app.view()["side"].is_array(), "shown again");
+    // during creation: off by default; switched on there it stays on there, and play keeps its own setting
+    app.settings.side_creation = false;
+    app.ch["career"].set("finished", false); app.after_change();
+    assert!(app.view()["side"].is_null() && app.view()["sideShown"] == false, "off during creation by default");
+    app.menu("side_panel");
+    assert!(app.view()["side"].is_array() && app.settings.side_creation, "on during creation");
+    app.ch["career"].set("finished", true); app.after_change();
+    app.menu("side_panel");
+    assert!(app.view()["side"].is_null(), "off in play");
+    app.ch["career"].set("finished", false); app.after_change();
+    assert!(app.view()["side"].is_array(), "creation's own setting followed");
 }
 
 /// a skill's specialization box has a hover: the chosen specialization's meaning, or every one's
