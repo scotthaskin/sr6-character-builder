@@ -53,6 +53,85 @@ pub const ACTIONS: [(&str, bool, char, i64, &str); 40] = [
 
 /// the actions ticked for the side panel (character field `common_actions`)
 pub fn common(ch: &V) -> Vec<String> { ch["common_actions"].l().iter().map(|x| x.py()).collect() }
+/// why the character can't use an action, or None if they can (user's request, Dec 2026: the Actions page and the side panel show
+/// only the actions the character can use). Magic by the Magic / Resonance type (no type chosen yet: all shown): astral projection
+/// (and so Manifest) only full and aspected magicians (Core p.159: mystic adepts never project); Shift Perception needs astral access
+/// (Astral skill rules, Core p.93: adepts with Astral Perception); spells need Sorcery, spirits Conjuring (an aspected magician only
+/// the one skill, Core p.159); Cleanse and foci the Awakened. Gear: Rigger Jump In a control rig, Command Drone a drone, Reload
+/// Smartgun a smartgun (an accessory or built in)
+pub fn unusable(app: &App, name: &str) -> Option<&'static str> {
+    let mt = app.ch["magic_type"].s();
+    let typed = !mt.is_empty();
+    let awakened = ["Full Magician", "Aspected Magician", "Adept", "Mystic Adept"].contains(&mt);
+    let gear = |f: &dyn Fn(&V) -> bool| app.r["gear"].l().iter().any(|g| g["found"].truthy() && f(g));
+    match name {
+        "Astral Projection" | "Manifest" if typed && !["Full Magician", "Aspected Magician"].contains(&mt) => Some("only full and aspected magicians project astrally"),
+        "Shift Perception" if !super::pages::skill_possible(app, &app.r, "Astral") => Some("needs astral perception"),
+        "Cast Spell" | "Counterspell" if !super::pages::skill_possible(app, &app.r, "Sorcery") => Some("needs Sorcery (spellcasters)"),
+        "Summon Spirit" | "Banish Spirit" | "Command Spirit" | "Dismiss Spirit" if !super::pages::skill_possible(app, &app.r, "Conjuring") => Some("needs Conjuring (summoners)"),
+        "Cleanse" | "Activate/Deactivate Focus" if typed && !awakened => Some("the Awakened only"),
+        "Rigger Jump In" if !gear(&|g| g["name"].s().to_lowercase().starts_with("control rig") && g["cat"].s() == "Cyberware") => Some("needs a control rig"),
+        "Command Drone" if !gear(&|g| g["cat"].s() == "Drone") => Some("needs a drone"),
+        "Reload Smartgun" if !gear(&|g| { let n = g["name"].s().to_lowercase(); n.starts_with("smartgun system")
+            || (g["cat"].s() == "Ranged" && (n.contains("smartgun") || rules::data().gear[g["name"].s()]["stats"].s().to_lowercase().contains("smartgun"))) }) => Some("needs a smartgun"),
+        _ => None,
+    }
+}
+/// the dice an action gives, for the side panel's Common Actions section (user's request, Dec 2026): (what's shown, how it was worked
+/// out); a choice (attacks with several weapons, Observe in Detail's Perception or Assensing) shows the range and lists each. Core p.41-44:
+/// Defense test Reaction + Intuition (p.107), Block + Close Combat, Dodge + Athletics, Hit the Dirt +2, Full Defense + Willpower; Avoid
+/// Incoming Reaction + Athletics − the Dodge penalty; Sprint Athletics + Agility; Observe in Detail Perception + Intuition (p.96) or
+/// Assensing Astral + Intuition (p.159); spells Sorcery + Magic (p.130, Counterspell p.143); Summon / Banish Spirit Conjuring + Magic
+/// (p.146-147); Take Aim +1; Attack / Intercept / Trip the weapon pools (Trip and Intercept: melee). Modifiers aren't added
+pub fn dice(app: &App, name: &str) -> Option<(String, String)> {
+    let (ch, r) = (&app.ch, &app.r);
+    let at = |a: &str| super::matrix::attr(ch, r, a);
+    let rank = |s: &str, a: &str| super::matrix::pool(ch, r, s, a).map(|p| (p - at(a)).max(0)).unwrap_or(0);
+    let defense = at("Reaction") + at("Intuition");
+    let def_how = format!("Defense test: Reaction {} + Intuition {}", at("Reaction"), at("Intuition"));
+    let skill = |s: &str, a: &str| -> Option<(String, String)> {
+        let p = super::matrix::pool(ch, r, s, a)?;
+        Some((p.to_string(), if rank(s, a) > 0 { format!("{s} {} + {a} {} = {p}", rank(s, a), at(a)) } else { format!("{s} untrained: {a} − 1 = {p}") }))
+    };
+    // a choice: the range, each option in the hover
+    let choice = |opts: Vec<(String, i64)>, head: &str| -> Option<(String, String)> {
+        let lo = opts.iter().map(|o| o.1).min()?; let hi = opts.iter().map(|o| o.1).max()?;
+        Some((if lo == hi { lo.to_string() } else { format!("{lo}–{hi}") },
+              format!("{head}\n{}", opts.iter().map(|(n, p)| format!("{n}: {p}")).collect::<Vec<_>>().join("\n"))))
+    };
+    let attacks = |melee: bool| -> Vec<(String, i64)> {
+        let mut o = vec![("Unarmed".to_string(), rules::unarmed_pool(ch, r).0.int())];
+        for w in rules::weapon_pools(ch, r) {
+            if melee && !["Close Combat", "Exotic Weapons"].contains(&w["skill"].s()) { continue; }
+            o.push((format!("{} ({})", w["name"].s(), w["skill"].s()), w["pool"].int()));
+        }
+        o
+    };
+    let (v, how) = match name {
+        "Block" => { let p = defense + rank("Close Combat", "Agility"); (p.to_string(), format!("{def_how} + Close Combat {} = {p}", rank("Close Combat", "Agility"))) }
+        "Dodge" => { let p = defense + rank("Athletics", "Agility"); (p.to_string(), format!("{def_how} + Athletics {} = {p}", rank("Athletics", "Agility"))) }
+        "Hit the Dirt" => (format!("{}", defense + 2), format!("{def_how} + 2 = {}", defense + 2)),
+        "Full Defense" => { let p = defense + at("Willpower"); (p.to_string(), format!("{def_how} + Willpower {} = {p}, on every Defense test until the round ends", at("Willpower"))) }
+        "Avoid Incoming" => { let p = at("Reaction") + rank("Athletics", "Agility");
+            (p.to_string(), format!("Reaction {} + Athletics {} = {p}, less the Dodge penalty", at("Reaction"), rank("Athletics", "Agility"))) }
+        "Sprint" => skill("Athletics", "Agility")?,
+        "Cast Spell" | "Counterspell" => skill("Sorcery", "Magic")?,
+        "Summon Spirit" | "Banish Spirit" => skill("Conjuring", "Magic")?,
+        "Take Aim" => ("+1".into(), "+1 die on the next attack (carries over while you keep aiming)".into()),
+        "Observe in Detail" => {
+            let mut o = vec![];
+            if let Some(p) = super::matrix::pool(ch, r, "Perception", "Intuition") { o.push(("Perception + Intuition".to_string(), p)); }
+            if super::pages::skill_possible(app, r, "Astral") { if let Some(p) = super::matrix::pool(ch, r, "Astral", "Intuition") { o.push(("Assensing: Astral + Intuition".to_string(), p)); } }
+            choice(o, "Observe in Detail:")?
+        }
+        "Attack" => choice(attacks(false), "Attack (your weapons):")?,
+        "Intercept" | "Trip" => choice(attacks(true), &format!("{name} (a melee attack):"))?,
+        _ => return None,
+    };
+    Some((v, format!("{how}\nWound and situational modifiers aren't added.")))
+}
+/// the ticked actions the character can use, for the side panel
+pub fn common_usable(app: &App) -> Vec<String> { common(&app.ch).into_iter().filter(|n| unusable(app, n).is_none()).collect() }
 pub fn timing(t: char) -> &'static str { if t == 'A' { "Anytime" } else { "Your turn" } }
 /// the action's text from the user's Core Rulebook PDF (books.rs), or None without the PDF (user's request, Dec 2026: then only the
 /// book and page are shown)
@@ -70,7 +149,10 @@ pub fn page(app: &mut App, ui: &mut Ui) {
     ui.heading("Actions");
     ui.hint("Each combat round you get 1 Major and 1 Minor Action, plus a Minor Action per Initiative die (Core p.40). \"Your turn\" actions \
              can only be used on your own turn; \"Anytime\" actions also outside it, as long as you have that action left (Core p.40). \
-             Tick an action to keep it in the side panel's Common Actions section in play.");
+             Tick an action to keep it in the side panel's Common Actions section in play. Only the actions your character can use \
+             are listed.");
+    let hidden: Vec<String> = ACTIONS.iter().filter_map(|a| unusable(app, a.0).map(|why| format!("{} ({why})", a.0))).collect();
+    if !hidden.is_empty() { ui.hint(format!("Not listed: {}.", hidden.join(", "))); }
     let mut chosen = common(&app.ch);
     let before = chosen.clone();
     const SORTS: [&str; 4] = ["Book order", "Name", "When", "Page"];
@@ -87,7 +169,7 @@ pub fn page(app: &mut App, ui: &mut Ui) {
             if ui.button(if desc { "↓" } else { "↑" }).tip(if desc { "Descending: click for ascending" } else { "Ascending: click for descending" }).clicked() { desc = !desc; }
         });
         app.st.act_sort[t] = (col, desc);
-        let mut rows: Vec<&(&str, bool, char, i64, &str)> = ACTIONS.iter().filter(|a| a.1 == major).collect();
+        let mut rows: Vec<&(&str, bool, char, i64, &str)> = ACTIONS.iter().filter(|a| a.1 == major && unusable(app, a.0).is_none()).collect();
         match col {          // stable: ties keep the book order
             1 => rows.sort_by(|a, b| a.0.cmp(b.0)),
             2 => rows.sort_by_key(|a| timing(a.2)),

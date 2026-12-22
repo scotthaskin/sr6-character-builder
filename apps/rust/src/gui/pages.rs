@@ -1336,7 +1336,7 @@ pub(crate) fn transhumanism(app: &mut App, ui: &mut Ui) {
 }
 
 /// whether the character's Magic / Resonance type can have a skill at all (the Skills page hides the others; user's request, Dec 2026)
-fn skill_possible(app: &App, r: &V, nm: &str) -> bool {
+pub(super) fn skill_possible(app: &App, r: &V, nm: &str) -> bool {
     let mt = app.ch["magic_type"].s();
     if mt.is_empty() { return true; }
     let req = rules::data().skill[nm]["req"].s();

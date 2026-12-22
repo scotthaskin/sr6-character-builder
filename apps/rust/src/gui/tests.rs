@@ -3126,15 +3126,27 @@ fn side_panel_weapon_pools() {
     // its own section, with the AR; left out when no weapon is listed
     let side = |app: &mut App| -> Vec<String> { let ui = app.side_pass(None).unwrap();
         ui.blocks.iter().flat_map(|b| &b.cols).flat_map(|c| &c.panels).flat_map(|p| &p.items).flat_map(|i| &i.cells).map(|c| c.text.clone()).collect() };
-    let ar = rules::weapon_pools(&app.ch, &app.r)[0]["ar"].py();
+    let ar = crate::gui::side::ar_shown(&app, &app.r.clone(), &rules::weapon_pools(&app.ch, &app.r)[0]).0;
     let t = side(&mut app);
     assert!(t.contains(&"Weapons".to_string()) && t.contains(&"AR".to_string()) && t.contains(&ar));
     let (up, _) = rules::unarmed_pool(&app.ch, &app.r);
     assert_eq!(up, app.r["career"]["skills"]["Close Combat"]["pool"], "unarmed: Close Combat + Agility");
-    assert!(t.contains(&"Unarmed dice pool".to_string()));
+    assert!(t.contains(&"Unarmed".to_string()) && t.contains(&"Unarmed Attack Rating".to_string()), "unarmed in Weapons, its AR also in Combat");
     for k in 0..app.ch["gear"].len() { app.ch["gear"][k].set("combat", false); }
     app.after_change();
-    assert!(!side(&mut app).contains(&"Weapons".to_string()), "no weapons listed: no section");
+    let t = side(&mut app);
+    assert!(t.contains(&"Weapons".to_string()) && t.contains(&"Unarmed".to_string()), "unarmed always listed");
+    // the AR worked out: a knife's thrown range to 20 m; the Bates-Brown boots' Strength x 2
+    for n in ["Combat/survival knife", "Bates-Brown Combat Boots"] { app.ch["gear"].push(crate::d! {"name" => n, "qty" => 1}); }
+    app.after_change();
+    let ws = rules::weapon_pools(&app.ch, &app.r);
+    let rr = app.r.clone();
+    let k = ws.iter().find(|w| w["name"].s().starts_with("Combat/survival knife")).unwrap();
+    let (a, h) = crate::gui::side::ar_shown(&app, &rr, k);
+    assert_eq!(a, "8 / 2*"); assert!(h.contains("maximum range 20 m"), "{h}");
+    let b = ws.iter().find(|w| w["name"].s().starts_with("Bates-Brown")).unwrap();
+    let st = crate::gui::matrix::attr(&app.ch, &rr, "Strength");
+    assert_eq!(crate::gui::side::ar_shown(&app, &rr, b).0, (st * 2).to_string());
 }
 
 /// a weapon mounted on a vehicle or drone: Engineering + Logic for the character; a drone's autopilot Targeting autosoft + Sensor
@@ -3238,12 +3250,23 @@ fn actions_page_and_common_actions() {
     app.st.act_sort[1] = (2, false);
     let t2: Vec<String> = app.page_pass(None).cells().iter().map(|c| c.text.clone()).collect();
     let k = t2.iter().position(|t| t == "Minor Actions").unwrap();
-    assert!(t2[k..].iter().position(|t| t == "Avoid Incoming").unwrap() < t2[k..].iter().position(|t| t == "Activate/Deactivate Focus").unwrap());
+    assert!(t2[k..].iter().position(|t| t == "Avoid Incoming").unwrap() < t2[k..].iter().position(|t| t == "Drop Prone").unwrap());
     assert!(t2.iter().position(|t| t == "Assist").unwrap() < t2.iter().position(|t| t == "Use Skill").unwrap());
     app.st.act_sort[1] = (0, false);
     let side = |app: &mut App| -> Vec<String> { let ui = app.side_pass(None).unwrap();
         ui.blocks.iter().flat_map(|b| &b.cols).flat_map(|c| &c.panels).flat_map(|p| &p.items).flat_map(|i| &i.cells).map(|c| c.text.clone()).collect() };
     assert!(!side(&mut app).contains(&"Common Actions".to_string()), "none ticked: no section");
+    // only what the character can use (the example is a full magician without a drone)
+    app.ch.set("magic_type", "Full Magician"); app.after_change();
+    let texts2: Vec<String> = app.page_pass(None).cells().iter().map(|c| c.text.clone()).collect();
+    assert!(texts2.iter().any(|t| t == "Cast Spell"));
+    app.ch.set("magic_type", "Adept"); app.after_change();
+    let t3: Vec<String> = app.page_pass(None).cells().iter().map(|c| c.text.clone()).collect();
+    assert!(!t3.iter().any(|t| t == "Cast Spell" || t == "Astral Projection" || t == "Summon Spirit") && t3.iter().any(|t| t == "Cleanse"));
+    app.ch.set("magic_type", "Mundane"); app.after_change();
+    let t3: Vec<String> = app.page_pass(None).cells().iter().map(|c| c.text.clone()).collect();
+    assert!(!t3.iter().any(|t| t == "Cleanse" || t == "Shift Perception") && t3.iter().any(|t| t.starts_with("Not listed:")));
+    app.ch = rules::example_character(); app.ch["career"].set("finished", true); app.after_change();
     // tick Dodge (off by default)
     let k = texts.iter().position(|t| t == "Dodge").unwrap();
     let cb = ui.cells()[..k].iter().rev().find(|c| c.kind == crate::gui::ui::K_CHECK).unwrap().id;
@@ -3252,4 +3275,8 @@ fn actions_page_and_common_actions() {
     assert_eq!(app.ch["common_actions"], crate::l!["Dodge"]);
     let t = side(&mut app);
     assert!(t.contains(&"Common Actions".to_string()) && t.contains(&"Dodge".to_string()) && t.contains(&"Minor".to_string()));
+    // the dice it gives: Reaction + Intuition + Athletics
+    let (v, how) = crate::gui::actions::dice(&app, "Dodge").unwrap();
+    assert!(t.contains(&v) && how.contains("Athletics"), "{v} {how}");
+    assert!(crate::gui::actions::dice(&app, "Attack").unwrap().1.contains("Unarmed"));
 }

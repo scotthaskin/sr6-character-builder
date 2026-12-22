@@ -6,6 +6,44 @@ use super::*;
 use super::ui::*;
 use crate::rules::n;
 
+/// the range categories (Core p.261: Close 0-3 m, Near 4-50 m, Medium 51-250 m, Far 251-500 m, Extreme 500+ m)
+const RANGES: [&str; 5] = ["Close (0-3 m)", "Near (4-50 m)", "Medium (51-250 m)", "Far (251-500 m)", "Extreme (500+ m)"];
+/// weapons whose Attack Rating carries a footnote mark: the maximum range the mark stands for (hand-checked: Core p.250-251, Firing
+/// Squad p.15-16 and p.70, Deadly Arts p.47)
+const AR_MARKS: [(&str, &str, i64); 8] = [("Knife", "*", 20), ("Combat/survival knife", "*", 20), ("Defiance Super Shock", "*", 20),
+    ("Tomahawk", "*", 20), ("Urban Tribe Tomahawk Mk II", "*", 20), ("Spear (polearm)", "*", 4), ("Pike (polearm)", "†", 7),
+    ("Bayonet (retractable)", "*", 25)];
+/// a weapon's Attack Rating worked out for the side panel (user's request, Dec 2026): Strength formulas filled in (Bates-Brown Combat
+/// Boots, Firing Squad p.14: Strength x 2), the ranges it can't reach left off, a footnote mark explained (its maximum range);
+/// (what's shown: the ratings from Close on, hover: each range)
+pub fn ar_shown(app: &App, r: &V, w: &V) -> (String, String) {
+    let raw = w["ar"].py().replace("None", "");
+    let name = r["gear"][w["row"].int() as usize]["name"].py();
+    if raw.is_empty() { return (String::new(), String::new()); }
+    let st = super::matrix::attr(&app.ch, r, "Strength");
+    let mark = AR_MARKS.iter().find(|m| m.0 == name);
+    let mut how = vec![format!("Attack Rating of {name}:")];
+    let mut short = vec![];
+    let parts: Vec<String> = raw.split('/').map(|x| x.trim().to_string()).collect();
+    if parts.len() != 5 { return (raw.clone(), format!("Attack Rating {raw}")); }
+    for (k, p) in parts.iter().enumerate() {
+        let mut v = p.replace(' ', "");
+        let mut note = String::new();
+        // (STRx2) / (STR x 2): your Strength x 2
+        if let Some(m) = regex::Regex::new(r"^\(STRx(\d+)\)$").unwrap().captures(&v) {
+            let f: i64 = m[1].parse().unwrap_or(1);
+            note = format!(" (Strength {st} x {f})"); v = (st * f).to_string();
+        }
+        if let Some((_, mk, max)) = mark { if v.ends_with(mk) { v = v.trim_end_matches(mk).to_string(); note = format!(" (maximum range {max} m)"); } }
+        if v == "—" || v == "-" || v.is_empty() { how.push(format!("{}: can't reach", RANGES[k])); short.push("—".to_string()); continue; }
+        how.push(format!("{}: {v}{note}", RANGES[k]));
+        short.push(if note.starts_with(" (maximum") { format!("{v}*") } else { v });
+    }
+    while short.last().map(|x| x == "—").unwrap_or(false) { short.pop(); }
+    if mark.is_some() { how.push(format!("* only to {} m", mark.unwrap().2)); }
+    how.push("Accessories that change it (smartgun, laser sight, …) are included; other modifiers aren't.".into());
+    (short.join(" / "), how.join("\n"))
+}
 pub fn show(app: &mut App, ui: &mut Ui) {
     let r = app.r.clone();
     let c = &r["career"];
@@ -23,39 +61,42 @@ pub fn show(app: &mut App, ui: &mut Ui) {
                                  ("Soak vs Stun", "Damage Resistance vs Stun (soak)"), ("Unarmed Attack Rating", "Attack Rating, unarmed")] {
                 ui.label(label).tip(&how(key)); ui.strong(num(&d[key])).tip(&how(key)); ui.end_row();
                 if key == "Initiative" { ui.label("Actions").tip(&act); ui.strong(rules::combat_actions(dice, rules::gm_on(&app.ch, "six_minor"))).tip(&act); ui.end_row(); }
-                if key == "Attack Rating, unarmed" {          // the unarmed dice pool (user's request, Dec 2026)
-                    let (p, h) = rules::unarmed_pool(&app.ch, &r);
-                    ui.label("Unarmed dice pool").tip(&h); ui.strong(num(&p)).tip(&h); ui.end_row();
-                }
             }
         });
     });
-    // ---- the weapons: dice pool and Attack Rating each (user's request, Dec 2026: a section of its own, not shown when empty; the Gear
-    // page's Combat panel checkbox leaves one out)
+    // ---- the weapons: dice pool and Attack Rating each (user's request, Dec 2026: a section of its own; the Gear page's Combat panel
+    // checkbox leaves one out); unarmed first (its AR is also in the Combat box)
     let weapons = rules::weapon_pools(&app.ch, &r);
-    if !weapons.is_empty() {
+    {
         ui.group(|ui| {
             ui.strong("Weapons");
             ui.grid(false, |ui| {
                 ui.label(""); ui.label("Pool").tip("Dice pool (hover a weapon for how it was worked out)"); ui.label("AR").tip("Attack Rating at close / near / medium / far / extreme range"); ui.end_row();
+                let (p, h) = rules::unarmed_pool(&app.ch, &r);
+                let ar_h = how("Attack Rating, unarmed");
+                ui.label("Unarmed").tip(&h); ui.strong(num(&p)).tip(&h); ui.label(num(&d["Attack Rating, unarmed"])).tip(&ar_h); ui.end_row();
                 for w in &weapons {
                     let how = w["how"].py();
                     // a weapon on a drone: your pool / the drone's autopilot pool
                     let v = if w["drone_pool"].is_none() { num(&w["pool"]) } else { format!("{} / drone {}", num(&w["pool"]), num(&w["drone_pool"])) };
-                    ui.label(w["name"].py()).tip(&how); ui.strong(v).tip(&how); ui.label(w["ar"].py()).tip(&how); ui.end_row();
+                    let (ar, ar_how) = ar_shown(app, &r, w);
+                    ui.label(w["name"].py()).tip(&how); ui.strong(v).tip(&how); ui.label(ar).tip(&ar_how); ui.end_row();
                 }
             });
         });
     }
     // ---- the actions ticked on the Actions page (user's request, Dec 2026; not shown when none is ticked)
-    let chosen = super::actions::common(&app.ch);
+    let chosen = super::actions::common_usable(app);
     if !chosen.is_empty() {
         ui.group(|ui| {
             ui.strong("Common Actions");
             ui.grid(false, |ui| {
                 for a in super::actions::ACTIONS.iter().filter(|a| chosen.iter().any(|x| x == a.0)) {
                     let t = super::actions::tip(a);
-                    ui.label(a.0).tip(&t); ui.label(if a.1 { "Major" } else { "Minor" }).tip(&t); ui.end_row();
+                    ui.label(a.0).tip(&t); ui.label(if a.1 { "Major" } else { "Minor" }).tip(&t);
+                    // the dice it gives, or the choice of them (user's request, Dec 2026)
+                    match super::actions::dice(app, a.0) { Some((v, how)) => { ui.strong(v).tip(&how); } None => { ui.label(""); } }
+                    ui.end_row();
                 }
             });
         });
