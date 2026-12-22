@@ -206,9 +206,12 @@ pub fn html_sheet(ch: &V, r: &V, version: &str) -> String {
         }
         parts += &table(&["Item", "Rating", "Qty", "Notes", "Book / page"], &rows, &["30%", "8%", "6%", "", "11%"]);
     }
-    for l in rules::lifestyles(ch).iter().filter(|l| l["name"].truthy()) {          // every lifestyle (user's request, Dec 2026)
-        parts += &format!("<p><b>Lifestyle:</b> {}{}, {} month(s) prepaid</p>", escv(&l["name"]),
-                          if l["location"].truthy() { format!(" ({})", escv(&l["location"])) } else { String::new() }, num(&n(&l["months"])));
+    let lsv = rules::lifestyles(ch);
+    let in_use = rules::lifestyle_in_use(&lsv);
+    for (li, l) in lsv.iter().enumerate().filter(|(_, l)| l["name"].truthy()) {          // every lifestyle (user's request, Dec 2026)
+        parts += &format!("<p><b>Lifestyle:</b> {}{}, {} month(s) prepaid{}</p>", escv(&l["name"]),
+                          if l["location"].truthy() { format!(" ({})", escv(&l["location"])) } else { String::new() }, num(&n(&l["months"])),
+                          if li == in_use && lsv.len() > 1 { " (in use)" } else { "" });
     }
     // magic
     let mt = ch["magic_type"].s();

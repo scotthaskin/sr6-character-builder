@@ -13,12 +13,14 @@ use std::collections::BTreeMap;
 use std::rc::Rc;
 
 /// the tabs: title, and the page-list app's page whose issues mark the tab
-pub const TABS: [(&str, usize); 13] = [
-    ("Common", 0), ("Skills", 2), ("Contacts and Martial Arts", 4), ("Magic and Resonance", MAGIC_PAGE), ("Cyberware and Bioware", 6),
+pub const TABS: [(&str, usize); 14] = [
+    ("Common", 0), ("Skills", 2), ("Contacts and Martial Arts", 4), ("Magic and Resonance", MAGIC_PAGE), ("Transhumanism", TRANSHUMAN_PAGE), ("Cyberware and Bioware", 6),
     ("Street Gear", 6), ("Vehicles and Drones", 6), ("Matrix", 10), ("Condition", 11), ("Options", 7), ("Karma and Nuyen", 9),
     ("Validation", 8), ("Character Sheet", 12),
 ];
 const MAGIC_TAB: usize = 3;
+/// Transhumanism (Companion p.146): a tab of its own, only for a Mundane or before a type is chosen (user's request, Dec 2026)
+const TRANSHUMAN_TAB: usize = 4;
 /// Street Gear's sub-tabs (Chummer's Lifestyle / Armor / Weapons / Gear / Drugs): the gear groups (pages::GEAR_GROUPS) in each
 pub const STREET: [(&str, &[&str]); 5] = [
     ("Lifestyle", &[]), ("Armor", &["Armor"]), ("Weapons", &["Weapons"]),
@@ -27,7 +29,10 @@ pub const STREET: [(&str, &[&str]); 5] = [
 const WARE: [&str; 4] = ["Cyberlimbs", "Cyberware", "Bioware", "Geneware"];
 const VEHICLES: [&str; 1] = ["Vehicles"];
 
-pub fn tab_shown(app: &App, k: usize) -> bool { k < TABS.len() && !(k == MAGIC_TAB && app.ch["magic_type"].s() == "Mundane") }
+pub fn tab_shown(app: &App, k: usize) -> bool {
+    let mt = app.ch["magic_type"].s();
+    k < TABS.len() && !(k == MAGIC_TAB && mt == "Mundane") && !(k == TRANSHUMAN_TAB && !(mt.is_empty() || mt == "Mundane"))
+}
 pub fn go_tab(app: &mut App, k: usize) { if tab_shown(app, k) { app.st.c_tab = k; } }
 
 /// the open tab's contents
@@ -47,14 +52,15 @@ pub fn show(app: &mut App, ui: &mut Ui) {
         1 => pages::skills(app, ui),
         2 => contacts(app, ui),
         3 => magic(app, ui),
-        4 => gear_tab(app, ui, &WARE, "cyberware and bioware", "Add ware…"),
-        5 => street(app, ui),
-        6 => gear_tab(app, ui, &VEHICLES, "vehicles and drones", "Add vehicle…"),
-        7 => super::matrix::page(app, ui),
-        8 => super::condition::page(app, ui),
-        9 => pages::extras(app, ui),
-        10 => karma_nuyen(app, ui),
-        11 => pages::summary(app, ui),
+        4 => pages::transhumanism(app, ui),
+        5 => gear_tab(app, ui, &WARE, "cyberware and bioware", "Add ware…"),
+        6 => street(app, ui),
+        7 => gear_tab(app, ui, &VEHICLES, "vehicles and drones", "Add vehicle…"),
+        8 => super::matrix::page(app, ui),
+        9 => super::condition::page(app, ui),
+        10 => pages::extras(app, ui),
+        11 => karma_nuyen(app, ui),
+        12 => pages::summary(app, ui),
         _ => pages::sheet_page(app, ui),
     }
     if closing && !app.st.c_popup_new { app.st.c_popup = false; }

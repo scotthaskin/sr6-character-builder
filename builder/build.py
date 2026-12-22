@@ -1543,10 +1543,16 @@ for i, s in enumerate(SKILLS):
     req = f"INDEX(Skills!$E$4:$E$22,MATCH($A{r},Skills!$A$4:$A$22,0))"
     fx(B[f"N{r}"], (f'=IF(AND(F{r}>0,{INC}),"Incompetent: can\'t have ranks",IF(F{r}>{MX},"Above max rank",IF(AND(F{r}>={MX},SUMPRODUCT(--($F${SK_FIRST}:$F${SK_FIRST+len(SKILLS)-1}>=$V${SK_FIRST}:$V${SK_FIRST+len(SKILLS)-1}))>1),"Only one skill at max (p.65)",IF(AND(G{r}<>"",H{r}=""),"Choose how spec is paid",IF(AND(G{r}<>"",F{r}=0),"Spec needs a rank",'
                     f'IF(AND(F{r}>0,{req}="MAG",ISNA(MATCH({MTYPE},{{"Full Magician","Aspected Magician","Mystic Adept"}},0))),"Needs a magician",'
+                    # an aspected magician has only one of Sorcery / Conjuring / Enchanting (Core p.65, p.159; user's request, Dec 2026)
+                    f'IF(AND(F{r}>0,{MTYPE}="Aspected Magician",OR($A{r}="Sorcery",$A{r}="Conjuring",$A{r}="Enchanting"),'
+                    f'SUMPRODUCT((($A${SK_FIRST}:$A${SK_FIRST+len(SKILLS)-1}="Sorcery")+($A${SK_FIRST}:$A${SK_FIRST+len(SKILLS)-1}="Conjuring")+($A${SK_FIRST}:$A${SK_FIRST+len(SKILLS)-1}="Enchanting"))*($F${SK_FIRST}:$F${SK_FIRST+len(SKILLS)-1}>0))>1),'
+                    f'"Aspected magicians have only one of Sorcery, Conjuring, Enchanting",'
                     # game master's optional rule (alternate mystic adept, Companion p.149)
                     f'IF(AND(F{r}>0,OR($A{r}="Conjuring",$A{r}="Enchanting"),{MTYPE}="Mystic Adept",{GM_ON("alt_mystic_adept")}),"{ALT_MA_MSG}",'
                     f'IF(AND(F{r}>0,{req}="AST",ISNA(MATCH({MTYPE},{{"Full Magician","Aspected Magician","Mystic Adept","Adept"}},0)),NOT({ASTRAL_SE})),"Needs astral access",'
-                    f'IF(AND(F{r}>0,{req}="RES",{MTYPE}<>"Technomancer"),"Needs a technomancer","OK")))))))))'))
+                    # adepts and mystic adepts use Astral only with the Astral Perception power (Core p.93; user's request, Dec 2026)
+                    f'IF(AND(F{r}>0,{req}="AST",OR({MTYPE}="Adept",{MTYPE}="Mystic Adept"),COUNTIF(Magic!$A$45:$A$59,"Astral Perception")=0),"Needs the Astral Perception power",'
+                    f'IF(AND(F{r}>0,{req}="RES",{MTYPE}<>"Technomancer"),"Needs a technomancer","OK")))))))))))'))
     dv_list(B, f"H{r}", "=" + LR["Spec paid with"])
 SK_LAST = SK_FIRST + len(SKILLS) - 1
 status_fmt(B, f"N{SK_FIRST}:N{SK_LAST}")
@@ -1789,7 +1795,7 @@ label(B[f"A{MS_R}"], "Missions play?", True)
 inp(B[f"B{MS_R}"], "Yes"); dv_list(B, f"B{MS_R}", "=" + LR["Yes/No"])
 B[f"B{MS_R}"].comment = Comment("Yes = apply the Shadowrun Missions creation limits from the Missions Guide v2.4 p.11 (Spending Karma). "
                                 "No = Core rules only.", "Builder")
-header(B, MS_R + 1, 1, ["Missions limit", "Max", "This character", "Status"])
+header(B, MS_R + 1, 1, ["Missions limit", "Max", "This character", "Status", "Use? (No = leave out)"])
 _ON = f'$B${MS_R}="Yes"'
 _ms = [("Initiation grade", 1, f'=IF(C{IN_R}="Initiation",N(A{IN_R}),0)'),
        ("Submersion grade", 2, f'=IF(C{IN_R}="Submersion",N(A{IN_R}),0)'),
@@ -1803,7 +1809,9 @@ for i_, (t_, mx_, f_) in enumerate(_ms):
     fx(B[f"B{r_}"], mx_)
     fx(B[f"C{r_}"], f_)
     # creation limits only: ignored ("—") once creation is finished (Career!B4 = Yes)
-    fx(B[f"D{r_}"], f'=IF(OR(NOT({_ON}),Career!$B$4="Yes"),"—",IF(C{r_}>B{r_},"Over Missions max","OK"))')
+    # each limit can be left out (user's request, Dec 2026): E = No
+    inp(B[f"E{r_}"]); dv_list(B, f"E{r_}", "=" + LR["Yes/No"])
+    fx(B[f"D{r_}"], f'=IF(OR(NOT({_ON}),Career!$B$4="Yes",E{r_}="No"),"—",IF(C{r_}>B{r_},"Over Missions max","OK"))')
 MS_LAST = MS_FIRST + len(_ms) - 1
 status_fmt(B, f"D{MS_FIRST}:D{MS_LAST}")
 _nr = MS_LAST + 1

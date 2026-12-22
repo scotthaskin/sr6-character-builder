@@ -129,6 +129,11 @@ const PB_CP: [(&str, i64); 4] = [("metatype", 4), ("attributes", 2), ("skills", 
 const PHYSICAL: [&str; 4] = ["Body", "Agility", "Reaction", "Strength"];
 const MAGICIANS: [&str; 3] = ["Full Magician", "Aspected Magician", "Mystic Adept"];
 const ASTRAL: [&str; 4] = ["Full Magician", "Aspected Magician", "Mystic Adept", "Adept"];
+/// an aspected magician's one magical skill is one of these (Core p.65, p.159)
+pub const ASPECT_SKILLS: [&str; 3] = ["Sorcery", "Conjuring", "Enchanting"];
+pub const ASPECT_MSG: &str = "Aspected magicians have only one of Sorcery, Conjuring, Enchanting";
+/// adepts and mystic adepts use the Astral skill only with the Astral Perception power (Core p.93)
+pub const ASTRAL_PERC_MSG: &str = "Needs the Astral Perception power";
 pub const WARE_CATS: [&str; 4] = ["Cyberware", "Bioware", "Cyberlimb", "Implant Weapon"];          // p.282
 const CYBER_CATS: [&str; 3] = ["Cyberware", "Cyberlimb", "Implant Weapon"];                       // Body Shop p.92
 pub const AUG_CATS: [&str; 6] = ["Cyberware", "Bioware", "Cyberlimb", "Implant Weapon", "Geneware", "Nanotech"];
@@ -1145,6 +1150,8 @@ pub fn type_plan(ch: &V, mt: &str) -> Vec<String> {
     if !my && n(&mg["mystic_pp"]).truthy() { out.push(format!("Magic put into powers: {}", fmt_num(&n(&mg["mystic_pp"])))); }
     if !pw && n(&mg["pb_pp"]).truthy() { out.push(format!("Point Buy power points: {}", fmt_num(&n(&mg["pb_pp"])))); }
     if !pw && n(&ch["init_pp"]).truthy() { out.push(format!("Initiate grades taken as power points: {}", fmt_num(&n(&ch["init_pp"])))); }
+    // transhumanism is for mundanes only (Companion p.146)
+    if !mt.is_empty() && n(&ch["transhuman"]).truthy() { out.push(format!("Transhumanism grade {}", fmt_num(&n(&ch["transhuman"])))); }
     for m in mg["metamagics"].l() { if metamagic(m["name"].s()).map(|d| metamagic_unmet(&d, mt).is_some()).unwrap_or(false) { out.push(format!("Metamagic: {}", m["name"].py())); } }
     if !sp && !cf && n(&mg["pb_picks"]).truthy() { out.push(format!("Point Buy spells / forms bought with CP: {}", fmt_num(&n(&mg["pb_picks"])))); }
     for nm in type_skills_lost(ch, mt) { out.push(format!("{nm} skill")); }
@@ -1184,6 +1191,7 @@ pub fn clear_for_type(ch: &mut V, mt: &str) {
     if !me { reset("mentor"); }
     if !my { reset("mystic_pp"); }
     if !pw { ch.set("init_pp", 0); }
+    if !mt.is_empty() { ch.set("transhuman", 0); }
     let keep: Vec<V> = ch["magic"]["metamagics"].l().iter().filter(|m| !metamagic(m["name"].s()).map(|d| metamagic_unmet(&d, mt).is_some()).unwrap_or(false)).cloned().collect();
     ch["magic"].set("metamagics", V::List(keep));
     for nm in type_skills_lost(ch, mt) { ch["skills"].set(nm.as_str(), base["skills"][nm.as_str()].clone()); }
@@ -1943,6 +1951,10 @@ pub fn compute(ch0: &V) -> V {
     }
     let sk_at_max = sk.d().unwrap().values().filter(|x| x["rank"] >= x["max"]).count();
     let (alt_ma, alt_ma_msg) = (mtype == "Mystic Adept" && gm_on(&ch, "alt_mystic_adept"), gm_msg("alt_ma"));
+    // an aspected magician has only one of Sorcery / Conjuring / Enchanting (Core p.65, p.159); an adept or mystic adept needs the
+    // Astral Perception power for the Astral skill (Core p.93) (user's request, Dec 2026)
+    let aspects = ASPECT_SKILLS.iter().filter(|a| sk[**a]["rank"] > 0).count();
+    let astral_perc = ch["magic"]["powers"].l().iter().any(|p| p["name"].s() == "Astral Perception");
     for s in dt.skills.l() {
         let nm = s["name"].s();
         let row = &sk[nm];
@@ -1954,8 +1966,10 @@ pub fn compute(ch0: &V) -> V {
             else if row["spec"].truthy() && !row["spec_paid"].truthy() && !manual { "Choose how spec is paid" }
             else if row["spec"].truthy() && f_ == 0 { "Spec needs a rank" }
             else if f_ > 0 && req == "MAG" && !has(&MAGICIANS, &mtype) { "Needs a magician" }
+            else if f_ > 0 && mtype == "Aspected Magician" && ASPECT_SKILLS.contains(&nm) && aspects > 1 { ASPECT_MSG }
             else if f_ > 0 && alt_ma && (nm == "Conjuring" || nm == "Enchanting") { alt_ma_msg.as_str() }
             else if f_ > 0 && req == "AST" && !has(&ASTRAL, &mtype) && !astral_skill_ok { "Needs astral access" }
+            else if f_ > 0 && req == "AST" && (mtype == "Adept" || mtype == "Mystic Adept") && !astral_perc { ASTRAL_PERC_MSG }
             else if f_ > 0 && req == "RES" && mtype != "Technomancer" { "Needs a technomancer" } else { "OK" };
         sk[nm].set("status", st);
     }
@@ -2230,11 +2244,12 @@ pub fn compute(ch0: &V) -> V {
     // every lifestyle's monthly cost x months prepaid (one lifestyle: as the spreadsheet)
     let mut life = V::Int(0);
     let mut lrows = V::list();
-    for l in lifestyles(&ch) {
+    let in_use = lifestyle_in_use(&lifestyles(&ch));
+    for (li, l) in lifestyles(&ch).into_iter().enumerate() {
         let monthly = dt.lifestyle.get_or(l["name"].s(), V::Int(0));
         let total = &monthly * n(&l["months"]);
         life = &life + &total;
-        lrows.push(d! {"name" => l["name"].clone(), "months" => n(&l["months"]), "location" => l["location"].clone(), "monthly" => monthly, "total" => total});
+        lrows.push(d! {"name" => l["name"].clone(), "months" => n(&l["months"]), "location" => l["location"].clone(), "monthly" => monthly, "total" => total, "in_use" => li == in_use});
     }
     r.set("lifestyles", lrows);
     let rate = if in_debt { 5000 } else { 2000 };          // Core p.66 (In Debt: 5,000¥)
@@ -2285,7 +2300,8 @@ pub fn compute(ch0: &V) -> V {
     let mut show = |key: &str, label: &str, val: String| if gm_on(&ch, key) { gshow.push(l![label, val]); };
     let (body, str_) = (av("Body"), av("Strength"));
     show("bleeding", "Bleeding threshold", format!("Bleeding when one hit does more than {} Physical boxes (Body)", fmt_num(&body)));
-    let first = lifestyles(&ch).first().map(|l| l["name"].py()).unwrap_or_default();          // the first (main) lifestyle
+    let lsv = lifestyles(&ch);
+    let first = lsv.get(lifestyle_in_use(&lsv)).map(|l| l["name"].py()).unwrap_or_default();          // the lifestyle in use
     let ls = first.split(' ').next().unwrap_or("").to_string();
     let heal = match ls.as_str() { "Street" => Some(-2), "Squatter" => Some(-1), "Low" => Some(0), "Middle" => Some(2), "High" => Some(4), "Luxury" => Some(6), _ => None };
     show("lifestyle_healing", "Healing modifier (lifestyle)", match heal {
@@ -2313,8 +2329,10 @@ pub fn compute(ch0: &V) -> V {
               ("Submersion grade", 2, if init_kind == "Submersion" { ig.clone() } else { V::Int(0) }),
               ("Transhumanism grade", 1, th.clone()), ("Magic / Resonance rating", 6, mag_nat.clone()),
               ("Karma carried into play", 5, vmax(&V::Int(0), &kk["remaining"]))];
-    let missions: Vec<V> = ms.iter().map(|(t, mx, v)| d! {"limit" => *t, "max" => *mx, "value" => v.clone(),
-        "status" => if msoff { DASH } else if *v > *mx as i64 { "Over Missions max" } else { "OK" }}).collect();
+    // each limit can be left out (user's request, Dec 2026): ch["missions_skip"] = the limits not applied
+    let skip = |t: &str| ch["missions_skip"].l().iter().any(|x| x.s() == t);
+    let missions: Vec<V> = ms.iter().map(|(t, mx, v)| d! {"limit" => *t, "max" => *mx, "value" => v.clone(), "on" => !skip(t),
+        "status" => if msoff || skip(t) { DASH } else if *v > *mx as i64 { "Over Missions max" } else { "OK" }}).collect();
     r.set("missions", V::List(missions.clone()));
 
     // ---------- validation ----------
@@ -2434,6 +2452,8 @@ pub fn career_raise(ch: &V, r: &V, kind: &str, name: &str) -> (V, V, String) {
         let req = data().skill[name]["req"].s();
         let mt = ch["magic_type"].s();
         let why = if s["incompetent"].truthy() { "Incompetent: can't have ranks" } else if req == "MAG" && !has(&MAGICIANS, mt) { "Needs a magician" }
+            else if mt == "Aspected Magician" && ASPECT_SKILLS.contains(&name) && ASPECT_SKILLS.iter().any(|a| *a != name && c["skills"][*a]["current"] > 0) { ASPECT_MSG }
+            else if req == "AST" && (mt == "Adept" || mt == "Mystic Adept") && !ch["magic"]["powers"].l().iter().any(|p| p["name"].s() == "Astral Perception") { ASTRAL_PERC_MSG }
             else if req == "AST" && !has(&ASTRAL, mt) && !r["astral_skill_ok"].truthy() { "Needs astral access" }
             else if req == "RES" && mt != "Technomancer" { "Needs a technomancer" }
             else if (name == "Conjuring" || name == "Enchanting") && mt == "Mystic Adept" && gm_on(ch, "alt_mystic_adept") { "Alternate mystic adepts can't learn it" } else { "" };
@@ -2882,14 +2902,27 @@ pub fn example_character() -> V {
 /// Data lists for the pages
 /// actions in a combat round (Core p.40): 1 Major and 1 Minor, plus 1 more Minor per Initiative die; a Major can be used for a Minor,
 /// 4 Minors for a Major. Returns "1 Major + N Minor".
-pub fn combat_actions(dice: i64) -> String { format!("1 Major + {} Minor", 1 + dice) }
+/// actions per combat round: 1 Major + 1 Minor + 1 Minor per Initiative die (Core p.40); a turn starts with at most 5 Minor Actions
+/// (Core p.107), 6 with the optional rule Up to six Minor Actions (Companion p.151; `six` = the rule is on)
+pub fn minor_cap(six: bool) -> i64 { if six { 6 } else { 5 } }
+pub fn combat_actions(dice: i64, six: bool) -> String {
+    let (got, cap) = (1 + dice, minor_cap(six));
+    if got > cap { format!("1 Major + {cap} Minor (+1 before your turn)") } else { format!("1 Major + {got} Minor") }
+}
 /// the hover text for combat_actions(): how it was worked out
-pub fn combat_actions_how(dice: i64, what: &str) -> String {
-    format!("Actions per combat round (Core p.40): 1 Major + 1 Minor, plus 1 Minor per Initiative die\n{what}: {dice}D6 = 1 Major + 1 + {dice} = {} Minor\n\
-             A Major Action can be used as a Minor one; 4 Minor Actions can be used as a Major one.", 1 + dice)
+pub fn combat_actions_how(dice: i64, what: &str, six: bool) -> String {
+    let (got, cap) = (1 + dice, minor_cap(six));
+    let capped = if got > cap { format!("\nA turn starts with at most {cap} Minor Actions (Core p.107): the {}th is gained at the start of the round \
+        and lost unless used before your turn (an anytime action).", got) } else { String::new() };
+    let rule = if six { "\nOptional rule Up to six Minor Actions (Companion p.151): the cap is 6." } else { "" };
+    format!("Actions per combat round (Core p.40): 1 Major + 1 Minor, plus 1 Minor per Initiative die\n{what}: {dice}D6 = 1 Major + 1 + {dice} = {got} Minor{capped}{rule}\n\
+             A Major Action can be used as a Minor one; 4 Minor Actions can be used as a Major one.")
 }
 /// the character's physical Initiative dice: 1D6 plus ware / adept powers, never more than 5D6
 pub fn init_dice(r: &V) -> i64 { (1 + n(&r["gear_init"]).int() + n(&r["power_init"]).int()).min(5) }
+/// the lifestyle in use (user's request, Dec 2026: marked on the Lifestyle page, row field "current"; none marked: the first). It sets
+/// the healing modifier
+pub fn lifestyle_in_use(ls: &[V]) -> usize { ls.iter().position(|l| l["current"].truthy()).unwrap_or(0) }
 /// the character's lifestyles (user's request, Dec 2026: several, each with a location): ch["lifestyles"] = [{name, months, location}];
 /// an older file, and the spreadsheet (one lifestyle cell), have only ch["lifestyle"] / ch["months"]: read as one entry
 pub fn lifestyles(ch: &V) -> Vec<V> {

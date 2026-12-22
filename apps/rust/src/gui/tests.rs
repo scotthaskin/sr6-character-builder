@@ -573,7 +573,7 @@ fn collapse_empty_gear_tables() {
     app.after_change();
     app.page = 6;
     app.view();
-    click(&mut app, "Collapse empty");
+    click(&mut app, "Empty tables to end");
     let closed = app.settings.gear_closed.clone();
     assert!(closed.contains(&"Geneware".to_string()), "{closed:?}");
     assert!(!closed.contains(&"Weapons".to_string()) && !closed.contains(&"Armor".to_string()), "{closed:?}");
@@ -1617,7 +1617,7 @@ fn going_mundane_removes_magic() {
     app.ch["skills"]["Sorcery"].set("pts", 1); app.after_change();
     assert!(has(&mut app, "Sorcery"), "a skill with points in it (an older file) still shows, so it can be fixed");
     app.ch.set("magic_type", "Full Magician"); app.ch["skills"]["Sorcery"].set("pts", 0); app.after_change();
-    assert!(has(&mut app, "Sorcery") && has(&mut app, "Tasking"));
+    assert!(has(&mut app, "Sorcery") && !has(&mut app, "Tasking"), "a magician: no technomancer skill");
     // the Magic & Resonance page isn't listed for a Mundane, can't be opened, and a Mundane on it goes to the first page
     let navp = |app: &mut App| app.view()["nav"].as_array().unwrap().iter().map(|n| n["p"].as_u64().unwrap() as usize).collect::<Vec<_>>();
     assert!(navp(&mut app).contains(&MAGIC_PAGE));
@@ -1670,7 +1670,7 @@ fn gm_optional_rules() {
     ch["attributes"]["Body"].set("adj", 0); ch["attributes"]["Body"].set("pts", 5);          // Body 6
     let r = rules::compute(&ch);
     let n_rules = rules::gm_rules().len();
-    assert!(n_rules == 19 && r["gm_in_use"].l().is_empty() && r["gm_show"].l().is_empty(), "all off by default");
+    assert!(n_rules == 20 && r["gm_in_use"].l().is_empty() && r["gm_show"].l().is_empty(), "all off by default");
     assert_eq!(r["derived"]["Physical boxes"].int(), 11, "8 + 6/2");
     let karma0 = r["karma"]["remaining"].clone();
     // Turn all on / Turn all off
@@ -1847,6 +1847,7 @@ fn random_identity_choices() {
     let randoms = |app: &mut App| -> Vec<i32> { shown(app).cells().iter().filter(|c| c.text == "Random" && c.id != 0).map(|c| c.id).collect() };
     app.page = 0;
     assert_eq!(randoms(&mut app).len(), 1, "Identity page: the name's Random only");
+    // no Magic / Resonance type yet: Magic & Resonance and Transhumanism are both listed
     assert!(app.view()["nav"].as_array().unwrap().len() == SHOWN_PAGES && SHOWN_PAGES == PAGES.len() - 1, "Generate page hidden");
     app.page = PAGES.len() - 1;
     assert_eq!(randoms(&mut app).len(), 6, "archetype, name, concept, metatype, magic type, method");
@@ -1896,8 +1897,8 @@ fn creation_only_text_hidden_in_career() {
     app.after_change();
     let page_has = |app: &mut App, p: usize, t: &str| { app.page = p; shown(app).cells().iter().any(|c| c.text.contains(t)) };
     let lines: [(usize, &str); 12] = [(0, "Method total:"), (1, "Attribute points used / available:"), (2, "Skill points used / available"), (2, "extra Karma"),
-        (3, "qualities · cost"), (4, "Points used / available"), (5, "Allowed"), (6, "Nuyen available"), (7, "Cost / Essence hole / lost"),
-        (7, "Cost / Essence hole / lost"), (8, "Karma remaining"), (9, "Finish creation once")];
+        (3, "qualities · cost"), (4, "Points used / available"), (5, "Allowed"), (6, "Nuyen available"), (5, "Karma cost:"),
+        (5, "Karma cost:"), (8, "Karma remaining"), (9, "Finish creation once")];
     for (p, t) in lines { assert!(page_has(&mut app, p, t), "creation: page {p} shows {t:?}"); }
     app.ch["career"].set("finished", true);
     app.after_change();
@@ -2221,7 +2222,7 @@ fn classic_gear_tabs_and_select_dialog() {
     app.ch = rules::example_character();
     app.after_change();
     app.classic = true;
-    app.menu("ctab:4");          // Cyberware and Bioware
+    app.menu("ctab:5");          // Cyberware and Bioware
     let v = app.view();
     let tree: Vec<String> = v["list"].as_array().unwrap().iter().map(|r| r["cols"][0].as_str().unwrap().to_string()).collect();
     assert!(tree.iter().any(|t| t.starts_with("Cyberware (")), "{tree:?}");
@@ -2249,7 +2250,7 @@ fn classic_gear_tabs_and_select_dialog() {
     assert_eq!(app.ch["gear"].len(), n0 + 2);
     assert!(app.dialogs.is_empty());
     // Street Gear > Weapons: Add to selected fits an accessory to the selected weapon
-    app.menu("ctab:5");
+    app.menu("ctab:6");
     app.st.c_sub = 2;
     let w = (0..app.ch["gear"].len()).find(|&j| app.ch["gear"][j]["name"].s() == "Ares Predator VI").expect("a Predator");
     app.st.o_sel = Some(w);
@@ -2336,7 +2337,7 @@ fn classic_quality_and_magic_trees() {
     click(&mut app, "Add contact…");          // opens the Add contact dialog
     assert!(matches!(app.dialogs.last(), Some(Dlg::Contact { .. })));
     app.dialogs.clear();
-    app.menu("ctab:10");
+    app.menu("ctab:11");
     click(&mut app, "Spent on other pages");
     assert_eq!(app.st.c_sub2, 1);
     click(&mut app, "Karma and Nuyen log");
@@ -2487,7 +2488,7 @@ fn initiation_and_submersion_entries() {
     setup();
     let mut app = App::new(None);
     app.ch = rules::example_character();
-    app.page = 7;
+    app.page = 5;          // on the Magic page (moved from Advanced options, Dec 2026)
     let groups = |app: &mut App| -> Vec<(String, bool)> { let ui = app.page_pass(None);
         let cells: Vec<_> = ui.blocks.iter().flat_map(|b| &b.cols).flat_map(|c| &c.panels).flat_map(|p| &p.items).flat_map(|i| &i.cells).cloned().collect();
         let mut out = vec![];
@@ -2516,6 +2517,10 @@ fn initiation_and_submersion_entries() {
     app.ch.set("initiation", 1);
     app.after_change();
     assert_eq!((app.r["init_kind"].s(), app.r["init_cost"].int()), ("Submersion", 11));
+    // not on Advanced options any more
+    app.page = 7;
+    let ui = app.page_pass(None);
+    assert!(!ui.cells().iter().any(|c| c.text.starts_with("Submersion (") || c.text.starts_with("Initiation (")));
 }
 
 /// the priorities table: hovering a category lists what each letter gives
@@ -2544,8 +2549,12 @@ fn priority_category_hover_lists_each_letter() {
 #[test]
 fn actions_per_combat_round() {
     setup();
-    assert_eq!(rules::combat_actions(1), "1 Major + 2 Minor");
-    assert_eq!(rules::combat_actions(3), "1 Major + 4 Minor");
+    assert_eq!(rules::combat_actions(1, false), "1 Major + 2 Minor");
+    assert_eq!(rules::combat_actions(3, false), "1 Major + 4 Minor");
+    // a turn starts with at most 5 Minor Actions (Core p.107); 6 with the optional rule (Companion p.151)
+    assert_eq!(rules::combat_actions(4, false), "1 Major + 5 Minor");
+    assert_eq!(rules::combat_actions(5, false), "1 Major + 5 Minor (+1 before your turn)");
+    assert_eq!(rules::combat_actions(5, true), "1 Major + 6 Minor");
     let mut app = App::new(None);
     app.ch = rules::example_character();          // wired reflexes 2: 3D6
     app.after_change();
@@ -2931,4 +2940,158 @@ fn adept_magic_raised_in_play_adds_power_points() {
     ch.set("magic_type", "Mystic Adept");
     let r = rules::compute(&ch);
     assert_eq!(r["pp_in_play"], V::None);
+}
+
+/// Interface menu: Original (the page list) or Classic, each by its own command
+#[test]
+fn interface_menu_original_and_classic() {
+    setup();
+    let mut app = App::new(None);
+    app.menu("interface:classic");
+    assert!(app.classic);
+    app.menu("interface:classic");
+    assert!(app.classic, "choosing the one in use keeps it");
+    app.menu("interface:original");
+    assert!(!app.classic);
+}
+
+/// each Missions limit can be left out: its status is "—" and it no longer blocks
+#[test]
+fn missions_limits_one_by_one() {
+    setup();
+    let mut app = App::new(None);
+    app.ch = rules::new_character();
+    app.ch.set("magic_type", "Adept");
+    app.ch["attributes"]["Magic/Resonance"].set("karma", 7);          // Magic 7 at creation
+    app.ch.set("initiation", 1);
+    app.after_change();
+    let st = |app: &App, t: &str| app.r["missions"].l().iter().find(|m| m["limit"].s() == t).unwrap()["status"].py();
+    assert_eq!(st(&app, "Magic / Resonance rating"), "Over Missions max");
+    app.ch.set("missions_skip", crate::l!["Magic / Resonance rating"]);
+    app.after_change();
+    assert_eq!(st(&app, "Magic / Resonance rating"), rules::DASH);
+    assert_eq!(st(&app, "Initiation grade"), "OK");
+    // the Extras page has a Use box per limit
+    app.page = 7;
+    let ui = app.page_pass(None);
+    assert!(ui.cells().iter().any(|c| c.text == "Use"));
+}
+
+/// the Transhumanism page: listed for a Mundane (or no type yet), hidden for any other type; Advanced options no longer has it;
+/// choosing a magic type removes the grade
+#[test]
+fn transhumanism_page() {
+    setup();
+    let mut app = App::new(None);
+    app.ch = rules::new_character();
+    app.ch.set("magic_type", "Mundane");
+    app.after_change();
+    assert!(app.page_shown(TRANSHUMAN_PAGE) && !app.page_shown(MAGIC_PAGE));
+    app.page = TRANSHUMAN_PAGE;
+    let ui = app.page_pass(None);
+    assert!(ui.cells().iter().any(|c| c.text.starts_with("Transhumanism (")));
+    app.page = 7;
+    let ui = app.page_pass(None);
+    assert!(!ui.cells().iter().any(|c| c.text.starts_with("Transhumanism (")), "moved off Advanced options");
+    app.ch.set("transhuman", 2);
+    assert!(rules::type_plan(&app.ch, "Adept").iter().any(|x| x == "Transhumanism grade 2"));
+    rules::clear_for_type(&mut app.ch, "Adept");
+    assert_eq!(rules::n(&app.ch["transhuman"]).int(), 0);
+    app.ch.set("magic_type", "Adept");
+    app.after_change();
+    assert!(!app.page_shown(TRANSHUMAN_PAGE));
+    app.page = TRANSHUMAN_PAGE;
+    assert_eq!(app.view()["page"], 0, "moved off a page that isn't shown");
+}
+
+/// an aspected magician has only one of Sorcery / Conjuring / Enchanting; an adept needs Astral Perception for the Astral skill
+#[test]
+fn magic_skills_by_type() {
+    setup();
+    let mut ch = rules::new_character();
+    ch.set("magic_type", "Aspected Magician");
+    ch["skills"]["Sorcery"].set("pts", 3);
+    let st = |ch: &V, s: &str| rules::compute(ch)["skills"][s]["status"].py();
+    assert_eq!(st(&ch, "Sorcery"), "OK");
+    ch["skills"]["Conjuring"].set("pts", 2);
+    assert_eq!(st(&ch, "Sorcery"), rules::ASPECT_MSG);
+    assert_eq!(st(&ch, "Conjuring"), rules::ASPECT_MSG);
+    ch.set("magic_type", "Full Magician");
+    assert_eq!(st(&ch, "Conjuring"), "OK");
+    let mut ch = rules::new_character();
+    ch.set("magic_type", "Adept");
+    ch["skills"]["Astral"].set("pts", 2);
+    assert_eq!(st(&ch, "Astral"), rules::ASTRAL_PERC_MSG);
+    ch["magic"]["powers"].push(crate::d! {"name" => "Astral Perception", "detail" => "", "level" => ""});
+    assert_eq!(st(&ch, "Astral"), "OK");
+}
+
+/// the Skills page hides every skill the type can't have: magicians' skills for others, Tasking but for technomancers, an aspected
+/// magician's other two, Astral for an adept without Astral Perception
+#[test]
+fn skills_page_hides_impossible_skills() {
+    setup();
+    let mut app = App::new(None);
+    app.ch = rules::new_character();
+    app.page = 2;
+    let rows = |app: &mut App| -> Vec<String> { app.after_change(); let ui = app.page_pass(None);
+        ["Sorcery", "Conjuring", "Enchanting", "Astral", "Tasking"].iter().filter(|n| ui.cells().iter().any(|c| c.text == **n)).map(|n| n.to_string()).collect() };
+    assert_eq!(rows(&mut app).len(), 5, "no type yet: all shown");
+    app.ch.set("magic_type", "Technomancer");
+    assert_eq!(rows(&mut app), vec!["Tasking"]);
+    app.ch.set("magic_type", "Adept");
+    assert!(rows(&mut app).is_empty());
+    app.ch["magic"]["powers"].push(crate::d! {"name" => "Astral Perception", "detail" => "", "level" => ""});
+    assert_eq!(rows(&mut app), vec!["Astral"]);
+    app.ch.set("magic_type", "Aspected Magician");
+    assert_eq!(rows(&mut app).len(), 4);
+    app.ch["skills"]["Conjuring"].set("pts", 2);
+    assert_eq!(rows(&mut app), vec!["Conjuring", "Astral"]);
+}
+
+/// the Lifestyle page marks the lifestyle in use: it sets the healing modifier and is mirrored into the single lifestyle field
+#[test]
+fn lifestyle_in_use() {
+    setup();
+    let mut app = App::new(None);
+    app.ch = rules::new_character();
+    pages::set_lifestyles(&mut app.ch, vec![crate::d! {"name" => "Low", "months" => 1, "location" => "Seattle"},
+                                            crate::d! {"name" => "High", "months" => 1, "location" => "Hamburg"}]);
+    app.after_change();
+    assert!(app.r["lifestyles"][0]["in_use"].truthy(), "none marked: the first");
+    app.page = LIFESTYLE_PAGE;
+    let ui = app.page_pass(None);
+    let radio = ui.cells().iter().filter(|c| c.kind == crate::gui::ui::K_RADIO).nth(1).unwrap().id;
+    app.page_pass(Some(crate::gui::ui::Ev::Click(radio)));
+    app.after_change();
+    assert!(app.r["lifestyles"][1]["in_use"].truthy() && !app.r["lifestyles"][0]["in_use"].truthy());
+    assert_eq!(app.ch["lifestyle"].s(), "High", "the one in use is mirrored");
+    // Pay a month for all: one more month each; in play also a nuyen log expense
+    click(&mut app, "Pay a month for all");
+    assert_eq!(rules::lifestyles(&app.ch).iter().map(|l| rules::n(&l["months"]).int()).collect::<Vec<_>>(), vec![2, 2]);
+    app.ch["career"].set("finished", true);
+    app.after_change();
+    let monthly = app.r["lifestyles"][0]["monthly"].int() + app.r["lifestyles"][1]["monthly"].int();
+    click(&mut app, "Pay a month for all");
+    let e = app.ch["career"]["nuyen_log"].l().last().unwrap().clone();
+    assert_eq!((e["expense"].int(), e["from_page"].s()), (monthly, "Lifestyle"));
+}
+
+/// repairing a vehicle, drone or device in play asks what it cost; the cost goes on the nuyen log
+#[test]
+fn repair_asks_the_cost() {
+    setup();
+    let mut app = App::new(None);
+    app.ch = rules::new_character();
+    app.ch["gear"].push(crate::d! {"name" => "Hermes Ikon", "rating" => "", "qty" => 1, "grade" => "", "capacity" => "", "contents" => "", "label" => "", "damage" => 4});
+    app.ch["career"].set("finished", true);
+    app.after_change();
+    app.page = 11;
+    click(&mut app, "Repair");
+    assert!(matches!(app.dialogs.last(), Some(crate::gui::Dlg::Price { .. })), "in play a repair asks the cost");
+    let then = match app.dialogs.pop() { Some(crate::gui::Dlg::Price { then, .. }) => then, _ => unreachable!() };
+    pages::price_done(&mut app, then, 500);
+    assert_eq!(rules::n(&app.ch["gear"][0]["damage"]).int(), 0);
+    let e = app.ch["career"]["nuyen_log"].l().last().unwrap().clone();
+    assert_eq!((e["expense"].int(), e["desc"].py()), (500, "Repaired Hermes Ikon".to_string()));
 }

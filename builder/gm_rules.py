@@ -15,6 +15,10 @@ GM_RULES = [
     ("alt_mystic_adept", "Magic", "Alternate mystic adept", "6WC p.149",
      "A mystic adept gets 0.5 Power Points per point of Magic put into powers, plus 0.5 Power Points each time Magic is raised with "
      "Karma (at creation and in play), but can't learn Conjuring or Enchanting and, like an adept, can't astrally project.", "calc"),
+    # ---- Combat
+    ("six_minor", "Combat", "Up to six Minor Actions", "6WC p.151",
+     "A character may start their turn with 6 Minor Actions instead of at most 5, so the extra Minor Action from a fifth Initiative "
+     "die isn't lost when it wasn't used before the turn. Shows the actions per combat round with the higher cap.", "show"),
     # ---- Damage and healing
     ("bleeding", "Damage and healing", "Bleeding", "6WC p.145",
      "Taking more Physical boxes than Body in one hit (after the resistance test) causes Bleeding: 1 unresisted Physical box at the "

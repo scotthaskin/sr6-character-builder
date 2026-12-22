@@ -54,11 +54,11 @@ pub fn show(app: &mut App, ui: &mut Ui) {
         ui.strong("Combat");
         ui.grid(false, |ui| {
             let dice = rules::init_dice(&r);
-            let act = rules::combat_actions_how(dice, "Initiative");
+            let act = rules::combat_actions_how(dice, "Initiative", rules::gm_on(&app.ch, "six_minor"));
             for (label, key) in [("Initiative", "Initiative"), ("Defense Rating", "Defense Rating (Body + armor)"), ("Soak vs Physical", "Damage Resistance vs Physical (soak)"),
                                  ("Soak vs Stun", "Damage Resistance vs Stun (soak)"), ("Unarmed Attack Rating", "Attack Rating, unarmed")] {
                 ui.label(label).tip(&how(key)); ui.strong(num(&d[key])).tip(&how(key)); ui.end_row();
-                if key == "Initiative" { ui.label("Actions").tip(&act); ui.strong(rules::combat_actions(dice)).tip(&act); ui.end_row(); }
+                if key == "Initiative" { ui.label("Actions").tip(&act); ui.strong(rules::combat_actions(dice, rules::gm_on(&app.ch, "six_minor"))).tip(&act); ui.end_row(); }
             }
         });
     });

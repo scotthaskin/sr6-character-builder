@@ -82,13 +82,13 @@ function draw(v: View): void {
   patch(document.getElementById("sb-right")!, (v.classic?.status ?? []).map((t, k) => h("span", { key: `s${k}`, cls: "seg", text: t })));
 }
 function viewMenu(v: View): { title: string; items: MItem[] }[] {
-  const toggle: MItem = { label: v.classic ? "Page list interface" : "Classic interface (Chummer-style)", cmd: "classic_toggle" };
+  // Interface menu (user's request, Dec 2026): the two interfaces, the one in use ticked; "Original" = the page list
+  const iface = { title: "Interface", items: [{ label: `${v.classic ? "" : "✓ "}Original`, cmd: "interface:original" },
+                                              { label: `${v.classic ? "✓ " : ""}Classic (Chummer-style)`, cmd: "interface:classic" }] as MItem[] };
   if (v.classic) {
-    return [{ title: "View", items: [...v.classic.tabs.map((t, k) => ({ label: t.text, cmd: `ctab:${t.i}`, key: k < 9 ? `Ctrl+${PAGE_KEYS[k]}` : undefined })),
-                                     { label: "", sep: true }, toggle] }];
+    return [{ title: "View", items: v.classic.tabs.map((t, k) => ({ label: t.text, cmd: `ctab:${t.i}`, key: k < 9 ? `Ctrl+${PAGE_KEYS[k]}` : undefined })) }, iface];
   }
-  return [{ title: "Go", items: v.nav.map(n => ({ label: n.text, cmd: `page:${n.p}`, key: n.p < 9 ? `Ctrl+${PAGE_KEYS[n.p]}` : undefined })) },
-          { title: "View", items: [toggle] }];
+  return [{ title: "Go", items: v.nav.map(n => ({ label: n.text, cmd: `page:${n.p}`, key: n.p < 9 ? `Ctrl+${PAGE_KEYS[n.p]}` : undefined })) }, iface];
 }
 
 start({

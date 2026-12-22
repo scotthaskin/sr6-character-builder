@@ -8,7 +8,7 @@ use std::rc::Rc;
 pub fn show(app: &mut App, ui: &mut Ui) {
     match app.page {
         0 => identity(app, ui), 1 => attributes(app, ui), 2 => skills(app, ui), 3 => qualities(app, ui), 4 => contacts(app, ui),
-        5 => magic(app, ui), 6 => gear(app, ui), 7 => extras(app, ui), 8 => summary(app, ui), 9 => career(app, ui), 10 => super::matrix::page(app, ui), 11 => super::condition::page(app, ui), 12 => sheet_page(app, ui), 13 => martial_arts(app, ui), 14 => lifestyle_page(app, ui), _ => super::generate::page(app, ui),
+        5 => magic(app, ui), 6 => gear(app, ui), 7 => extras(app, ui), 8 => summary(app, ui), 9 => career(app, ui), 10 => super::matrix::page(app, ui), 11 => super::condition::page(app, ui), 12 => sheet_page(app, ui), 13 => martial_arts(app, ui), 14 => lifestyle_page(app, ui), 15 => transhumanism(app, ui), _ => super::generate::page(app, ui),
     }
     if let Some(k) = app.st.undo_req.take() { app.undo_purchase(&k); }          // after drawing: it changes the character
 }
@@ -39,7 +39,7 @@ pub fn issues(page: usize, r: &V) -> bool {
     let any = |ix: &[usize]| ix.iter().any(|&i| chk(r, i) != "OK");
     match page {
         0 => any(&[0]), 1 => any(&[1, 2, 3, 4]), 2 => any(&[5, 6, 7, 8, 9]), 3 => any(&[10, 11, 12]), 4 => any(&[13]), 5 => any(&[18]),
-        6 => any(&[17]) || r["nuyen_status"].s() != "OK", 14 => any(&[22]), 7 => any(&[19, 20, 21]), 8 => !r["legal"].truthy(),
+        6 => any(&[17]) || r["nuyen_status"].s() != "OK", 14 => any(&[22]), 15 => r["th_status"].s() != "OK", 7 => any(&[19, 20, 21]), 8 => !r["legal"].truthy(),
         9 => r["career"]["finished"].truthy() && (r["career"]["karma_status"].s() != "OK" || r["career"]["nuyen_status"].s() != "OK"
              || r["career"]["karma_rows"].l().iter().any(|x| !(x["status"].s() == "OK" || x["status"].s().is_empty()))),
         _ => false,
@@ -455,9 +455,17 @@ pub(crate) fn skills(app: &mut App, ui: &mut Ui) {
     let mut spec_click: Option<(String, String)> = None;
     // a Mundane can't use the Magic / Resonance skills: they aren't shown (user's request, Dec 2026), unless something is still
     // in one (an older file), shown greyed out so its status can be read; Astral stays with Astral Sensitive / Explorer (Deus ex Arcana p.116)
-    let mundane = app.ch["magic_type"].s() == "Mundane";
-    let astral_ok = rules::mundane_allows(&app.ch).1;
-    if mundane { ui.hint(if astral_ok { "Mundane: the Magic and Resonance skills aren't shown." } else { "Mundane: the Magic, Resonance and Astral skills aren't shown." }); }
+    // the same for every skill the character's type can't have (user's request, Dec 2026): the magicians' skills for anyone else,
+    // Tasking for anyone but a technomancer, an aspected magician's other two once one has ranks (Core p.65), Conjuring /
+    // Enchanting for an alternate mystic adept (optional rule), Astral without astral access (an adept or mystic adept: until
+    // Astral Perception is bought, Core p.93); no type chosen yet: all shown
+    let hidden: Vec<String> = dt.skills.l().iter().map(|s| s["name"].py()).filter(|nm| !skill_possible(app, &r, nm)).collect();
+    if !hidden.is_empty() {
+        let mt = app.ch["magic_type"].py();
+        let astral_hint = if hidden.iter().any(|h| h == "Astral") && (mt == "Adept" || mt == "Mystic Adept") { " (Astral appears once you have the Astral Perception power)" } else { "" };
+        ui.hint(format!("Not shown: {} ({} can't have {}){astral_hint}.", hidden.join(", "), if mt == "Mundane" { "a Mundane".to_string() } else { format!("a {mt}") },
+                        if hidden.len() == 1 { "it" } else { "them" }));
+    }
     ui.grid(true, |ui| {
         // column order: user's request, Dec 2026 (rank, specialization and pools first; how it was bought after)
         let mut hs = vec!["Skill", "Rank", "Specialization", "Dice pool", "Pool w/ spec", "Linked", "Attribute",
@@ -473,7 +481,8 @@ pub(crate) fn skills(app: &mut App, ui: &mut Ui) {
             let nm = s["name"].s().to_string();
             let x = &r["skills"][nm.as_str()];
             let req = s["req"].s();
-            let open = !(mundane && (req == "MAG" || req == "RES" || (req == "AST" && !astral_ok)));
+            let _ = req;
+            let open = !hidden.contains(&nm);
             if !open {
                 let sk = &app.ch["skills"][nm.as_str()];
                 let used = ["pts", "karma", "set", "spec"].iter().any(|k| sk[*k].truthy() && sk[*k].py() != "0")
@@ -1210,10 +1219,87 @@ pub(crate) fn magic(app: &mut App, ui: &mut Ui) {
             target: PickFor::Forms });
     }
     }
-    // initiation: metamagics, and an adept's grades taken as power points (user's request, Dec 2026: on the Magic page; the grade itself is
-    // bought on Advanced options)
+    // initiation / submersion grade, metamagics, and an adept's grades taken as power points (user's request, Dec 2026: on the Magic page)
+    grade_entries(app, ui, "initiation");
     metamagics(app, ui);
     });
+}
+
+/// the Transhumanism page (user's request, Dec 2026: its own page, moved from Advanced options; hidden for anyone with a Magic /
+/// Resonance type other than Mundane: App::page_shown)
+pub(crate) fn transhumanism(app: &mut App, ui: &mut Ui) {
+    ui.heading("Transhumanism");
+    undo_spend(app, ui, "karma");
+    ui.hint("An optional rule for mundanes (Sixth World Companion p.146): each grade opens an Essence hole that augmentations fill first, \
+             so they cost less of your Essence. Your game master decides whether it's used.");
+    grade_entries(app, ui, "transhuman");
+}
+
+/// whether the character's Magic / Resonance type can have a skill at all (the Skills page hides the others; user's request, Dec 2026)
+fn skill_possible(app: &App, r: &V, nm: &str) -> bool {
+    let mt = app.ch["magic_type"].s();
+    if mt.is_empty() { return true; }
+    let req = rules::data().skill[nm]["req"].s();
+    match req {
+        "MAG" => {
+            if !["Full Magician", "Aspected Magician", "Mystic Adept"].contains(&mt) { return false; }
+            if mt == "Mystic Adept" && rules::gm_on(&app.ch, "alt_mystic_adept") && (nm == "Conjuring" || nm == "Enchanting") { return false; }
+            // an aspected magician: once one of the three has ranks, the other two are out
+            !(mt == "Aspected Magician" && rules::ASPECT_SKILLS.iter().any(|a| *a != nm && r["skills"][*a]["rank"] > 0))
+        }
+        "AST" => match mt {
+            "Full Magician" | "Aspected Magician" => true,
+            "Adept" | "Mystic Adept" => app.ch["magic"]["powers"].l().iter().any(|p| p["name"].s() == "Astral Perception"),
+            "Mundane" => rules::mundane_allows(&app.ch).1,
+            _ => false,
+        },
+        "RES" => mt == "Technomancer",
+        _ => true,
+    }
+}
+
+/// the grade entries (user's request, Dec 2026): Transhumanism on Advanced options; Initiation / Submersion on the Magic page (moved there
+/// from Advanced options). Initiation and submersion are two entries, both kept in the one stored grade ("initiation"): only the one the
+/// character can use is shown (Awakened initiate, technomancers submerge); a Mundane sees neither; with no Magic / Resonance type chosen
+/// yet both are shown greyed out
+fn grade_entries(app: &mut App, ui: &mut Ui, which: &str) {
+    let mt = app.ch["magic_type"].py();
+    let (mundane, techno, untyped) = (mt == "Mundane", mt == "Technomancer", mt.is_empty() || mt == "None");
+    let r = app.r.clone();
+    let career = app.career();
+    let entries = [("transhuman", "Transhumanism (optional rule, Companion p.146; mundanes only)", "Transhumanism", true, true),
+                   ("initiation", "Initiation (Core p.70, p.195; the Awakened)", "Initiation", !mundane && !techno, !untyped),
+                   ("initiation", "Submersion (Core p.70, p.195; technomancers)", "Submersion", !mundane && (techno || untyped), !untyped)];
+    for (key, title, kind, show, open) in entries {
+        if !show || key != which { continue; }
+        let hi = if key == "transhuman" { rules::TH_MAX } else { 12 };
+        ui.group(|ui| {
+            ui.strong(title);
+            if !open { ui.hint("Choose a Magic / Resonance type on the Identity page first."); }
+            ui.enabled(open, |ui| ui.horizontal(|ui| {
+                ui.label(match kind { "Transhumanism" => "Transhuman grade", "Submersion" => "Submersion grade", _ => "Initiate grade" });
+                if career {          // the current grade; only up, as far as the Karma pays for (10 + grade each), on the Karma log
+                    let (cur, top, tip) = rules::career_grade_limits(&app.ch, &r, key);
+                    if let Some(v) = int_value(ui, cur.int(), cur.int(), top.int(), &tip) {
+                        app.log_raise(kind, "", V::Int(v), if key == "transhuman" { "Raised on the Transhumanism page" } else { "Raised on the Magic page" }, "");
+                    }
+                } else { int(ui, &mut app.ch[key], 0, hi, false); }
+            }));
+            if key == "transhuman" {
+                let el = ess(&r["th_ess_lost"]);
+                if career { ui.label(format!("Essence hole {} · Essence lost {}", num(&r["th_hole"]), if el.is_empty() { "0".into() } else { el })); }
+                else { ui.label(format!("Cost / Essence hole / lost: {} Karma · hole {} · Essence lost {}", num(&r["th_cost"]), num(&r["th_hole"]), if el.is_empty() { "0".into() } else { el })); }
+                ui.horizontal(|ui| { ui.label("Status"); ui.status(r["th_status"].s()); });
+                ui.hint("Grade g costs 10 + g Karma (1 = 11, 2 = 23 total, 3 = 36 total). Each grade adds 1.0 to an Essence hole; augmentation Essence is paid from the \
+                          hole first. Leave at 0 if your GM doesn't use the rule.");
+            } else {
+                if !career && open { ui.label(format!("Karma cost: {} Karma", num(&r["init_cost"]))); }
+                if open { ui.horizontal(|ui| { ui.label("Status"); ui.status(r["init_status"].s()); }); }
+                ui.hint(if kind == "Submersion" { "Grade g costs 10 + g Karma: grade 1 = 11, grade 2 = 23 total. Each grade raises the Resonance maximum by 1 and brings an echo." }
+                        else { "Grade g costs 10 + g Karma: grade 1 = 11, grade 2 = 23 total. Each grade raises the Magic maximum by 1 and brings a metamagic (or for an adept or mystic adept a power point): choose them below." });
+            }
+        });
+    }
 }
 
 /// the Magic page's initiation section: grade, grades taken as power points (adepts / mystic adepts, Core p.168), metamagics (one per grade,
@@ -1234,7 +1320,7 @@ fn metamagics(app: &mut App, ui: &mut Ui) {
     let allowed = (grade - if adeptish { ipp } else { 0 }).max(0);
     ui.horizontal(|ui| {
         ui.label(format!("Initiate grade {grade}"));
-        ui.tip_last("Bought on the Advanced options page (10 + new grade Karma each). Each grade brings one metamagic, or for an adept or mystic adept a power point instead (Core p.166-168).");
+        ui.tip_last("Bought above (10 + new grade Karma each). Each grade brings one metamagic, or for an adept or mystic adept a power point instead (Core p.166-168).");
         if adeptish || ipp != 0 {
             ui.label("· Grades taken as power points");
             let mut v = app.ch["init_pp"].clone();
@@ -1285,14 +1371,15 @@ fn metamagic_detail(m: &V) -> String {
 }
 
 // ============================================================================================== Lifestyle
-/// write the lifestyles back: ch["lifestyles"], with the first one mirrored into ch["lifestyle"] / ch["months"] (older readers, the
-/// spreadsheet's single lifestyle)
+/// write the lifestyles back: ch["lifestyles"], with the one in use (the first unless another is marked) mirrored into
+/// ch["lifestyle"] / ch["months"] (older readers, the spreadsheet's single lifestyle)
 pub fn set_lifestyles(ch: &mut V, ls: Vec<V>) {
-    let (name, months) = ls.first().map(|l| (l["name"].clone(), l["months"].clone())).unwrap_or((V::from(""), V::Int(0)));
+    let (name, months) = ls.get(rules::lifestyle_in_use(&ls)).map(|l| (l["name"].clone(), l["months"].clone())).unwrap_or((V::from(""), V::Int(0)));
     ch.set("lifestyles", V::List(ls));
     ch.set("lifestyle", name);
     ch.set("months", months);
 }
+fn pysum_v(v: Vec<V>) -> V { v.into_iter().fold(V::Int(0), |a, b| &a + &rules::n(&b)) }
 /// the Lifestyle page (user's request, Dec 2026: its own page, several lifestyles, a location each; it was a line on the Gear page)
 pub(crate) fn lifestyle_page(app: &mut App, ui: &mut Ui) {
     let r = app.r.clone();
@@ -1300,17 +1387,23 @@ pub(crate) fn lifestyle_page(app: &mut App, ui: &mut Ui) {
     let career = app.career();
     ui.heading("Lifestyle");
     undo_spend(app, ui, "nuyen");
-    ui.hint(if career { "Each lifestyle costs its monthly price for every month prepaid. The first one is your main lifestyle (it sets the healing modifier)." }
-            else { "Each lifestyle costs its monthly price for every month prepaid; at creation prepay at least 1 month of each (Core p.68 suggests spending leftover nuyen                     on it). The first one is your main lifestyle (it sets the healing modifier). Several are fine: a safehouse, a place in another city…" });
+    ui.hint(if career { "Each lifestyle costs its monthly price for every month prepaid. Mark the one you're living in now with In use (it sets the healing modifier)." }
+            else { "Each lifestyle costs its monthly price for every month prepaid; at creation prepay at least 1 month of each (Core p.68 suggests spending leftover nuyen                     on it). Mark the one you're living in now with In use (it sets the healing modifier). Several are fine: a safehouse, a place in another city…" });
     let lifes = app.az(&[vec![String::new()], dt.data["lifestyles"].l().iter().map(|l| l["name"].py()).collect()].concat());
     let mut ls = rules::lifestyles(&app.ch);
     let before = ls.clone();
     let mut del = None;
+    let in_use = rules::lifestyle_in_use(&ls);
+    let mut pick = None;
     ui.grid(true, |ui| {
-        for h in ["Lifestyle", "Months prepaid", "Location", "Per month", "Total", ""] { ui.strong(h); }
+        for h in ["In use", "Lifestyle", "Months prepaid", "Location", "Per month", "Total", ""] { ui.strong(h); }
         ui.end_row();
         for (i, l) in ls.iter_mut().enumerate() {
             if !l.is_dict() { *l = V::dict(); }
+            // the lifestyle in use now (user's request, Dec 2026): one at a time
+            let mut cur = i == in_use;
+            if ui.radio(&mut cur, true, "") { pick = Some(i); }
+            ui.tip_last("The lifestyle you're living in now (it sets the healing modifier)");
             let mut v = l["name"].clone(); if combo_edit(ui, ("ls", i), &mut v, &lifes, 240.0) { l.set("name", v); }
             let mut v = n(&l["months"]); if int(ui, &mut v, 0, 120, false) { l.set("months", v); }
             let mut v = l["location"].clone(); if text(ui, &mut v, "city / district / address", 260.0) { l.set("location", v); }
@@ -1320,9 +1413,22 @@ pub(crate) fn lifestyle_page(app: &mut App, ui: &mut Ui) {
             ui.end_row();
         }
     });
+    if let Some(i) = pick { for (k, l) in ls.iter_mut().enumerate() { if k == i { l.set("current", true); } else if l.has("current") { l.remove_key("current"); } } }
     if let Some(i) = del { ls.remove(i); }
     ui.horizontal(|ui| {
         if ui.button("Add lifestyle").clicked() { ls.push(d! {"name" => "", "months" => if career { 0 } else { 1 }, "location" => ""}); }
+        // pay one more month of every lifestyle (user's request, Dec 2026): at creation the months count in the creation nuyen; in play
+        // the rent goes on the nuyen log as an expense (asked like any spending)
+        let monthly: V = pysum_v(r["lifestyles"].l().iter().map(|l| l["monthly"].clone()).collect());
+        let named = ls.iter().filter(|l| l["name"].truthy()).count();
+        if ui.button_e(named > 0, "Pay a month for all").tip(&format!("Add one month to every lifestyle: {} in all", money(&monthly))).clicked() {
+            for l in ls.iter_mut().filter(|l| l["name"].truthy()) { let m = n(&l["months"]) + 1; l.set("months", m); }
+            if career {
+                let names: Vec<String> = ls.iter().filter(|l| l["name"].truthy()).map(|l| l["name"].py()).collect();
+                log_add(&mut app.ch, None, Some(d! {"date" => "", "desc" => format!("Lifestyle: a month of {}", names.join(", ")), "income" => "",
+                                                     "expense" => monthly.clone(), "from_page" => "Lifestyle"}));
+            }
+        }
         ui.label(format!("Lifestyles in all: {}", money(&r["nuyen"]["lifestyle"])));
         if !career { ui.status(chk(&r, 22)); }          // at least 1 month of each at creation
     });
@@ -1490,7 +1596,7 @@ pub(crate) fn gear(app: &mut App, ui: &mut Ui) {
         if ui.button("Expand all").tip("Open every gear table").clicked() { app.settings.gear_closed.clear(); app.settings.save(); }
         if ui.button("Collapse all").tip("Close every gear table (click a table's ▾ / ▸ to open one)").clicked() {
             app.settings.gear_closed = GEAR_GROUPS.iter().map(|x| x.to_string()).collect(); app.settings.save(); }
-        if ui.button("Collapse empty").tip("Close every gear table with nothing in it").clicked() { app.st.o_collapse_empty = true; }
+        if ui.button("Empty tables to end").tip("Move every gear table with nothing in it to the end and collapse it").clicked() { app.st.o_collapse_empty = true; }
         undo_spend(app, ui, "nuyen");
         let own = app.ch["gear_view"].is_dict();
         if ui.button("Default order").tip(if own { "Put the gear tables back in this character's saved order (and open / closed tables)" }
@@ -1549,7 +1655,7 @@ pub(crate) fn gear(app: &mut App, ui: &mut Ui) {
     let grp_own = |i: usize| gear_group(dt.gear[app.ch["gear"][i]["name"].s()]["area"].s());
     let grp: Vec<usize> = (0..app.ch["gear"].len()).map(|i| grp_own(rules::root_host(&mounted, i))).collect();
     let filtering = only.is_some() || !words.is_empty() || !app.st.o_type.is_empty();
-    if std::mem::take(&mut app.st.o_collapse_empty) {          // "Collapse empty": tables with no gear rows at all (whatever the filter)
+    if std::mem::take(&mut app.st.o_collapse_empty) {          // "Empty tables to end": tables with no gear rows at all (whatever the filter)
         for (gi, t) in GEAR_GROUPS.iter().enumerate() {
             if !grp.contains(&gi) && !app.settings.gear_closed.iter().any(|x| x == t) { app.settings.gear_closed.push(t.to_string()); }
         }
@@ -2039,6 +2145,13 @@ pub fn price_done(app: &mut App, then: PriceThen, amount: i64) {
             for k in gone { app.ch["gear"].lm().remove(k); }
             app.st.o_sel = None;
         }
+        PriceThen::Repair { row, name } => {
+            if row < app.ch["gear"].len() { app.ch["gear"][row].set("damage", 0); }
+            if amount > 0 {
+                log_add(&mut app.ch, None, Some(d! {"date" => "", "desc" => format!("Repaired {name}"), "income" => "", "expense" => amount, "from_page" => "Condition"}));
+                app.preconfirmed = true;          // the dialog already asked
+            }
+        }
     }
 }
 
@@ -2048,44 +2161,7 @@ pub(crate) fn extras(app: &mut App, ui: &mut Ui) {
     let career = app.career();
     ui.heading("Advanced options");
     undo_spend(app, ui, "karma");
-    // initiation and submersion are two entries (user's request, Dec 2026), both kept in the one stored grade ("initiation"): only the one
-    // the character can use is shown (Awakened initiate, technomancers submerge); a Mundane sees neither; with no Magic / Resonance type
-    // chosen yet both are shown greyed out
-    let mt = app.ch["magic_type"].py();
-    let (mundane, techno, untyped) = (mt == "Mundane", mt == "Technomancer", mt.is_empty() || mt == "None");
-    let entries = [("transhuman", "Transhumanism (optional rule, Companion p.146; mundanes only)", "Transhumanism", true, true),
-                   ("initiation", "Initiation (Core p.70, p.195; the Awakened)", "Initiation", !mundane && !techno, !untyped),
-                   ("initiation", "Submersion (Core p.70, p.195; technomancers)", "Submersion", !mundane && (techno || untyped), !untyped)];
-    for (key, title, kind, show, open) in entries {
-        if !show { continue; }
-        let hi = if key == "transhuman" { rules::TH_MAX } else { 12 };
-        ui.group(|ui| {
-            ui.strong(title);
-            if !open { ui.hint("Choose a Magic / Resonance type on the Identity page first."); }
-            ui.enabled(open, |ui| ui.horizontal(|ui| {
-                ui.label(match kind { "Transhumanism" => "Transhuman grade", "Submersion" => "Submersion grade", _ => "Initiate grade" });
-                if career {          // the current grade; only up, as far as the Karma pays for (10 + grade each), on the Karma log
-                    let (cur, top, tip) = rules::career_grade_limits(&app.ch, &r, key);
-                    if let Some(v) = int_value(ui, cur.int(), cur.int(), top.int(), &tip) {
-                        app.log_raise(kind, "", V::Int(v), "Raised on the Advanced options page", "");
-                    }
-                } else { int(ui, &mut app.ch[key], 0, hi, false); }
-            }));
-            if key == "transhuman" {
-                let el = ess(&r["th_ess_lost"]);
-                if career { ui.label(format!("Essence hole {} · Essence lost {}", num(&r["th_hole"]), if el.is_empty() { "0".into() } else { el })); }
-                else { ui.label(format!("Cost / Essence hole / lost: {} Karma · hole {} · Essence lost {}", num(&r["th_cost"]), num(&r["th_hole"]), if el.is_empty() { "0".into() } else { el })); }
-                ui.horizontal(|ui| { ui.label("Status"); ui.status(r["th_status"].s()); });
-                ui.hint("Grade g costs 10 + g Karma (1 = 11, 2 = 23 total, 3 = 36 total). Each grade adds 1.0 to an Essence hole; augmentation Essence is paid from the \
-                          hole first. Leave at 0 if your GM doesn't use the rule.");
-            } else {
-                if !career && open { ui.label(format!("Karma cost: {} Karma", num(&r["init_cost"]))); }
-                if open { ui.horizontal(|ui| { ui.label("Status"); ui.status(r["init_status"].s()); }); }
-                ui.hint(if kind == "Submersion" { "Grade g costs 10 + g Karma: grade 1 = 11, grade 2 = 23 total. Each grade raises the Resonance maximum by 1 and brings an echo." }
-                        else { "Grade g costs 10 + g Karma: grade 1 = 11, grade 2 = 23 total. Each grade raises the Magic maximum by 1 and brings a metamagic (or for an adept or mystic adept a power point): choose them on the Magic page." });
-            }
-        });
-    }
+    // transhumanism has its own page (user's request, Dec 2026)
     // Game master's rulings (user's request, Dec 2026): table rulings that change the rules; the first is how many shields count toward
     // Defense Rating
     ui.group(|ui| {
@@ -2142,10 +2218,24 @@ pub(crate) fn extras(app: &mut App, ui: &mut Ui) {
         let off = career || app.ch["manual"].truthy();          // creation limits: ignored in career mode / with manual entry
         ui.enabled(!off, |ui| {
             check(ui, &mut app.ch["missions"], "Apply the Shadowrun Missions creation limits");
+            // each limit on or off (user's request, Dec 2026): ch["missions_skip"] lists the ones left out
+            let all_on = app.ch["missions"].truthy();
             ui.grid(true, |ui| {
-                for h in ["Missions limit", "Max", "This character", "Status"] { ui.strong(h); }
+                for h in ["Use", "Missions limit", "Max", "This character", "Status"] { ui.strong(h); }
                 ui.end_row();
-                for m in r["missions"].l() { ui.label(m["limit"].py()); ui.label(m["max"].py()); ui.label(num(&m["value"])); ui.status(m["status"].s()); ui.end_row(); }
+                for m in r["missions"].l() {
+                    let t = m["limit"].py();
+                    let mut on = V::Bool(m["on"].truthy());
+                    ui.enabled(all_on, |ui| {
+                        if check(ui, &mut on, "") {
+                            let mut sk: Vec<V> = app.ch["missions_skip"].l().iter().filter(|x| x.s() != t).cloned().collect();
+                            if !on.truthy() { sk.push(V::from(t.as_str())); }
+                            app.ch.set("missions_skip", V::List(sk));
+                        }
+                        ui.tip_last(&format!("Apply this limit ({t}, max {}). Untick to leave it out.", m["max"].py()));
+                    });
+                    ui.label(&t); ui.label(m["max"].py()); ui.label(num(&m["value"])); ui.status(m["status"].s()); ui.end_row();
+                }
             });
             if off { ui.muted(if career { "Creation limits only: ignored in career mode" } else { "Ignored with manual entry" }); }
         });
@@ -2229,8 +2319,8 @@ pub(crate) fn summary(app: &mut App, ui: &mut Ui) {
                     ui.end_row();
                     if k == "Initiative" {          // the actions the Initiative dice give (Core p.40; user's request, Dec 2026)
                         let d = rules::init_dice(&r);
-                        let how = rules::combat_actions_how(d, "Initiative");
-                        ui.label("Actions per combat round").tip(&how); ui.strong(rules::combat_actions(d)).tip(&how); ui.end_row();
+                        let how = rules::combat_actions_how(d, "Initiative", rules::gm_on(&app.ch, "six_minor"));
+                        ui.label("Actions per combat round").tip(&how); ui.strong(rules::combat_actions(d, rules::gm_on(&app.ch, "six_minor"))).tip(&how); ui.end_row();
                     }
                 }
             });

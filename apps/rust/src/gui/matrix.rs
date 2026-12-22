@@ -146,8 +146,8 @@ pub fn page(app: &mut App, ui: &mut Ui) {
                          if jack > 0 { format!(" (cyberjack +{jack}D6 in VR)") } else { String::new() }));
         // the actions each Initiative mode gives (Core p.40: 1 Major + 1 Minor, plus 1 Minor per die; user's request, Dec 2026)
         let (cold, hot) = ((2 + jack).min(5), (3 + jack).min(5));
-        ui.label(format!("Actions per combat round: AR {} · VR cold sim {} · VR hot sim {}", rules::combat_actions(1), rules::combat_actions(cold), rules::combat_actions(hot)))
-            .tip(&format!("{}\n{}\n{}", rules::combat_actions_how(1, "AR"), rules::combat_actions_how(cold, "VR cold sim"), rules::combat_actions_how(hot, "VR hot sim")));
+        ui.label(format!("Actions per combat round: AR {} · VR cold sim {} · VR hot sim {}", rules::combat_actions(1, rules::gm_on(&app.ch, "six_minor")), rules::combat_actions(cold, rules::gm_on(&app.ch, "six_minor")), rules::combat_actions(hot, rules::gm_on(&app.ch, "six_minor"))))
+            .tip(&format!("{}\n{}\n{}", rules::combat_actions_how(1, "AR", rules::gm_on(&app.ch, "six_minor")), rules::combat_actions_how(cold, "VR cold sim", rules::gm_on(&app.ch, "six_minor")), rules::combat_actions_how(hot, "VR hot sim", rules::gm_on(&app.ch, "six_minor"))));
         if dr > 0 { ui.label(format!("Device Rating {dr}")); }
     });
     // ---- the character's actions
@@ -210,7 +210,7 @@ pub fn page(app: &mut App, ui: &mut Ui) {
                            if on.is_empty() { " · not running".to_string() } else { format!(" · on {on}") }), ENTITY_FG, AGENT_BG, 16.0);
         ui.group(|ui| {
             ui.hint(&format!("Hack & Slash p.60: Charisma, Intuition, Logic, Willpower, Cracking and Electronics {rt}; the persona's Matrix attributes; \
-                              initiative {} + 2D6 ({}). Helping you (teamwork) it buys 1 hit per 4 dice instead of rolling.", rt * 2, rules::combat_actions(2)));
+                              initiative {} + 2D6 ({}). Helping you (teamwork) it buys 1 hit per 4 dice instead of rolling.", rt * 2, rules::combat_actions(2, rules::gm_on(&app.ch, "six_minor"))));
             ui.strong("Matrix actions");
             action_rows(ui, &|_: &Action| if rt > 0 { Some(rt * 2) } else { None }, true);
             ui.strong("When targeted (defense and damage resistance)");

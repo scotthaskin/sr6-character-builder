@@ -84,7 +84,7 @@ body.classic #std, body:not(.classic) #cls { display: none; }
 .panel { display: flex; flex-direction: column; gap: 3px; }
 .panel.framed { border: 1px solid var(--line); border-radius: 5px; background: var(--panel); padding: 10px; }
 .ptitle { font-weight: 700; }
-.line { display: flex; align-items: center; gap: 8px; min-height: 26px; padding: 0 2px; }
+.line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-height: 26px; padding: 0 2px; }
 .line.stripe { background: var(--stripe); }
 .line > .para { flex: 1; }
 .grid { border-collapse: collapse; align-self: flex-start; }
@@ -124,7 +124,8 @@ select.ph, option.ph { color: #8a8a8a; }          /* a dropdown's grey placehold
 select.ph option:not(.ph) { color: var(--fg); }
 textarea { height: auto; padding: 6px 7px; resize: vertical; width: 100%; user-select: text; }
 input[type=text] { user-select: text; }
-button { height: 28px; padding: 0 12px; border: 1px solid #c4c4c4; border-radius: 4px; background: #fdfdfd; }
+/* a label never wraps or spills out of its button (user's request, Dec 2026): buttons keep their width and a line wraps instead */
+button { height: 28px; padding: 0 12px; border: 1px solid #c4c4c4; border-radius: 4px; background: #fdfdfd; white-space: nowrap; flex: none; }
 button:hover:not(:disabled) { background: #f0f5fb; border-color: #9fb9d4; }
 button:active:not(:disabled) { background: #dfeaf5; }
 button:disabled { color: #a0a0a0; }

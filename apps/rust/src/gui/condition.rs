@@ -116,7 +116,7 @@ pub fn page(app: &mut App, ui: &mut Ui) {
         let d = rules::init_dice(&r);
         ui.horizontal(|ui| {
             ui.strong("Actions per combat round:");
-            ui.strong(rules::combat_actions(d)).tip(&rules::combat_actions_how(d, "Initiative"));
+            ui.strong(rules::combat_actions(d, rules::gm_on(&app.ch, "six_minor"))).tip(&rules::combat_actions_how(d, "Initiative", rules::gm_on(&app.ch, "six_minor")));
             ui.hint(&format!("({d}D6 Initiative; 4 Minor can be used as 1 Major)"));
         });
         let editor = app.ch["condition"]["pain_editor"].truthy();
@@ -146,7 +146,17 @@ pub fn page(app: &mut App, ui: &mut Ui) {
                 ui.colored(boxes(d, max), if d >= max { BAD_FG } else { FG }, false);
                 let mut v = V::Int(d);
                 if int(ui, &mut v, 0, max, false) { app.ch["gear"][i].set("damage", v.int()); }
-                if ui.button_e(d > 0, "Repair").clicked() { app.ch["gear"][i].set("damage", 0); }
+                // repairing costs something in play (user's request, Dec 2026): asked, and the cost goes on the nuyen log; at creation
+                // (no play yet) it's just cleared
+                if ui.button_e(d > 0, "Repair").tip("Clear the damage (in play: asks what the repair cost)").clicked() {
+                    if app.career() {
+                        let nm = if label.is_empty() { g["name"].py() } else { format!("{} ({label})", g["name"].py()) };
+                        app.dialogs.push(crate::gui::Dlg::Price { title: "Repair".into(),
+                            text: format!("<p><b>{nm}</b></p><p>{d} boxes of {} damage. What did the repair cost?</p>", if matrix { "Matrix" } else { "physical" }),
+                            label: "Cost:".into(), amount: 0, none: false, none_label: "No cost (repaired yourself / for free)".into(),
+                            then: crate::gui::PriceThen::Repair { row: i, name: nm } });
+                    } else { app.ch["gear"][i].set("damage", 0); }
+                }
                 let eff = if d >= max { if matrix { "Bricked (Core p.174)".to_string() } else { "Broken down (Core p.201)".to_string() } }
                           else if d / 3 == 0 { String::new() }
                           else if matrix { format!("-{} on tests using it", d / 3) } else { format!("Handling +{}", d / 3) };

@@ -34,18 +34,22 @@ pub const COMMIT_DELAY: Duration = Duration::from_millis(700);
 pub const WORK_RATE: i64 = 2000;          // Shadowrun Missions Guide v2.4 p.20: 1 Karma <-> 2,000¥
 /// the pages listed in the navigation and the Go menu: the last one (Generate Character, in progress) is hidden for now
 /// (user's request, Dec 2026: hidden, not removed)
-pub const SHOWN_PAGES: usize = 15;          // pages listed (all but the Generate page)
+pub const SHOWN_PAGES: usize = 16;          // pages listed (all but the Generate page)
 /// the Magic & Resonance page (index in PAGES); not shown for a Mundane (user's request, Dec 2026)
 pub const MAGIC_PAGE: usize = 5;
-pub const PAGES: [&str; 16] = ["Identity & Priorities", "Attributes", "Skills", "Qualities", "Contacts", "Magic & Resonance",
-                               "Gear", "Advanced Options", "Summary & Validation", "Career", "Matrix", "Condition", "Character Sheet", "Martial Arts", "Lifestyle", "Generate Character"];
+pub const PAGES: [&str; 17] = ["Identity & Priorities", "Attributes", "Skills", "Qualities", "Contacts", "Magic & Resonance",
+                               "Gear", "Advanced Options", "Summary & Validation", "Career", "Matrix", "Condition", "Character Sheet", "Martial Arts", "Lifestyle",
+                               "Transhumanism", "Generate Character"];
 /// the Martial Arts page (index in PAGES; user's request, Dec 2026: its own page, listed after Contacts). Added at the end so the
 /// other pages keep their numbers (and Ctrl+number shortcuts)
 pub const MARTIAL_PAGE: usize = 13;
 /// the order of the pages in the navigation and the Go menu
 /// the Lifestyle page (user's request, Dec 2026: its own page after Gear), added at the end like Martial Arts
 pub const LIFESTYLE_PAGE: usize = 14;
-pub const NAV_ORDER: [usize; 15] = [0, 1, 2, 3, 4, MARTIAL_PAGE, 5, 6, LIFESTYLE_PAGE, 7, 8, 9, 10, 11, 12];
+/// the Transhumanism page (user's request, Dec 2026: its own page, moved from Advanced options; hidden for anyone with a Magic /
+/// Resonance type other than Mundane), listed where Magic & Resonance is (only one of the two is shown once a type is chosen)
+pub const TRANSHUMAN_PAGE: usize = 15;
+pub const NAV_ORDER: [usize; 16] = [0, 1, 2, 3, 4, MARTIAL_PAGE, 5, TRANSHUMAN_PAGE, 6, LIFESTYLE_PAGE, 7, 8, 9, 10, 11, 12];
 pub const DLG_BASE: i32 = 1_000_000;          // dialog widget ids start here (page widgets below)
 pub const SIDE_BASE: i32 = 2_000_000;          // the career side panel's widget ids (side.rs)
 
@@ -86,7 +90,9 @@ pub enum Act {
     Restart,
 }
 
-pub enum PriceThen { Buy { name: String, host: Option<usize> }, Sell { gone: Vec<usize>, paid: V, name: String } }
+pub enum PriceThen { Buy { name: String, host: Option<usize> }, Sell { gone: Vec<usize>, paid: V, name: String },
+                     /// repairing a vehicle, drone or device on the Condition page (user's request, Dec 2026): the cost goes on the nuyen log
+                     Repair { row: usize, name: String } }
 pub enum PickFor { Quality(String), Spells, Powers, Forms, MartialArts, Knowledge, Metamagics }
 
 pub enum Dlg {
@@ -625,11 +631,13 @@ impl App {
             "redo" => self.redo(),
             #[cfg(not(target_arch = "wasm32"))]
             "update_check" => { crate::update::start_check(APP_VERSION, true); self.msg("Checking for updates…"); }
-            "classic_toggle" => {          // View menu: the classic (Chummer-style) interface or the page list
-                self.classic = !self.classic;
+            // Interface menu (user's request, Dec 2026): the Original interface (the page list) or the Classic (Chummer-style) one;
+            // classic_toggle switches (older front ends, tests)
+            "classic_toggle" | "interface:original" | "interface:classic" => {
+                self.classic = match m { "interface:original" => false, "interface:classic" => true, _ => !self.classic };
                 self.settings.classic = self.classic;
                 self.settings.save();
-                self.msg(if self.classic { "Classic interface" } else { "Page list interface" });
+                self.msg(if self.classic { "Classic interface" } else { "Original interface" });
             }
             "update_toggle" => {
                 self.settings.check_updates = !self.settings.check_updates;
@@ -750,9 +758,12 @@ impl App {
 
     /// everything the window shows, as JSON for the front end
     /// a page listed in the navigation / Go menu: not the hidden Generate page, nor Magic & Resonance for a Mundane
-    pub fn page_shown(&self, k: usize) -> bool { NAV_ORDER.contains(&k) && !(k == MAGIC_PAGE && self.ch["magic_type"].s() == "Mundane") }
+    pub fn page_shown(&self, k: usize) -> bool {
+        let mt = self.ch["magic_type"].s();
+        NAV_ORDER.contains(&k) && !(k == MAGIC_PAGE && mt == "Mundane") && !(k == TRANSHUMAN_PAGE && !(mt.is_empty() || mt == "Mundane"))
+    }
     pub fn view(&mut self) -> serde_json::Value {
-        if self.page == MAGIC_PAGE && !self.page_shown(MAGIC_PAGE) { self.page = 0; }          // became Mundane (or opened one) there
+        if (self.page == MAGIC_PAGE || self.page == TRANSHUMAN_PAGE) && !self.page_shown(self.page) { self.page = 0; }          // became Mundane (or opened one) there
         use serde_json::json;
         #[cfg(not(target_arch = "wasm32"))]
         self.update_news();

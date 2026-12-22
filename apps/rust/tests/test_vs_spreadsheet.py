@@ -99,6 +99,7 @@ SPECIAL_GEAR = ["Skill hardwires", "Reflex recorder (Skill)", "Auto-injector", "
 VEHICLES = [x["name"] for x in D["gear"] if x["cat"] in ("Vehicle", "Drone")]
 
 def pick(lst): return rnd.choice(lst)
+MS_LIMITS = ["Initiation grade", "Submersion grade", "Transhumanism grade", "Magic / Resonance rating", "Karma carried into play"]
 METAMAGIC_NAMES = [m["name"] for m in json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "shared", "sr6data.json")))["metamagics"]]
 
 def rand_char():
@@ -148,6 +149,7 @@ def rand_char():
     ch["martial_arts"] = [{"style": pick(list(rules.MARTIAL)), "extra": rnd.randint(0, 2), "names": ""} for _ in range(rnd.randint(0, 2))]
     ch["transhuman"] = pick([0, 0, 0, 1, 2]); ch["initiation"] = pick([0, 0, 0, 1, 2]); ch["init_pp"] = pick([0, 0, 1, 2, 3])          # 3: sometimes more than the grade
     ch["missions"] = rnd.random() < 0.3
+    ch["missions_skip"] = [t for t in MS_LIMITS if rnd.random() < 0.3]          # limits left out
     ch["karma_to_nuyen"] = pick([0, 0, 1, 3, 10]); ch["other_karma"] = pick([0, 0, 2])
     mg = ch["magic"]
     mg["tradition"] = pick(rules.TRADITIONS + [""]); mg["mystic_pp"] = pick([0, 1, 2, 3])
@@ -262,7 +264,7 @@ def write(ch, path):
         B[f"A{CF_+i}"] = c["name"]; B[f"B{CF_+i}"] = c["role"]; B[f"C{CF_+i}"] = c["connection"]; B[f"D{CF_+i}"] = c["loyalty"]
     for i, m in enumerate(ch["martial_arts"]):
         B[f"A{MAF+i}"] = m["style"]; B[f"D{MAF+i}"] = m["extra"]
-    B[f"A{TH_R}"] = ch["transhuman"]; B[f"A{IN_R}"] = ch["initiation"]; B[f"E{IN_R}"] = ch["init_pp"] or None; [M.__setitem__(f"A{79+i}", m["name"]) for i, m in enumerate(ch["magic"].get("metamagics", []))]; B[f"B{MS_R}"] = "Yes" if ch["missions"] else "No"
+    B[f"A{TH_R}"] = ch["transhuman"]; B[f"A{IN_R}"] = ch["initiation"]; B[f"E{IN_R}"] = ch["init_pp"] or None; [M.__setitem__(f"A{79+i}", m["name"]) for i, m in enumerate(ch["magic"].get("metamagics", []))]; B[f"B{MS_R}"] = "Yes" if ch["missions"] else "No"; [B.__setitem__(f"E{MS_R+2+i}", "No") for i, t in enumerate(MS_LIMITS) if t in ch.get("missions_skip", [])]
     B["Q11"] = ch["karma_to_nuyen"]; B["Q12"] = ch["other_karma"]
     mg = ch["magic"]
     M["B7"] = blank(mg["tradition"]); M["B11"] = mg["mystic_pp"]; M["H4"] = mg["pb_pp"]; M["H5"] = mg["pb_picks"]

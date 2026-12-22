@@ -13,6 +13,7 @@ OLD="$(sed -n 's/^version = "\([0-9.]*\)"/\1/p' Cargo.toml | head -1)"
 IFS=. read -r MA MI PA <<< "$OLD"
 case "${SR6_BUMP:-patch}" in          # SR6_BUMP=minor / major (the user asks for those); default patch
     minor) NEW="$MA.$((MI + 1)).0";; major) NEW="$((MA + 1)).0.0";; *) NEW="$MA.$MI.$((PA + 1))";; esac
+[ -n "${SR6_VERSION:-}" ] && NEW="$SR6_VERSION"          # an exact version, when the user asks for one (e.g. SR6_VERSION=0.6.0)
 [ -n "${SR6_NO_BUMP:-}" ] && NEW="$OLD"
 sed -i "0,/^version = \"$OLD\"/s//version = \"$NEW\"/" Cargo.toml
 echo "Version $OLD -> $NEW"
