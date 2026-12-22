@@ -140,6 +140,83 @@ pub const AUG_CATS: [&str; 6] = ["Cyberware", "Bioware", "Cyberlimb", "Implant W
 const DR_BY_RATING: [&str; 2] = ["Dermal plating", "Orthoskin"];                                 // Core p.287, 293
 /// a gear row is worn unless it says it isn't (older files and new rows: worn)
 pub fn is_worn(item: &V) -> bool { !matches!(item["worn"], V::Bool(false)) }
+/// a weapon listed in the career side panel's Combat box (user's request, Dec 2026): blank / true = listed; the Gear page's
+/// "Combat panel" checkbox sets `"combat": false` to leave it out
+pub fn in_combat_panel(item: &V) -> bool { !matches!(item["combat"], V::Bool(false)) }
+/// the skill a weapon is used with (a compute() gear row; None: not a weapon of its own, e.g. an accessory, ammunition, a grenade):
+/// firearms Firearms, throwing weapons and bows Athletics, heavy / vehicle weapons Engineering, melee and implant weapons Close Combat,
+/// exotic melee weapons Exotic Weapons (Core p.92-97; as the Roll20 export)
+pub fn weapon_skill(x: &V) -> Option<&'static str> {
+    if !x["found"].truthy() || !x["on"].is_none() { return None; }
+    let (cat, area) = (x["cat"].s(), x["area"].s());
+    if cat == "Ranged" {
+        if x["ar"].py().starts_with("as ") || area == "Grenades & Explosives" { return None; }
+        Some(if area == "Throwing Weapons" || area == "Bows & Crossbows" { "Athletics" } else if area == "Heavy & Vehicle Weapons" { "Engineering" } else { "Firearms" })
+    } else if (cat == "Melee" || cat == "Implant Weapon") && x["dv"].truthy() {
+        Some(if area == "Exotic Melee Weapons" { "Exotic Weapons" } else { "Close Combat" })
+    } else { None }
+}
+/// the vehicle or drone a weapon is mounted on (user's request, Dec 2026; app only: gear row field `mount` = the vehicle's name, the
+/// Gear page's "Mounted on" dropdown): the first vehicle / drone row of that name
+pub fn weapon_mount(ch: &V, r: &V, i: usize) -> Option<usize> {
+    let m = ch["gear"][i]["mount"].s();
+    if m.is_empty() { return None; }
+    r["gear"].l().iter().position(|g| g["found"].truthy() && (g["cat"].s() == "Vehicle" || g["cat"].s() == "Drone") && g["name"].s() == m)
+}
+/// a vehicle / drone row's stat with its mods (Body, Armor, Pilot, Sensor: "With mods" wins over the book value)
+pub fn vehicle_stat(r_row: &V, key: &str) -> Option<i64> {
+    tok_int(&stat_token(r_row["vstats"].s(), key)).or_else(|| tok_int(&stat_token(data().gear[r_row["name"].s()]["stats"].s(), key)))
+}
+/// the weapons for the career side panel's Combat box: {row, name, skill, pool, how} for each weapon row listed there; the pool is the
+/// skill's (career values once creation is finished): rank + linked attribute, untrained attribute − 1 (Core p.92)
+pub fn weapon_pools(ch: &V, r: &V) -> Vec<V> {
+    let fin = ch["career"]["finished"].truthy();
+    let mut out = vec![];
+    for (i, x) in r["gear"].l().iter().enumerate() {
+        let Some(mut sk) = weapon_skill(x) else { continue };
+        if !in_combat_panel(&ch["gear"][i]) { continue; }
+        // a weapon mounted on a vehicle or drone: Engineering + Logic (Core p.200; also Core p.105)
+        let host = if x["cat"].s() == "Ranged" { weapon_mount(ch, r, i) } else { None };
+        if host.is_some() { sk = "Engineering"; }
+        let s = &r["skills"][sk];
+        let cs = &r["career"]["skills"][sk];
+        let pool = if fin { cs["pool"].clone() } else { s["pool"].clone() };
+        let rank = if fin { vmax(&s["eff_rank"], &(&cs["current"] + &s["recorder"])) } else { s["eff_rank"].clone() };
+        let linked = s["linked"].py();
+        let mut how = vec![if rank > 0 { format!("{sk} {} + {linked} {} = {} dice", fmt_num(&rank), fmt_num(&(&pool - &rank)), fmt_num(&pool)) }
+                           else if s["untrained"].truthy() { format!("{sk} untrained: {linked} − 1 = {} dice", fmt_num(&pool)) }
+                           else { format!("{sk}: no rank, and it can't be used untrained (Core p.92): 0 dice") }];
+        let (spec, expert) = if fin { (cs["spec"].py(), cs["expertise"].py()) } else { (if s["rank"] > 0 { s["spec"].py() } else { String::new() }, String::new()) };
+        let spec = spec.replace("None", "");
+        if !spec.is_empty() { how.push(format!("+2 with your specialization ({spec}) when it applies: {}", fmt_num(&(&pool + 2)))); }
+        if !expert.is_empty() && expert != "None" { how.push(format!("+3 with your expertise ({expert}) when it applies: {}", fmt_num(&(&pool + 3)))); }
+        let dv = x["dv"].py().replace("None", "");
+        let ar = x["ar"].py().replace("None", "");
+        if !dv.is_empty() || !ar.is_empty() { how.push(format!("DV {dv} · Attack Rating {ar}")); }
+        let mut drone_pool = V::None;
+        if let Some(h) = host {
+            let hr = &r["gear"][h];
+            how.insert(0, format!("Mounted on {}: fired with Engineering + Logic (Core p.200); Speed Interval penalties apply", hr["name"].py()));
+            if hr["cat"].s() == "Drone" {          // the drone's autopilot: [Weapon] Targeting autosoft + Sensor, or Sensor − 1 (Core p.201)
+                let sensor = vehicle_stat(hr, "Sensor").unwrap_or(0);
+                let soft = (0..ch["gear"].len()).filter(|&k| ch["gear"][k]["name"].s() == "Autosoft" && ch["gear"][k]["contents"].s() == hr["name"].s())
+                    .map(|k| n(&ch["gear"][k]["rating"]).int()).max();
+                let p = match soft { Some(a) => a + sensor, None => (sensor - 1).max(0) };
+                how.push(match soft {
+                    Some(a) => format!("Drone autopilot: Targeting autosoft {a} + Sensor {sensor} = {p} dice (Core p.201; the autosoft must be for this weapon)"),
+                    None => format!("Drone autopilot: no autosoft on it, Sensor {sensor} − 1 = {p} dice (Core p.201)"),
+                });
+                drone_pool = V::Int(p);
+            }
+        }
+        how.push("Wound modifiers, smartlinks and other situational modifiers aren't added.".into());
+        let label = ch["gear"][i]["label"].py().replace("None", "");
+        let mut name = if label.is_empty() { x["name"].py() } else { format!("{} ({label})", x["name"].py()) };
+        if let Some(h) = host { name = format!("{name} (on {})", r["gear"][h]["name"].py()); }
+        out.push(d! {"row" => i as i64, "name" => name, "skill" => sk, "pool" => pool, "drone_pool" => drone_pool, "how" => how.join("\n")});
+    }
+    out
+}
 pub const CUMULATIVE_ARMOR: [&str; 2] = ["Securetech AAS", "SecureTech Invisi-Shield Armor"];    // Firing Squad p.49-50
 pub const KNOWLEDGE_TYPES: [&str; 5] = ["Knowledge", "Language", "Language (Specialist)", "Language (Expert)", "Native Language"];
 const KNOWLEDGE_PICKS: [(&str, i64); 4] = [("Knowledge", 1), ("Language", 1), ("Language (Specialist)", 2), ("Language (Expert)", 3)];

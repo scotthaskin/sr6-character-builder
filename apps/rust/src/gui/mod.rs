@@ -49,7 +49,9 @@ pub const LIFESTYLE_PAGE: usize = 14;
 /// the Transhumanism page (user's request, Dec 2026: its own page, moved from Advanced options; hidden for anyone with a Magic /
 /// Resonance type other than Mundane), listed where Magic & Resonance is (only one of the two is shown once a type is chosen)
 pub const TRANSHUMAN_PAGE: usize = 15;
-pub const NAV_ORDER: [usize; 16] = [0, 1, 2, 3, 4, MARTIAL_PAGE, 5, TRANSHUMAN_PAGE, 6, LIFESTYLE_PAGE, 7, 8, 9, 10, 11, 12];
+// user's order (Dec 2026): Identity, Attributes, Qualities, Skills, Magic, Gear, Martial Arts, Lifestyle, Contacts, Transhumanism, Matrix,
+// Condition, Career, Advanced Options, Summary & Validation, Character Sheet
+pub const NAV_ORDER: [usize; 16] = [0, 1, 3, 2, 5, 6, MARTIAL_PAGE, LIFESTYLE_PAGE, 4, TRANSHUMAN_PAGE, 10, 11, 9, 7, 8, 12];
 pub const DLG_BASE: i32 = 1_000_000;          // dialog widget ids start here (page widgets below)
 pub const SIDE_BASE: i32 = 2_000_000;          // the career side panel's widget ids (side.rs)
 
@@ -118,7 +120,9 @@ pub struct Settings { pub recent: Vec<String>, pub lastdir: String,
                       /// look for a newer release when the program starts (Help menu; on unless switched off)
                       pub check_updates: bool,
                       /// the classic interface (Chummer-style tabs, classic.rs) instead of the page list (View menu)
-                      pub classic: bool }
+                      pub classic: bool,
+                      /// the original interface's career side panel hidden (Interface menu; user's request, Dec 2026; never the Classic one)
+                      pub side_hidden: bool }
 fn settings_path() -> std::path::PathBuf {
     if cfg!(target_arch = "wasm32") { return "/local/rust-app.json".into(); }          // the browser's local storage
     let base = std::env::var("APPDATA").or_else(|_| std::env::var("XDG_CONFIG_HOME")).unwrap_or_else(|_| format!("{}/.config", std::env::var("HOME").unwrap_or_default()));
@@ -129,13 +133,13 @@ impl Settings {
         let v = crate::fsx::read_to_string(&settings_path().to_string_lossy()).ok().and_then(|t| V::parse(&t).ok()).unwrap_or(V::None);
         let strs = |k: &str| v[k].l().iter().map(|x| x.py()).collect::<Vec<String>>();
         Settings { recent: strs("recent"), lastdir: v["lastdir"].s().to_string(), gear_order: strs("gear_order"), gear_closed: strs("gear_closed"),
-                   check_updates: v["check_updates"].is_none() || v["check_updates"].truthy(), classic: v["classic"].truthy() }
+                   check_updates: v["check_updates"].is_none() || v["check_updates"].truthy(), classic: v["classic"].truthy(), side_hidden: v["side_hidden"].truthy() }
     }
     pub(crate) fn save(&self) {
         if cfg!(test) { return; }          // tests don't touch the user's settings
         let p = settings_path();
         let l = |x: &Vec<String>| V::List(x.iter().map(V::from).collect());
-        let v = d! {"recent" => l(&self.recent), "lastdir" => self.lastdir.as_str(), "gear_order" => l(&self.gear_order), "gear_closed" => l(&self.gear_closed), "check_updates" => self.check_updates, "classic" => self.classic};
+        let v = d! {"recent" => l(&self.recent), "lastdir" => self.lastdir.as_str(), "gear_order" => l(&self.gear_order), "gear_closed" => l(&self.gear_closed), "check_updates" => self.check_updates, "classic" => self.classic, "side_hidden" => self.side_hidden};
         let _ = crate::fsx::write(&p.to_string_lossy(), v.to_json(Some(1)));
     }
 }
@@ -432,9 +436,21 @@ impl App {
             Err(e) => { self.info(APP_NAME, &format!("Couldn't save {p}:\n{e}")); false }
         }
     }
-    fn save_as(&mut self) -> bool {
+    /// the folder and file name Save as offers: the current file's (user's request, Dec 2026), or with no file yet the character's
+    /// name in the last folder used
+    pub(crate) fn save_as_start(&self) -> (String, String) {
+        if let Some(p) = self.path.as_ref() {
+            let pp = std::path::Path::new(p);
+            if let (Some(dir), Some(name)) = (pp.parent(), pp.file_name()) {
+                return (dir.to_string_lossy().into(), name.to_string_lossy().into());
+            }
+        }
         let base = if self.ch["name"].truthy() { self.ch["name"].py() } else { "character".into() }.trim().replace(['/', '\\'], "-");
-        let Some(mut p) = self.files.as_ref().and_then(|f| f.save(&self.start_dir(), &format!("{base}.sr6"), "Shadowrun 6E character", "sr6")) else { return false; };
+        (self.start_dir(), format!("{base}.sr6"))
+    }
+    fn save_as(&mut self) -> bool {
+        let (dir, name) = self.save_as_start();
+        let Some(mut p) = self.files.as_ref().and_then(|f| f.save(&dir, &name, "Shadowrun 6E character", "sr6")) else { return false; };
         if std::path::Path::new(&p).extension().is_none() { p += ".sr6"; }
         self.path = Some(p.clone());
         self.add_recent(&p);
@@ -624,6 +640,8 @@ impl App {
             "saveas" => { self.save_as(); }
             "example" => self.maybe_save_then(Next::Example),
             "pdf" | "html" | "roll20" | "foundry" | "print" | "rules" => pages::export(self, m),
+            // Interface menu: show / hide the original interface's career side panel (user's request, Dec 2026; an app setting)
+            "side_panel" => { self.settings.side_hidden = !self.settings.side_hidden; self.settings.save(); }
             "books" => { let t = crate::books::report(); self.info("Rulebook PDFs", &t); }
             "rebooks" => { crate::books::rescan(); let t = crate::books::report(); self.info("Rulebook PDFs", &t); }
             "quit" => self.maybe_save_then(Next::Quit),
@@ -672,7 +690,7 @@ impl App {
     /// the right-hand panel, in career mode only, in the page-list interface (side.rs; user's request, Dec 2026; the classic
     /// interface has its own side panel)
     pub fn side_pass(&mut self, ev: Option<Ev>) -> Option<Ui> {
-        if !self.career() || self.classic { return None; }
+        if !self.career() || self.classic || self.settings.side_hidden { return None; }
         let mut ui = Ui::new(SIDE_BASE, ev);
         side::show(self, &mut ui);
         Some(ui)
@@ -798,7 +816,7 @@ impl App {
             "side": side.as_ref().map(|sd| json!(sd.blocks)),
             "dialog": dlg.as_ref().map(|d| json!({"title": d.title, "width": d.width, "blocks": d.blocks, "list": d.lists[1]})),
             "opts": table.iter().map(|o| o.as_ref().clone()).collect::<Vec<_>>(),
-            "recent": self.settings.recent, "canUndo": self.can_undo(), "checkUpdates": self.settings.check_updates, "canRedo": self.can_redo(),
+            "recent": self.settings.recent, "canUndo": self.can_undo(), "sideShown": !self.settings.side_hidden, "checkUpdates": self.settings.check_updates, "canRedo": self.can_redo(),
             "pending": self.pending(), "commitMs": COMMIT_DELAY.as_millis() as u64,
         })
     }

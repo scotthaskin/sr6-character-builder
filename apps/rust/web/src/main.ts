@@ -84,7 +84,9 @@ function draw(v: View): void {
 function viewMenu(v: View): { title: string; items: MItem[] }[] {
   // Interface menu (user's request, Dec 2026): the two interfaces, the one in use ticked; "Original" = the page list
   const iface = { title: "Interface", items: [{ label: `${v.classic ? "" : "✓ "}Original`, cmd: "interface:original" },
-                                              { label: `${v.classic ? "✓ " : ""}Classic (Chummer-style)`, cmd: "interface:classic" }] as MItem[] };
+                                              { label: `${v.classic ? "✓ " : ""}Classic (Chummer-style)`, cmd: "interface:classic" },
+                                              // the original interface's side panel in play (user's request, Dec 2026); the Classic one is never hidden
+                                              ...(v.classic ? [] : [{ label: "", sep: true }, { label: `${v.sideShown ? "✓ " : ""}Side panel (in play)`, cmd: "side_panel" }])] as MItem[] };
   if (v.classic) {
     return [{ title: "View", items: v.classic.tabs.map((t, k) => ({ label: t.text, cmd: `ctab:${t.i}`, key: k < 9 ? `Ctrl+${PAGE_KEYS[k]}` : undefined })) }, iface];
   }

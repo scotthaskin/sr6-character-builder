@@ -1690,6 +1690,14 @@ pub(crate) fn gear(app: &mut App, ui: &mut Ui) {
             if weap_t { ui.strong("In use"); }
             // a table holding a wrist shield: deployed or not (Body Shop p.49: +4 Defense Rating while deployed)
             let wrist_t = (0..app.ch["gear"].len()).any(|k| grp[k] == gi && shown[k] && app.ch["gear"][k]["name"].s() == rules::WRIST_SHIELD);
+            // a table holding a weapon: listed in the career side panel's Combat box or not (user's request, Dec 2026)
+            let combat_t = (0..app.ch["gear"].len()).any(|k| grp[k] == gi && shown[k] && rules::weapon_skill(&r["gear"][k]).is_some());
+            if combat_t { ui.strong("Combat panel"); }
+            // a ranged weapon can be mounted on one of the character's vehicles / drones (user's request, Dec 2026; app only)
+            let vehicles: Vec<String> = { let mut v: Vec<String> = r["gear"].l().iter().filter(|g| g["found"].truthy() && (g["cat"].s() == "Vehicle" || g["cat"].s() == "Drone"))
+                .map(|g| g["name"].py()).collect(); let mut seen = std::collections::HashSet::new(); v.retain(|x| seen.insert(x.clone())); v };
+            let mount_t = weap_t && !vehicles.is_empty();
+            if mount_t { ui.strong("Mounted on"); }
             if wrist_t { ui.strong("Deployed"); }
             for h in ["Skill / contents", "Status", "Avail", "Total", "Essence", "Unit cost", "DV", "AR", "Condition", "Bought in play", "Area", "Book / page", "Notes", ""] { ui.strong(h); }
             ui.end_row();
@@ -1769,6 +1777,24 @@ pub(crate) fn gear(app: &mut App, ui: &mut Ui) {
                             dr_hint(ui, &rr_);
                         });
                         if changed { app.ch["gear"][i].set("worn", b); }
+                    }
+                }
+                if combat_t {
+                    if rules::weapon_skill(rr_).is_none() { ui.label(""); } else {
+                        let mut b = rules::in_combat_panel(&x);
+                        if ui.checkbox(&mut b, "") { app.ch["gear"][i].set("combat", b); }
+                        ui.tip_last("Show this weapon and its dice pool in the Combat box of the side panel (in play)");
+                    }
+                }
+                if mount_t {
+                    if rr_["cat"].s() != "Ranged" || rules::weapon_skill(rr_).is_none() { ui.label(""); } else {
+                        let opts: Vec<String> = [vec![String::new()], vehicles.clone()].concat();
+                        let mut v = V::from(x["mount"].py().replace("None", "").as_str());
+                        if combo(ui, ("mount", i), &mut v, &opts, 170.0) {
+                            if v.s().is_empty() { app.ch["gear"][i].remove_key("mount"); } else { app.ch["gear"][i].set("mount", v); }
+                        }
+                        ui.tip_last("The vehicle or drone this weapon is mounted on: fired with Engineering + Logic (Core p.200), a drone's autopilot \
+                                     uses its Targeting autosoft + Sensor (Core p.201). Fit a weapon mount to the vehicle too.");
                     }
                 }
                 if wrist_t {

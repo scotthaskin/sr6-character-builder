@@ -1,5 +1,5 @@
 //! The right-hand panel in career mode (user's request, Dec 2026; like Chummer5a's side panel): always beside the page once
-//! creation is finished, with what's needed at the table: Karma and nuyen, the damage tracks (editable), wound modifier,
+//! creation is finished, with what's needed at the table: the damage tracks (editable), wound modifier,
 //! Initiative and actions, Defense Rating and soak, the attributes as they are now, and the other derived stats.
 use super::widgets::*;
 use super::*;
@@ -11,14 +11,42 @@ pub fn show(app: &mut App, ui: &mut Ui) {
     let c = &r["career"];
     let d = &r["derived"];
     let how = |k: &str| r["derived_how"][k].py();
-    // ---- Karma and nuyen
+    // Karma, nuyen and Essence aren't repeated here: the bar at the top shows them (user's request, Dec 2026)
+    // order (user's request, Dec 2026): Combat, Other, Condition, Attributes
+    // ---- combat
     ui.group(|ui| {
-        ui.strong("In play");
+        ui.strong("Combat");
         ui.grid(false, |ui| {
-            ui.label("Karma available"); ui.strong(num(&c["karma"]["available"])); ui.end_row();
-            ui.label("Total Karma earned"); ui.label(num(&c["karma"]["tke"])); ui.end_row();
-            ui.label("Nuyen"); ui.strong(money(&c["nuyen"]["balance"])); ui.end_row();
-            ui.label("Essence").tip(&super::pages::attr_tip("Essence")); ui.label(ess(&r["essence"])); ui.end_row();
+            let dice = rules::init_dice(&r);
+            let act = rules::combat_actions_how(dice, "Initiative", rules::gm_on(&app.ch, "six_minor"));
+            for (label, key) in [("Initiative", "Initiative"), ("Defense Rating", "Defense Rating (Body + armor)"), ("Soak vs Physical", "Damage Resistance vs Physical (soak)"),
+                                 ("Soak vs Stun", "Damage Resistance vs Stun (soak)"), ("Unarmed Attack Rating", "Attack Rating, unarmed")] {
+                ui.label(label).tip(&how(key)); ui.strong(num(&d[key])).tip(&how(key)); ui.end_row();
+                if key == "Initiative" { ui.label("Actions").tip(&act); ui.strong(rules::combat_actions(dice, rules::gm_on(&app.ch, "six_minor"))).tip(&act); ui.end_row(); }
+            }
+        });
+        // the weapons and their dice pools (user's request, Dec 2026; the Gear page's Combat panel checkbox leaves one out)
+        let weapons = rules::weapon_pools(&app.ch, &r);
+        if !weapons.is_empty() {
+            ui.label("Weapons (dice pool)");
+            ui.grid(false, |ui| {
+                for w in &weapons {
+                    let how = w["how"].py();
+                    // a weapon on a drone: your pool / the drone's autopilot pool
+                    let v = if w["drone_pool"].is_none() { num(&w["pool"]) } else { format!("{} / drone {}", num(&w["pool"]), num(&w["drone_pool"])) };
+                    ui.label(w["name"].py()).tip(&how); ui.strong(v).tip(&how); ui.end_row();
+                }
+            });
+        }
+    });
+    // ---- the other derived stats
+    ui.group(|ui| {
+        ui.strong("Other");
+        ui.grid(false, |ui| {
+            for (label, key) in [("Composure", "Composure (WIL+CHA)"), ("Judge Intentions", "Judge Intentions (WIL+INT)"), ("Memory", "Memory (LOG+INT)"),
+                                 ("Lift / Carry", "Lift/Carry (BOD+WIL)")] {
+                ui.label(label).tip(&how(key)); ui.label(num(&d[key])).tip(&how(key)); ui.end_row();
+            }
         });
     });
     // ---- the damage tracks: boxes, and the damage taken (the same values as the Condition page)
@@ -49,19 +77,6 @@ pub fn show(app: &mut App, ui: &mut Ui) {
             ui.tip_last(&why);
         });
     });
-    // ---- combat
-    ui.group(|ui| {
-        ui.strong("Combat");
-        ui.grid(false, |ui| {
-            let dice = rules::init_dice(&r);
-            let act = rules::combat_actions_how(dice, "Initiative", rules::gm_on(&app.ch, "six_minor"));
-            for (label, key) in [("Initiative", "Initiative"), ("Defense Rating", "Defense Rating (Body + armor)"), ("Soak vs Physical", "Damage Resistance vs Physical (soak)"),
-                                 ("Soak vs Stun", "Damage Resistance vs Stun (soak)"), ("Unarmed Attack Rating", "Attack Rating, unarmed")] {
-                ui.label(label).tip(&how(key)); ui.strong(num(&d[key])).tip(&how(key)); ui.end_row();
-                if key == "Initiative" { ui.label("Actions").tip(&act); ui.strong(rules::combat_actions(dice, rules::gm_on(&app.ch, "six_minor"))).tip(&act); ui.end_row(); }
-            }
-        });
-    });
     // ---- the attributes now (career raises and augmentation)
     ui.group(|ui| {
         ui.strong("Attributes");
@@ -76,16 +91,6 @@ pub fn show(app: &mut App, ui: &mut Ui) {
                 ui.strong(if v != base { format!("{} ({})", num(&v), num(&base)) } else { num(&v) })
                     .tip(if v != base { "Augmented (natural rating in brackets)" } else { "Rating" });
                 if k % 2 == 1 { ui.end_row(); }
-            }
-        });
-    });
-    // ---- the other derived stats
-    ui.group(|ui| {
-        ui.strong("Other");
-        ui.grid(false, |ui| {
-            for (label, key) in [("Composure", "Composure (WIL+CHA)"), ("Judge Intentions", "Judge Intentions (WIL+INT)"), ("Memory", "Memory (LOG+INT)"),
-                                 ("Lift / Carry", "Lift/Carry (BOD+WIL)")] {
-                ui.label(label).tip(&how(key)); ui.label(num(&d[key])).tip(&how(key)); ui.end_row();
             }
         });
     });

@@ -2589,9 +2589,11 @@ fn career_side_panel() {
     }
     let ui = app.side_pass(None).unwrap();
     let cells: Vec<_> = ui.blocks.iter().flat_map(|b| &b.cols).flat_map(|c| &c.panels).flat_map(|p| &p.items).flat_map(|i| &i.cells).cloned().collect();
-    for t in ["Karma available", "Nuyen", "Physical", "Stun", "Wound modifier", "Initiative", "Actions", "Defense Rating", "Agility", "Composure"] {
+    for t in ["Physical", "Stun", "Wound modifier", "Initiative", "Actions", "Defense Rating", "Agility", "Composure"] {
         assert!(cells.iter().any(|c| c.text == t), "{t}");
     }
+    // Karma, nuyen and Essence are in the bar at the top: not repeated in the panel (user's request, Dec 2026)
+    assert!(!cells.iter().any(|c| c.text == "In play" || c.text == "Karma available" || c.text == "Total Karma earned"));
     assert!(cells.iter().any(|c| c.text == "1 Major + 4 Minor"));
     // the Stun box: 3 damage, shown on the Condition page too
     let k = cells.iter().position(|c| c.text == "Stun").unwrap();
@@ -2671,8 +2673,8 @@ fn martial_arts_page() {
     app.ch = rules::example_character();
     app.after_change();
     let nav: Vec<String> = app.view()["nav"].as_array().unwrap().iter().map(|n| n["text"].as_str().unwrap().to_string()).collect();
-    let k = nav.iter().position(|t| t == "Contacts").unwrap();
-    assert_eq!(nav[k + 1], "Martial Arts");
+    let k = nav.iter().position(|t| t == "Gear").unwrap();
+    assert_eq!(nav[k + 1], "Martial Arts", "user's order (Dec 2026): after Gear");
     assert_eq!(PAGES[4], "Contacts"); assert_eq!(PAGES[6], "Gear");
     let texts = |app: &mut App, p: usize| -> Vec<String> { app.page = p; app.page_pass(None).cells().iter().map(|c| c.text.clone()).collect() };
     let c = texts(&mut app, 4);
@@ -2692,8 +2694,8 @@ fn lifestyles_page() {
     app.ch = rules::example_character();          // one lifestyle, the older way
     app.after_change();
     let nav: Vec<String> = app.view()["nav"].as_array().unwrap().iter().map(|n| n["text"].as_str().unwrap().to_string()).collect();
-    let k = nav.iter().position(|t| t == "Gear").unwrap();
-    assert_eq!(nav[k + 1], "Lifestyle");
+    let k = nav.iter().position(|t| t == "Martial Arts").unwrap();
+    assert_eq!(nav[k + 1], "Lifestyle", "user's order (Dec 2026): after Martial Arts");
     let one = app.r["nuyen"]["lifestyle"].clone();
     assert_eq!(rules::lifestyles(&app.ch).len(), 1);
     app.page = 6;
@@ -3094,4 +3096,98 @@ fn repair_asks_the_cost() {
     assert_eq!(rules::n(&app.ch["gear"][0]["damage"]).int(), 0);
     let e = app.ch["career"]["nuyen_log"].l().last().unwrap().clone();
     assert_eq!((e["expense"].int(), e["desc"].py()), (500, "Repaired Hermes Ikon".to_string()));
+}
+
+/// the career side panel's Combat box lists the weapons with their dice pools; the Gear page's Combat panel checkbox leaves one out
+#[test]
+fn side_panel_weapon_pools() {
+    setup();
+    let mut app = App::new(None);
+    app.ch = rules::example_character();
+    app.ch["career"].set("finished", true);
+    app.after_change();
+    let ws = rules::weapon_pools(&app.ch, &app.r);
+    assert!(!ws.is_empty(), "the example character has weapons");
+    let w = &ws[0];
+    let sk = w["skill"].py();
+    assert_eq!(w["pool"], app.r["career"]["skills"][sk.as_str()]["pool"]);
+    assert!(w["how"].py().contains("dice"));
+    let ui = app.side_pass(None).unwrap();
+    let cells: Vec<_> = ui.blocks.iter().flat_map(|b| &b.cols).flat_map(|c| &c.panels).flat_map(|p| &p.items).flat_map(|i| &i.cells).cloned().collect();
+    assert!(cells.iter().any(|c| c.text == w["name"].py()), "listed in the panel");
+    // the Gear page's checkbox: leave it out
+    app.page = 6;
+    let ui = app.page_pass(None);
+    assert!(ui.cells().iter().any(|c| c.text == "Combat panel"));
+    let row = w["row"].int() as usize;
+    app.ch["gear"][row].set("combat", false);
+    app.after_change();
+    assert!(!rules::weapon_pools(&app.ch, &app.r).iter().any(|x| x["row"].int() as usize == row));
+}
+
+/// a weapon mounted on a vehicle or drone: Engineering + Logic for the character; a drone's autopilot Targeting autosoft + Sensor
+#[test]
+fn weapons_mounted_on_vehicles() {
+    setup();
+    let mut app = App::new(None);
+    app.ch = rules::example_character();
+    app.ch["career"].set("finished", true);
+    let row = |n: &str| crate::d! {"name" => n, "rating" => "", "qty" => 1, "grade" => "", "capacity" => "", "contents" => "", "label" => ""};
+    app.ch["gear"].push(row("GM-Nissan Doberman"));
+    let mut w = row("Ares Alpha"); w.set("mount", "GM-Nissan Doberman");
+    app.ch["gear"].push(w);
+    app.after_change();
+    let find = |app: &App| rules::weapon_pools(&app.ch, &app.r).into_iter().find(|x| x["name"].py().contains("(on GM-Nissan Doberman)")).unwrap();
+    let m = find(&app);
+    assert_eq!(m["skill"].py(), "Engineering");
+    assert_eq!(m["pool"], app.r["career"]["skills"]["Engineering"]["pool"]);
+    assert_eq!(m["drone_pool"].int(), 2, "no autosoft: Sensor 3 - 1");
+    let mut a = row("Autosoft"); a.set("rating", 3); a.set("contents", "GM-Nissan Doberman");
+    app.ch["gear"].push(a);
+    app.after_change();
+    assert_eq!(find(&app)["drone_pool"].int(), 6, "autosoft 3 + Sensor 3");
+    app.page = 6;
+    let ui = app.page_pass(None);
+    assert!(ui.cells().iter().any(|c| c.text == "Mounted on"));
+}
+
+/// the navigation follows the user's order (Dec 2026)
+#[test]
+fn navigation_order() {
+    setup();
+    let mut app = App::new(None);
+    app.ch = rules::new_character();
+    app.ch.set("magic_type", "Mundane");
+    app.after_change();
+    let nav: Vec<String> = app.view()["nav"].as_array().unwrap().iter().map(|n| n["text"].as_str().unwrap().to_string()).collect();
+    assert_eq!(nav, ["Identity & Priorities", "Attributes", "Qualities", "Skills", "Gear", "Martial Arts", "Lifestyle", "Contacts", "Transhumanism",
+                     "Matrix", "Condition", "Career", "Advanced Options", "Summary & Validation", "Character Sheet"], "a Mundane: no Magic & Resonance");
+}
+
+/// Save as starts from the current file's folder and name; with no file yet, from the character's name
+#[test]
+fn save_as_uses_the_current_file_name() {
+    setup();
+    let mut app = App::new(None);
+    app.ch = rules::new_character();
+    app.ch.set("name", "Wraith");
+    app.path = None;
+    assert!(app.save_as_start().1 == "Wraith.sr6");
+    app.path = Some("/some/folder/my runner v2.sr6".into());
+    assert_eq!(app.save_as_start(), ("/some/folder".to_string(), "my runner v2.sr6".to_string()));
+}
+
+/// the Interface menu shows / hides the career side panel
+#[test]
+fn side_panel_hidden_from_the_interface_menu() {
+    setup();
+    let mut app = App::new(None);
+    app.ch = rules::example_character();
+    app.ch["career"].set("finished", true);
+    app.after_change();
+    assert!(app.view()["side"].is_array() && app.view()["sideShown"] == true);
+    app.menu("side_panel");
+    assert!(app.view()["side"].is_null() && app.view()["sideShown"] == false, "hidden");
+    app.menu("side_panel");
+    assert!(app.view()["side"].is_array(), "shown again");
 }
