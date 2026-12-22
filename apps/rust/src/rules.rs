@@ -2161,9 +2161,10 @@ pub fn compute(ch0: &V) -> V {
     r.set("forms_chosen", forms.len());
     r.set("power_init", pysum(powers.iter().map(|p| &p["init"])));
     let (ns, nf) = (V::Int(spells.len() as i64), V::Int(forms.len() as i64));
-    r.set("magic_status", if ns > sp_allowed { "Too many spells" } else if pp_used > (&pp_allowed + 0.0001) { "Too many power points" }
+    let magic_status = |ppa: &V| if ns > sp_allowed { "Too many spells" } else if pp_used > (ppa + 0.0001) { "Too many power points" }
         else if nf > cf_allowed { "Too many complex forms" } else if !pb && mtype == "Mystic Adept" && mystic_pp > magbase { "Mystic PP > Magic" }
-        else if pb && pb_pp > mag_nat { "PP bought > Magic" } else if pb && pb_picks > (&ns + &nf) { "More CP picks than spells/forms chosen" } else { "OK" });
+        else if pb && pb_pp > mag_nat { "PP bought > Magic" } else if pb && pb_picks > (&ns + &nf) { "More CP picks than spells/forms chosen" } else { "OK" };
+    r.set("magic_status", magic_status(&pp_allowed));
     let keys: Vec<(String, String)> = powers.iter().map(|p| (p["name"].py().to_lowercase(), p["detail"].py().to_lowercase())).collect();
     for (k, p) in powers.iter_mut().enumerate() {
         let st = if !p["found"].truthy() { "Not in list".to_string() }
@@ -2370,6 +2371,17 @@ pub fn compute(ch0: &V) -> V {
     r.set("checks", V::List(checks.iter().map(|(t, s)| l![t.as_str(), s.as_str()]).collect()));
     r.set("legal", legal);
     let car = career(&ch, &r);
+    // an adept gains a power point with each point of Magic (Core p.156), in play too: Magic raised on the Karma log once creation is
+    // finished (user's request, Dec 2026). Mystic adepts don't: Core gives them power points only at creation (and from initiation)
+    if ch["career"]["finished"].truthy() && mtype == "Adept" {
+        let raised = vmax(&V::Int(0), &(&car["attrs"]["Magic/Resonance"]["current"] - &r["attrs"]["Magic/Resonance"]["rating"]));
+        if raised != 0 {
+            let ppa = &r["pp_allowed"] + &raised;
+            r.set("magic_status", magic_status(&ppa));
+            r.set("pp_allowed", ppa);
+            r.set("pp_in_play", raised);
+        }
+    }
     r.set("career", car);
     r
 }

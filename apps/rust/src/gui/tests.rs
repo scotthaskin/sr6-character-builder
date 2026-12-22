@@ -2911,3 +2911,24 @@ fn metamagics_on_the_magic_page() {
     rules::clear_magic(&mut app.ch);
     assert_eq!(app.ch["magic"]["metamagics"].len(), 0);
 }
+
+/// an adept's Magic raised in play adds a power point (Core p.156); a mystic adept's doesn't
+#[test]
+fn adept_magic_raised_in_play_adds_power_points() {
+    setup();
+    let mut ch = rules::new_character();
+    ch.set("magic_type", "Adept");
+    ch["attributes"]["Magic/Resonance"].set("karma", 3);
+    let r0 = rules::compute(&ch);
+    let pp0 = rules::n(&r0["pp_allowed"]).num();
+    let mag = r0["attrs"]["Magic/Resonance"]["rating"].int();
+    ch["career"].set("finished", true);
+    ch["career"]["karma_log"].push(crate::d! {"earned" => 100});
+    ch["career"]["karma_log"].push(crate::d! {"type" => "Attribute", "what" => "Magic/Resonance", "to" => mag + 1});
+    let r = rules::compute(&ch);
+    assert_eq!(r["career"]["attrs"]["Magic/Resonance"]["current"].int(), mag + 1, "raise logged");
+    assert_eq!(rules::n(&r["pp_allowed"]).num(), pp0 + 1.0);
+    ch.set("magic_type", "Mystic Adept");
+    let r = rules::compute(&ch);
+    assert_eq!(r["pp_in_play"], V::None);
+}

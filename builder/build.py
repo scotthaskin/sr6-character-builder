@@ -1986,7 +1986,9 @@ label(M["A16"], "Power points (adepts)", True)
 # point Magic is raised (adjustment points or Karma at creation)
 fx(M["B16"], f'=IF({MPB},IF(OR(B4="Adept",B4="Mystic Adept"),N(H4),0),IF(B4="Adept",B6,IF(B4="Mystic Adept",IF({GM_ON("alt_mystic_adept")},'
              f'0.5*MIN(N(B11),B6)+0.5*(N(Build!$F${_MAGROW})+N(Build!$H${_MAGROW})),MIN(N(B11),B6)),0)))'
-             f'+IF(OR(B4="Adept",B4="Mystic Adept"),N(Build!$E${IN_R}),0)', "0.00")          # initiate grades taken as power points (Core p.168)
+             f'+IF(OR(B4="Adept",B4="Mystic Adept"),N(Build!$E${IN_R}),0)'
+             # an adept's Magic raised in play adds power points (Core p.156; Career tab current - creation rating, career.py AT0 = 12)
+             f'+IF(AND(Career!$B$4="Yes",B4="Adept"),Career!$C${12+names.index("Magic/Resonance")}-Career!$B${12+names.index("Magic/Resonance")},0)', "0.00")          # initiate grades taken as power points (Core p.168)
 fx(M["C16"], "=SUM(E45:E59)", "0.00")
 label(M["A17"], "Complex forms", True)
 fx(M["B17"], f'=IF(B4="Technomancer",IF({MPB},{MAGR},B5)*2,0)')
@@ -2963,6 +2965,7 @@ CS.page_setup.fitToHeight = 0
 # ------------------------------- CAREER --------------------------------
 import career as CAREER_
 CAREER = CAREER_.build(globals())
+assert CAREER["AT0"] == 12, "Magic!B16 reads the Career tab's Magic row at 12 + its index"
 
 # ------------------------------- GUIDE --------------------------------
 title(guide, "Shadowrun 6E Character Builder", "Priority-system character creation for Shadowrun: Sixth World, built from the Core Rulebook (City Edition: Hong Kong) in your folder.")
