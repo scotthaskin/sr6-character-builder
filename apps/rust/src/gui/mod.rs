@@ -16,6 +16,7 @@ pub mod condition;
 pub mod matrix;
 pub mod names;
 pub mod side;
+pub mod actions;
 pub mod classic;
 #[cfg(test)]
 mod tests;
@@ -34,12 +35,12 @@ pub const COMMIT_DELAY: Duration = Duration::from_millis(700);
 pub const WORK_RATE: i64 = 2000;          // Shadowrun Missions Guide v2.4 p.20: 1 Karma <-> 2,000¥
 /// the pages listed in the navigation and the Go menu: the last one (Generate Character, in progress) is hidden for now
 /// (user's request, Dec 2026: hidden, not removed)
-pub const SHOWN_PAGES: usize = 16;          // pages listed (all but the Generate page)
+pub const SHOWN_PAGES: usize = 17;          // pages listed (all but the Generate page)
 /// the Magic & Resonance page (index in PAGES); not shown for a Mundane (user's request, Dec 2026)
 pub const MAGIC_PAGE: usize = 5;
-pub const PAGES: [&str; 17] = ["Identity & Priorities", "Attributes", "Skills", "Qualities", "Contacts", "Magic & Resonance",
+pub const PAGES: [&str; 18] = ["Identity & Priorities", "Attributes", "Skills", "Qualities", "Contacts", "Magic & Resonance",
                                "Gear", "Advanced Options", "Summary & Validation", "Career", "Matrix", "Condition", "Character Sheet", "Martial Arts", "Lifestyle",
-                               "Transhumanism", "Generate Character"];
+                               "Transhumanism", "Actions", "Generate Character"];
 /// the Martial Arts page (index in PAGES; user's request, Dec 2026: its own page, listed after Contacts). Added at the end so the
 /// other pages keep their numbers (and Ctrl+number shortcuts)
 pub const MARTIAL_PAGE: usize = 13;
@@ -49,9 +50,11 @@ pub const LIFESTYLE_PAGE: usize = 14;
 /// the Transhumanism page (user's request, Dec 2026: its own page, moved from Advanced options; hidden for anyone with a Magic /
 /// Resonance type other than Mundane), listed where Magic & Resonance is (only one of the two is shown once a type is chosen)
 pub const TRANSHUMAN_PAGE: usize = 15;
+/// the Actions page (user's request, Dec 2026: the Major and Minor Actions, actions.rs), listed after Condition
+pub const ACTIONS_PAGE: usize = 16;
 // user's order (Dec 2026): Identity, Attributes, Qualities, Skills, Magic, Gear, Martial Arts, Lifestyle, Contacts, Transhumanism, Matrix,
 // Condition, Career, Advanced Options, Summary & Validation, Character Sheet
-pub const NAV_ORDER: [usize; 16] = [0, 1, 3, 2, 5, 6, MARTIAL_PAGE, LIFESTYLE_PAGE, 4, TRANSHUMAN_PAGE, 10, 11, 9, 7, 8, 12];
+pub const NAV_ORDER: [usize; 17] = [0, 1, 3, 2, 5, 6, MARTIAL_PAGE, LIFESTYLE_PAGE, 4, TRANSHUMAN_PAGE, 10, 11, ACTIONS_PAGE, 9, 7, 8, 12];
 pub const DLG_BASE: i32 = 1_000_000;          // dialog widget ids start here (page widgets below)
 pub const SIDE_BASE: i32 = 2_000_000;          // the career side panel's widget ids (side.rs)
 
@@ -153,6 +156,8 @@ pub struct PageState {
     pub o_search: String, pub o_type: String, pub o_sel: Option<usize>,
     pub q_sel: Option<(String, usize)>,
     pub gen_arch: Option<usize>,          // Generate Character page
+    /// Actions page: each table's sort (column: 0 book order, 1 name, 2 when, 3 page; descending?), Major and Minor apart
+    pub act_sort: [(usize, bool); 2],
     pub c_amount: i64,          // Condition page: damage to take
     pub c_tab: usize,          // classic interface: the open tab (classic::TABS)
     pub c_sub: usize,          // classic interface: Street Gear's open sub-tab (classic::STREET)
@@ -615,6 +620,7 @@ impl App {
                 ui.label("Specialization (5 Karma; pick or type one):");
                 let mut v = V::from(name.clone());
                 if combo_edit(ui, "specname", &mut v, &opts, 320.0) { name = v.py(); }
+                ui.tip_last(&pages::spec_box_tip(&skill, &opts, name.trim()));
                 ui.horizontal(|ui| {
                     if ui.button_e(!name.trim().is_empty(), "OK").clicked() { done = Some(true); }
                     if ui.button("Cancel").clicked() { done = Some(false); }

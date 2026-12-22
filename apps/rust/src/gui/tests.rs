@@ -3123,6 +3123,18 @@ fn side_panel_weapon_pools() {
     app.ch["gear"][row].set("combat", false);
     app.after_change();
     assert!(!rules::weapon_pools(&app.ch, &app.r).iter().any(|x| x["row"].int() as usize == row));
+    // its own section, with the AR; left out when no weapon is listed
+    let side = |app: &mut App| -> Vec<String> { let ui = app.side_pass(None).unwrap();
+        ui.blocks.iter().flat_map(|b| &b.cols).flat_map(|c| &c.panels).flat_map(|p| &p.items).flat_map(|i| &i.cells).map(|c| c.text.clone()).collect() };
+    let ar = rules::weapon_pools(&app.ch, &app.r)[0]["ar"].py();
+    let t = side(&mut app);
+    assert!(t.contains(&"Weapons".to_string()) && t.contains(&"AR".to_string()) && t.contains(&ar));
+    let (up, _) = rules::unarmed_pool(&app.ch, &app.r);
+    assert_eq!(up, app.r["career"]["skills"]["Close Combat"]["pool"], "unarmed: Close Combat + Agility");
+    assert!(t.contains(&"Unarmed dice pool".to_string()));
+    for k in 0..app.ch["gear"].len() { app.ch["gear"][k].set("combat", false); }
+    app.after_change();
+    assert!(!side(&mut app).contains(&"Weapons".to_string()), "no weapons listed: no section");
 }
 
 /// a weapon mounted on a vehicle or drone: Engineering + Logic for the character; a drone's autopilot Targeting autosoft + Sensor
@@ -3161,7 +3173,7 @@ fn navigation_order() {
     app.after_change();
     let nav: Vec<String> = app.view()["nav"].as_array().unwrap().iter().map(|n| n["text"].as_str().unwrap().to_string()).collect();
     assert_eq!(nav, ["Identity & Priorities", "Attributes", "Qualities", "Skills", "Gear", "Martial Arts", "Lifestyle", "Contacts", "Transhumanism",
-                     "Matrix", "Condition", "Career", "Advanced Options", "Summary & Validation", "Character Sheet"], "a Mundane: no Magic & Resonance");
+                     "Matrix", "Condition", "Actions", "Career", "Advanced Options", "Summary & Validation", "Character Sheet"], "a Mundane: no Magic & Resonance");
 }
 
 /// Save as starts from the current file's folder and name; with no file yet, from the character's name
@@ -3190,4 +3202,54 @@ fn side_panel_hidden_from_the_interface_menu() {
     assert!(app.view()["side"].is_null() && app.view()["sideShown"] == false, "hidden");
     app.menu("side_panel");
     assert!(app.view()["side"].is_array(), "shown again");
+}
+
+/// a skill's specialization box has a hover: the chosen specialization's meaning, or every one's
+#[test]
+fn specialization_hover() {
+    setup();
+    let t = pages::spec_tip("Firearms", "Pistols (Heavy)");
+    assert!(t.contains("heavy pistols") && t.contains("+2 dice") && t.contains("Core p.95"), "{t}");
+    for s in rules::data().skills.l() {          // every specialization in the data has its own text
+        for sp in s["specs"].l() { assert!(pages::spec_tip(s["name"].s(), sp.s()).contains(". +2"), "{} / {}", s["name"].py(), sp.py()); }
+    }
+    let mut app = App::new(None);
+    app.ch = rules::new_character();
+    app.page = 2;
+    let ui = app.page_pass(None);
+    assert!(ui.cells().iter().any(|c| c.tip.contains("Choose one:") && c.tip.contains("Sneaking")), "blank: lists them all");
+}
+
+/// the Actions page lists the Major then the Minor Actions; a ticked one shows in the side panel's Common Actions section
+#[test]
+fn actions_page_and_common_actions() {
+    setup();
+    let mut app = App::new(None);
+    app.ch = rules::example_character();
+    app.ch["career"].set("finished", true);
+    app.after_change();
+    assert!(app.view()["nav"].as_array().unwrap().iter().any(|n| n["text"] == "Actions"));
+    app.page = ACTIONS_PAGE;
+    let ui = app.page_pass(None);
+    let texts: Vec<String> = ui.cells().iter().map(|c| c.text.clone()).collect();
+    let (maj, min) = (texts.iter().position(|t| t == "Major Actions").unwrap(), texts.iter().position(|t| t == "Minor Actions").unwrap());
+    assert!(maj < min && texts.iter().position(|t| t == "Sprint").unwrap() < min && texts.iter().position(|t| t == "Dodge").unwrap() > min);
+    // each table sorts on its own: Minor by When puts the Anytime ones first, the Major table keeps the book order
+    app.st.act_sort[1] = (2, false);
+    let t2: Vec<String> = app.page_pass(None).cells().iter().map(|c| c.text.clone()).collect();
+    let k = t2.iter().position(|t| t == "Minor Actions").unwrap();
+    assert!(t2[k..].iter().position(|t| t == "Avoid Incoming").unwrap() < t2[k..].iter().position(|t| t == "Activate/Deactivate Focus").unwrap());
+    assert!(t2.iter().position(|t| t == "Assist").unwrap() < t2.iter().position(|t| t == "Use Skill").unwrap());
+    app.st.act_sort[1] = (0, false);
+    let side = |app: &mut App| -> Vec<String> { let ui = app.side_pass(None).unwrap();
+        ui.blocks.iter().flat_map(|b| &b.cols).flat_map(|c| &c.panels).flat_map(|p| &p.items).flat_map(|i| &i.cells).map(|c| c.text.clone()).collect() };
+    assert!(!side(&mut app).contains(&"Common Actions".to_string()), "none ticked: no section");
+    // tick Dodge (off by default)
+    let k = texts.iter().position(|t| t == "Dodge").unwrap();
+    let cb = ui.cells()[..k].iter().rev().find(|c| c.kind == crate::gui::ui::K_CHECK).unwrap().id;
+    app.page_pass(Some(crate::gui::ui::Ev::Edit(cb, "1".into())));
+    app.after_change();
+    assert_eq!(app.ch["common_actions"], crate::l!["Dodge"]);
+    let t = side(&mut app);
+    assert!(t.contains(&"Common Actions".to_string()) && t.contains(&"Dodge".to_string()) && t.contains(&"Minor".to_string()));
 }

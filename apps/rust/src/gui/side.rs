@@ -23,22 +23,43 @@ pub fn show(app: &mut App, ui: &mut Ui) {
                                  ("Soak vs Stun", "Damage Resistance vs Stun (soak)"), ("Unarmed Attack Rating", "Attack Rating, unarmed")] {
                 ui.label(label).tip(&how(key)); ui.strong(num(&d[key])).tip(&how(key)); ui.end_row();
                 if key == "Initiative" { ui.label("Actions").tip(&act); ui.strong(rules::combat_actions(dice, rules::gm_on(&app.ch, "six_minor"))).tip(&act); ui.end_row(); }
+                if key == "Attack Rating, unarmed" {          // the unarmed dice pool (user's request, Dec 2026)
+                    let (p, h) = rules::unarmed_pool(&app.ch, &r);
+                    ui.label("Unarmed dice pool").tip(&h); ui.strong(num(&p)).tip(&h); ui.end_row();
+                }
             }
         });
-        // the weapons and their dice pools (user's request, Dec 2026; the Gear page's Combat panel checkbox leaves one out)
-        let weapons = rules::weapon_pools(&app.ch, &r);
-        if !weapons.is_empty() {
-            ui.label("Weapons (dice pool)");
+    });
+    // ---- the weapons: dice pool and Attack Rating each (user's request, Dec 2026: a section of its own, not shown when empty; the Gear
+    // page's Combat panel checkbox leaves one out)
+    let weapons = rules::weapon_pools(&app.ch, &r);
+    if !weapons.is_empty() {
+        ui.group(|ui| {
+            ui.strong("Weapons");
             ui.grid(false, |ui| {
+                ui.label(""); ui.label("Pool").tip("Dice pool (hover a weapon for how it was worked out)"); ui.label("AR").tip("Attack Rating at close / near / medium / far / extreme range"); ui.end_row();
                 for w in &weapons {
                     let how = w["how"].py();
                     // a weapon on a drone: your pool / the drone's autopilot pool
                     let v = if w["drone_pool"].is_none() { num(&w["pool"]) } else { format!("{} / drone {}", num(&w["pool"]), num(&w["drone_pool"])) };
-                    ui.label(w["name"].py()).tip(&how); ui.strong(v).tip(&how); ui.end_row();
+                    ui.label(w["name"].py()).tip(&how); ui.strong(v).tip(&how); ui.label(w["ar"].py()).tip(&how); ui.end_row();
                 }
             });
-        }
-    });
+        });
+    }
+    // ---- the actions ticked on the Actions page (user's request, Dec 2026; not shown when none is ticked)
+    let chosen = super::actions::common(&app.ch);
+    if !chosen.is_empty() {
+        ui.group(|ui| {
+            ui.strong("Common Actions");
+            ui.grid(false, |ui| {
+                for a in super::actions::ACTIONS.iter().filter(|a| chosen.iter().any(|x| x == a.0)) {
+                    let t = super::actions::tip(a);
+                    ui.label(a.0).tip(&t); ui.label(if a.1 { "Major" } else { "Minor" }).tip(&t); ui.end_row();
+                }
+            });
+        });
+    }
     // ---- the other derived stats
     ui.group(|ui| {
         ui.strong("Other");

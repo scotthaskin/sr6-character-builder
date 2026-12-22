@@ -156,6 +156,22 @@ pub fn weapon_skill(x: &V) -> Option<&'static str> {
         Some(if area == "Exotic Melee Weapons" { "Exotic Weapons" } else { "Close Combat" })
     } else { None }
 }
+/// the unarmed attack's dice pool (user's request, Dec 2026): Close Combat + Agility, career values once creation is finished (Core p.94,
+/// p.105); the hover gives the working and the Unarmed Combat specialization / expertise pools
+pub fn unarmed_pool(ch: &V, r: &V) -> (V, String) {
+    let fin = ch["career"]["finished"].truthy();
+    let (s, cs) = (&r["skills"]["Close Combat"], &r["career"]["skills"]["Close Combat"]);
+    let pool = if fin { cs["pool"].clone() } else { s["pool"].clone() };
+    let rank = if fin { vmax(&s["eff_rank"], &(&cs["current"] + &s["recorder"])) } else { s["eff_rank"].clone() };
+    let mut how = vec![if rank > 0 { format!("Unarmed attack: Close Combat {} + Agility {} = {} dice", fmt_num(&rank), fmt_num(&(&pool - &rank)), fmt_num(&pool)) }
+                       else { format!("Unarmed attack: Close Combat untrained, Agility − 1 = {} dice", fmt_num(&pool)) }];
+    let specs: Vec<String> = if fin { cs["specs"].l().iter().map(|x| x.py()).collect() } else if s["rank"] > 0 && s["spec"].truthy() { vec![s["spec"].py()] } else { vec![] };
+    if specs.iter().any(|x| x == "Unarmed Combat") { how.push(format!("+2 with your Unarmed Combat specialization: {}", fmt_num(&(&pool + 2)))); }
+    if fin && cs["expertise"].s() == "Unarmed Combat" { how.push(format!("+3 with your Unarmed Combat expertise: {}", fmt_num(&(&pool + 3)))); }
+    how.push(format!("Attack Rating {} (Reaction + Strength, Core p.105)", fmt_num(&r["derived"]["Attack Rating, unarmed"])));
+    how.push("Wound modifiers and other situational modifiers aren't added.".into());
+    (pool, how.join("\n"))
+}
 /// the vehicle or drone a weapon is mounted on (user's request, Dec 2026; app only: gear row field `mount` = the vehicle's name, the
 /// Gear page's "Mounted on" dropdown): the first vehicle / drone row of that name
 pub fn weapon_mount(ch: &V, r: &V, i: usize) -> Option<usize> {
@@ -213,7 +229,7 @@ pub fn weapon_pools(ch: &V, r: &V) -> Vec<V> {
         let label = ch["gear"][i]["label"].py().replace("None", "");
         let mut name = if label.is_empty() { x["name"].py() } else { format!("{} ({label})", x["name"].py()) };
         if let Some(h) = host { name = format!("{name} (on {})", r["gear"][h]["name"].py()); }
-        out.push(d! {"row" => i as i64, "name" => name, "skill" => sk, "pool" => pool, "drone_pool" => drone_pool, "how" => how.join("\n")});
+        out.push(d! {"row" => i as i64, "name" => name, "skill" => sk, "pool" => pool, "drone_pool" => drone_pool, "ar" => ar.as_str(), "how" => how.join("\n")});
     }
     out
 }

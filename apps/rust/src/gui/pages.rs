@@ -8,7 +8,7 @@ use std::rc::Rc;
 pub fn show(app: &mut App, ui: &mut Ui) {
     match app.page {
         0 => identity(app, ui), 1 => attributes(app, ui), 2 => skills(app, ui), 3 => qualities(app, ui), 4 => contacts(app, ui),
-        5 => magic(app, ui), 6 => gear(app, ui), 7 => extras(app, ui), 8 => summary(app, ui), 9 => career(app, ui), 10 => super::matrix::page(app, ui), 11 => super::condition::page(app, ui), 12 => sheet_page(app, ui), 13 => martial_arts(app, ui), 14 => lifestyle_page(app, ui), 15 => transhumanism(app, ui), _ => super::generate::page(app, ui),
+        5 => magic(app, ui), 6 => gear(app, ui), 7 => extras(app, ui), 8 => summary(app, ui), 9 => career(app, ui), 10 => super::matrix::page(app, ui), 11 => super::condition::page(app, ui), 12 => sheet_page(app, ui), 13 => martial_arts(app, ui), 14 => lifestyle_page(app, ui), 15 => transhumanism(app, ui), 16 => super::actions::page(app, ui), _ => super::generate::page(app, ui),
     }
     if let Some(k) = app.st.undo_req.take() { app.undo_purchase(&k); }          // after drawing: it changes the character
 }
@@ -376,6 +376,101 @@ pub fn attr_tip(a: &str) -> String {
 
 /// hover text for an active skill's name (user's request, Dec 2026): what it covers, in our words, its attributes,
 /// specializations, whether it can be used untrained, and its page (Core p.92-97)
+/// what a specialization covers, in our own words (user's request, Dec 2026), with the skill's page (Core p.92-97): +2 dice on tests where
+/// it applies (Core p.92), +3 as the expertise
+pub fn spec_tip(skill: &str, spec: &str) -> String {
+    let what = match (skill, spec) {
+        ("Astral", "Astral Combat") => "fighting astral forms and projecting magicians on the astral plane",
+        ("Astral", "Astral Signatures") => "reading and following the traces magic leaves behind",
+        ("Astral", "Emotional States") => "reading a living being's mood and feelings from its aura",
+        ("Astral", "Spirit Types") => "recognizing and understanding spirits by their astral form",
+        ("Athletics", "Archery") => "shooting bows and crossbows",
+        ("Athletics", "Climbing") => "climbing walls, ropes and cliffs",
+        ("Athletics", "Flying") => "flying under your own power (wings, levitation)",
+        ("Athletics", "Gymnastics") => "balance, tumbling, jumping and dodging falls",
+        ("Athletics", "Sprinting") => "running fast over short distances",
+        ("Athletics", "Swimming") => "swimming and staying afloat",
+        ("Athletics", "Throwing") => "throwing knives, grenades and other objects at a target",
+        ("Biotech", "Biotechnology") => "working with bioware and other living tech",
+        ("Biotech", "Cybertechnology") => "installing, repairing and caring for cyberware",
+        ("Biotech", "First Aid") => "treating wounds on the spot (medkits, trauma patches)",
+        ("Biotech", "Medicine") => "longer-term treatment, surgery and diagnosis",
+        ("Close Combat", "Blades") => "fighting with knives, swords and other edged weapons",
+        ("Close Combat", "Clubs") => "fighting with clubs, batons, staffs and other blunt weapons",
+        ("Close Combat", "Unarmed Combat") => "fighting with fists, feet and implant weapons",
+        ("Con", "Acting") => "pretending to feel or believe something you don't",
+        ("Con", "Disguise") => "changing your look so you aren't recognized",
+        ("Con", "Impersonation") => "passing yourself off as a specific person or role",
+        ("Con", "Performance") => "putting on a show to distract or win over a crowd",
+        ("Conjuring", "Banishing") => "sending spirits away or weakening their hold",
+        ("Conjuring", "Summoning") => "calling up spirits to serve you",
+        ("Cracking", "Cybercombat") => "attacking devices, personas and IC in the Matrix",
+        ("Cracking", "Electronic Warfare") => "jamming, intercepting and tracing signals",
+        ("Cracking", "Hacking") => "breaking into devices and hosts without being noticed",
+        ("Electronics", "Computer") => "using devices and the Matrix legitimately",
+        ("Electronics", "Hardware") => "building and repairing electronic devices",
+        ("Electronics", "Software") => "writing and modifying programs",
+        ("Enchanting", "Alchemy") => "making preparations that hold a spell until triggered",
+        ("Enchanting", "Artificing") => "making foci and other magical items",
+        ("Enchanting", "Disenchanting") => "breaking or neutralizing magical items and preparations",
+        ("Engineering", "Aeronautics Mechanic") => "repairing and modifying aircraft",
+        ("Engineering", "Armorer") => "repairing and modifying weapons and armor",
+        ("Engineering", "Automotive Mechanic") => "repairing and modifying ground vehicles",
+        ("Engineering", "Demolitions") => "making, placing and disarming explosives",
+        ("Engineering", "Gunnery") => "firing weapons mounted on vehicles and drones",
+        ("Engineering", "Industrial Mechanic") => "working on industrial machinery and building systems",
+        ("Engineering", "Lockpicking") => "opening mechanical locks without the key",
+        ("Engineering", "Nautical Mechanic") => "repairing and modifying boats and ships",
+        ("Exotic Weapons", "(name the specific weapon)") => "the skill covers one unusual weapon; a specialization refines it further",
+        ("Firearms", "Tasers") => "shooting tasers",
+        ("Firearms", "Holdouts") => "shooting hold-out pistols",
+        ("Firearms", "Pistols (Light)") => "shooting light pistols",
+        ("Firearms", "Pistols (Heavy)") => "shooting heavy pistols",
+        ("Firearms", "Machine Pistols") => "shooting machine pistols",
+        ("Firearms", "SMGs") => "shooting submachine guns",
+        ("Firearms", "Rifles") => "shooting rifles, including sniper and sporting rifles",
+        ("Firearms", "Shotguns") => "shooting shotguns",
+        ("Firearms", "Assault Cannons") => "shooting assault cannons",
+        ("Influence", "Etiquette") => "fitting in and saying the right thing in a social group",
+        ("Influence", "Instruction") => "teaching skills to others",
+        ("Influence", "Intimidation") => "getting your way through threats",
+        ("Influence", "Leadership") => "inspiring and directing others",
+        ("Influence", "Negotiation") => "bargaining for a better deal",
+        ("Outdoors", "Navigation") => "finding your way with maps, stars or landmarks",
+        ("Outdoors", "Survival") => "finding food, water and shelter in the wild",
+        ("Outdoors", "Tracking") => "following the trail of a person or animal",
+        ("Perception", "Visual") => "noticing things by sight",
+        ("Perception", "Aural") => "noticing things by hearing",
+        ("Perception", "Tactile") => "noticing things by touch",
+        ("Perception", "Scent") => "noticing things by smell",
+        ("Perception", "Taste") => "noticing things by taste",
+        ("Piloting", "Ground Craft") => "driving cars, bikes, trucks and other ground vehicles",
+        ("Piloting", "Aircraft") => "flying planes, helicopters and other aircraft",
+        ("Piloting", "Watercraft") => "steering boats, ships and submarines",
+        ("Sorcery", "Counterspelling") => "defending against spells and dispelling them",
+        ("Sorcery", "Ritual Spellcasting") => "casting spells as long rituals, alone or in a group",
+        ("Sorcery", "Spellcasting") => "casting spells",
+        ("Stealth", "Camouflage") => "hiding yourself or things in the surroundings",
+        ("Stealth", "Disguise") => "hiding who you are with costume and makeup",
+        ("Stealth", "Palming") => "sleight of hand: lifting, hiding and passing small things",
+        ("Stealth", "Sneaking") => "moving without being seen or heard",
+        ("Tasking", "Compiling") => "creating sprites",
+        ("Tasking", "Decompiling") => "breaking down sprites",
+        ("Tasking", "Registering") => "binding sprites to you for longer service",
+        _ => "",
+    };
+    let page = match skill { "Astral" => 92, "Athletics" => 92, "Biotech" => 94, "Close Combat" => 94, "Con" => 94, "Conjuring" => 94, "Cracking" => 94, "Electronics" => 94, "Enchanting" => 95, "Engineering" => 95, "Exotic Weapons" => 95, "Firearms" => 95, "Influence" => 96, "Outdoors" => 96, "Perception" => 96, "Piloting" => 97, "Sorcery" => 97, "Stealth" => 97, "Tasking" => 97, _ => 0 };
+    let p = if page > 0 { format!(" (Core p.{page})") } else { String::new() };
+    if what.is_empty() { format!("{spec}: +2 dice on {skill} tests where it applies{p}") }
+    else { format!("{spec}: {what}. +2 dice on {skill} tests where it applies, +3 as an expertise{p}") }
+}
+/// the hover of a skill's specialization box: the chosen one's meaning, or every specialization's
+pub fn spec_box_tip(skill: &str, specs: &[String], chosen: &str) -> String {
+    if !chosen.is_empty() { return spec_tip(skill, chosen); }
+    let mut t = vec![format!("A specialization adds +2 dice to {skill} tests it applies to (Core p.92). Choose one:")];
+    for sp in specs.iter().filter(|x| !x.is_empty()) { t.push(spec_tip(skill, sp)); }
+    t.join("\n")
+}
 pub fn skill_tip(s: &V) -> String {
     let n = s["name"].s();
     let (what, page) = match n {
@@ -500,6 +595,7 @@ pub(crate) fn skills(app: &mut App, ui: &mut Ui) {
             } else if manual { ui.enabled(open, |ui| { int(ui, &mut app.ch["skills"][nm.as_str()]["set"], 0, 15, false); }); } else { ui.strong(num(&x["rank"])); }
             let specs: Vec<String> = [vec![String::new()], s["specs"].l().iter().map(|v| v.py()).collect()].concat();
             ui.enabled(!career && open, |ui| { combo_edit(ui, ("spec", &nm), &mut app.ch["skills"][nm.as_str()]["spec"], &specs, 160.0); });
+            ui.tip_last(&spec_box_tip(&nm, &specs, app.ch["skills"][nm.as_str()]["spec"].py().replace("None", "").trim()));
             if career {          // the current pool, with specialization / expertise
                 let cs = &r["career"]["skills"][nm.as_str()];
                 ui.strong(num(&cs["pool"]));
@@ -524,6 +620,10 @@ pub(crate) fn skills(app: &mut App, ui: &mut Ui) {
                 if cs["expertise"].truthy() { p.push(format!("Expertise: {} (+3)", cs["expertise"].py())); }
                 if cs["spec"].truthy() { p.push(format!("Spec: {} (+2)", cs["spec"].py())); }
                 ui.label(p.join(" · "));
+                let mut tips = vec![];
+                if cs["expertise"].truthy() { tips.push(spec_tip(&nm, cs["expertise"].s())); }
+                for sp in cs["specs"].l() { tips.push(spec_tip(&nm, sp.s())); }
+                if !tips.is_empty() { ui.tip_last(&tips.join("\n")); }
             }
             ui.status(x["status"].s());
             if career {
