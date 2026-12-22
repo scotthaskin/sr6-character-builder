@@ -60,6 +60,9 @@ input, select, textarea, button { font: inherit; color: inherit; }
 #nav div.badp::before { content: "⚠"; position: absolute; left: 8px; }
 #page-scroll { flex: 1; overflow: auto; }
 #page { padding: 16px; min-width: min-content; }
+#std-side { width: 330px; flex: none; overflow-x: hidden; background: var(--side); border-left: 1px solid #d0d7de; padding: 8px; overflow-y: auto; font-size: 13px; }
+#std-side[hidden] { display: none; }
+#std-side .panel.framed { margin-bottom: 8px; }
 /* Always-visible scrollbars (user's request, Dec 2026): styling them turns off GTK's overlay scrollbars in WebKitGTK,
    which stay hidden until the pointer is near them, and gives Windows (WebView2) the same look */
 ::-webkit-scrollbar { width: 12px; height: 12px; }

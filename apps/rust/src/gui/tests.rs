@@ -1871,7 +1871,7 @@ fn creation_only_text_hidden_in_career() {
     let page_has = |app: &mut App, p: usize, t: &str| { app.page = p; shown(app).cells().iter().any(|c| c.text.contains(t)) };
     let lines: [(usize, &str); 12] = [(0, "Method total:"), (1, "Attribute points used / available:"), (2, "Skill points used / available"), (2, "extra Karma"),
         (3, "qualities · cost"), (4, "Points used / available"), (5, "Allowed"), (6, "Nuyen available"), (7, "Cost / Essence hole / lost"),
-        (7, "Applies as / Karma cost"), (8, "Karma remaining"), (9, "Finish creation once")];
+        (7, "Cost / Essence hole / lost"), (8, "Karma remaining"), (9, "Finish creation once")];
     for (p, t) in lines { assert!(page_has(&mut app, p, t), "creation: page {p} shows {t:?}"); }
     app.ch["career"].set("finished", true);
     app.after_change();
@@ -2451,4 +2451,119 @@ fn condition_monitor_hover_shows_the_working() {
     assert_eq!(app.r["derived"]["Stun boxes"].int(), 8);
     let cond = tips(&mut app, 11);
     assert!(cond.iter().any(|(x, tip)| x == "Stun" && tip.contains("optional rule") && tip.contains("= 8")));
+}
+
+/// Advanced options: initiation and submersion are two entries, only the one the character can use is shown (both greyed out with no
+/// type chosen, neither for a Mundane); both keep the one stored grade
+#[test]
+fn initiation_and_submersion_entries() {
+    setup();
+    let mut app = App::new(None);
+    app.ch = rules::example_character();
+    app.page = 7;
+    let groups = |app: &mut App| -> Vec<(String, bool)> { let ui = app.page_pass(None);
+        let cells: Vec<_> = ui.blocks.iter().flat_map(|b| &b.cols).flat_map(|c| &c.panels).flat_map(|p| &p.items).flat_map(|i| &i.cells).cloned().collect();
+        let mut out = vec![];
+        for (k, c) in cells.iter().enumerate() {
+            for t in ["Initiation (", "Submersion ("] {
+                if c.text.starts_with(t) {          // the grade box after the title: enabled or not
+                    let spin = cells[k..].iter().find(|x| x.kind == crate::gui::ui::K_SPIN).unwrap();
+                    out.push((t.trim_end_matches(" (").to_string(), spin.enabled));
+                }
+            }
+        }
+        out };
+    let set = |app: &mut App, t: &str| { app.ch.set("magic_type", t); app.after_change(); };
+    set(&mut app, "Mundane");
+    assert!(groups(&mut app).is_empty(), "a Mundane sees neither");
+    set(&mut app, "Full Magician");
+    assert_eq!(groups(&mut app), vec![("Initiation".to_string(), true)]);
+    set(&mut app, "Adept");
+    assert_eq!(groups(&mut app), vec![("Initiation".to_string(), true)]);
+    set(&mut app, "Technomancer");
+    assert_eq!(groups(&mut app), vec![("Submersion".to_string(), true)]);
+    set(&mut app, "");
+    assert_eq!(groups(&mut app), vec![("Initiation".to_string(), false), ("Submersion".to_string(), false)], "no type yet: both greyed out");
+    // a technomancer's submersion grade is the stored grade, priced and checked as before
+    set(&mut app, "Technomancer");
+    app.ch.set("initiation", 1);
+    app.after_change();
+    assert_eq!((app.r["init_kind"].s(), app.r["init_cost"].int()), ("Submersion", 11));
+}
+
+/// the priorities table: hovering a category lists what each letter gives
+#[test]
+fn priority_category_hover_lists_each_letter() {
+    setup();
+    let mut app = App::new(None);
+    app.ch = rules::example_character();
+    app.ch.set("metatype", "Elf");
+    app.after_change();
+    app.page = 0;
+    let ui = app.page_pass(None);
+    let cells: Vec<_> = ui.blocks.iter().flat_map(|b| &b.cols).flat_map(|c| &c.panels).flat_map(|p| &p.items).flat_map(|i| &i.cells).cloned().collect();
+    let tip = |label: &str| cells.iter().find(|c| c.text == label).map(|c| c.tip.clone()).unwrap();
+    let t = tip("Attributes (points)");
+    assert!(t.contains("A: 24 points") && t.contains("E: 2 points"), "{t}");
+    assert!(tip("Skills (points)").contains("A: 32 points"));
+    assert!(tip("Resources (nuyen)").contains("A: 450,000¥"));
+    let t = tip("Metatype (adjustment pts)");
+    assert!(t.contains("A: Dwarf, Ork, Troll 13") && t.contains("C: Human, Elf, Dwarf, Ork, Troll 9") && t.contains("Elf (yours): A —, B 11"), "{t}");
+    let t = tip("Magic / Resonance (rating)");
+    assert!(t.contains("Aspected Magician 5") && t.contains("E: Mundane only"), "{t}");
+}
+
+/// actions per combat round (Core p.40): 1 Major + 1 Minor, plus 1 Minor per Initiative die, on the Summary, Condition and Matrix pages
+#[test]
+fn actions_per_combat_round() {
+    setup();
+    assert_eq!(rules::combat_actions(1), "1 Major + 2 Minor");
+    assert_eq!(rules::combat_actions(3), "1 Major + 4 Minor");
+    let mut app = App::new(None);
+    app.ch = rules::example_character();          // wired reflexes 2: 3D6
+    app.after_change();
+    assert_eq!(rules::init_dice(&app.r), 3);
+    let texts = |app: &mut App, page: usize| -> Vec<(String, String)> { app.page = page; let ui = app.page_pass(None);
+        ui.blocks.iter().flat_map(|b| &b.cols).flat_map(|c| &c.panels).flat_map(|p| &p.items).flat_map(|i| &i.cells)
+            .map(|c| (c.text.clone(), c.tip.clone())).collect() };
+    let sum = texts(&mut app, 8);
+    assert!(sum.iter().any(|(t, tip)| t == "1 Major + 4 Minor" && tip.contains("3D6")), "Summary");
+    let cond = texts(&mut app, 11);
+    assert!(cond.iter().any(|(t, _)| t == "1 Major + 4 Minor"), "Condition page");
+    let mx = texts(&mut app, 10);
+    assert!(mx.iter().any(|(t, _)| t.starts_with("Actions per combat round: AR 1 Major + 2 Minor · VR cold sim 1 Major + 3 Minor")), "Matrix page");
+}
+
+/// career mode: a right-hand panel beside every page (Karma, nuyen, condition, combat, attributes); its damage boxes edit the same values
+/// as the Condition page; not shown during creation
+#[test]
+fn career_side_panel() {
+    setup();
+    let mut app = App::new(None);
+    app.ch = rules::example_character();
+    app.after_change();
+    assert!(app.side_pass(None).is_none(), "not during creation");
+    assert!(app.view()["side"].is_null());
+    app.ch["career"]["finished"] = V::Bool(true);
+    app.after_change();
+    for p in [0, 6, 9] {
+        app.page = p;
+        let v = app.view();
+        assert!(v["side"].is_array(), "page {p}");
+    }
+    let ui = app.side_pass(None).unwrap();
+    let cells: Vec<_> = ui.blocks.iter().flat_map(|b| &b.cols).flat_map(|c| &c.panels).flat_map(|p| &p.items).flat_map(|i| &i.cells).cloned().collect();
+    for t in ["Karma available", "Nuyen", "Physical", "Stun", "Wound modifier", "Initiative", "Actions", "Defense Rating", "Agility", "Composure"] {
+        assert!(cells.iter().any(|c| c.text == t), "{t}");
+    }
+    assert!(cells.iter().any(|c| c.text == "1 Major + 4 Minor"));
+    // the Stun box: 3 damage, shown on the Condition page too
+    let k = cells.iter().position(|c| c.text == "Stun").unwrap();
+    let spin = cells[k..].iter().find(|c| c.kind == crate::gui::ui::K_SPIN).unwrap().id;
+    assert!(spin >= SIDE_BASE);
+    app.event(Ev::Edit(spin, "3".into())); app.view();
+    assert_eq!(app.ch["condition"]["stun"].int(), 3);
+    app.page = 11;
+    let ui = app.page_pass(None);
+    assert!(ui.blocks.iter().flat_map(|b| &b.cols).flat_map(|c| &c.panels).flat_map(|p| &p.items).flat_map(|i| &i.cells).any(|c| c.text.starts_with("■■■ □")));
 }

@@ -246,7 +246,7 @@ pub(crate) fn identity(app: &mut App, ui: &mut Ui) {
             for h in ["Category", if pb { "Point Buy: bought" } else { "Priority" }, "Gives", if career { "" } else { "Status" }, if pb { "CP / max" } else { "" }] { ui.strong(h); }
             ui.end_row();
             for (k, label) in rules::PRIO_CATS {
-                ui.strong(label);
+                ui.strong(label).tip(&prio_tip(k, &app.ch));          // what each letter gives (user's request, Dec 2026)
                 if pb {
                     if let Some((_, mx)) = rules::PB_MAX.iter().find(|(x, _)| *x == k) { int(ui, &mut app.ch["pointbuy"][k], 0, 40, false); let _ = mx; } else { ui.label("auto"); }
                 } else {
@@ -1763,18 +1763,26 @@ pub(crate) fn extras(app: &mut App, ui: &mut Ui) {
     let career = app.career();
     ui.heading("Advanced options");
     undo_spend(app, ui, "karma");
-    for (key, title, hi) in [("transhuman", "Transhumanism (optional rule, Companion p.146; mundanes only)", rules::TH_MAX), ("initiation", "Initiation / submersion (Core p.70, p.195)", 12)] {
-        // a Mundane can't initiate or submerge (greyed out)
-        let open = !(key == "initiation" && app.ch["magic_type"].s() == "Mundane");
+    // initiation and submersion are two entries (user's request, Dec 2026), both kept in the one stored grade ("initiation"): only the one
+    // the character can use is shown (Awakened initiate, technomancers submerge); a Mundane sees neither; with no Magic / Resonance type
+    // chosen yet both are shown greyed out
+    let mt = app.ch["magic_type"].py();
+    let (mundane, techno, untyped) = (mt == "Mundane", mt == "Technomancer", mt.is_empty() || mt == "None");
+    let entries = [("transhuman", "Transhumanism (optional rule, Companion p.146; mundanes only)", "Transhumanism", true, true),
+                   ("initiation", "Initiation (Core p.70, p.195; the Awakened)", "Initiation", !mundane && !techno, !untyped),
+                   ("initiation", "Submersion (Core p.70, p.195; technomancers)", "Submersion", !mundane && (techno || untyped), !untyped)];
+    for (key, title, kind, show, open) in entries {
+        if !show { continue; }
+        let hi = if key == "transhuman" { rules::TH_MAX } else { 12 };
         ui.group(|ui| {
             ui.strong(title);
+            if !open { ui.hint("Choose a Magic / Resonance type on the Identity page first."); }
             ui.enabled(open, |ui| ui.horizontal(|ui| {
-                ui.label(if key == "transhuman" { "Transhuman grade" } else { "Grade" });
+                ui.label(match kind { "Transhumanism" => "Transhuman grade", "Submersion" => "Submersion grade", _ => "Initiate grade" });
                 if career {          // the current grade; only up, as far as the Karma pays for (10 + grade each), on the Karma log
                     let (cur, top, tip) = rules::career_grade_limits(&app.ch, &r, key);
                     if let Some(v) = int_value(ui, cur.int(), cur.int(), top.int(), &tip) {
-                        let typ = if key == "transhuman" { "Transhumanism" } else if r["init_kind"].s() == "Submersion" { "Submersion" } else { "Initiation" };
-                        app.log_raise(typ, "", V::Int(v), "Raised on the Extras page", "");
+                        app.log_raise(kind, "", V::Int(v), "Raised on the Advanced options page", "");
                     }
                 } else { int(ui, &mut app.ch[key], 0, hi, false); }
             }));
@@ -1786,10 +1794,10 @@ pub(crate) fn extras(app: &mut App, ui: &mut Ui) {
                 ui.hint("Grade g costs 10 + g Karma (1 = 11, 2 = 23 total, 3 = 36 total). Each grade adds 1.0 to an Essence hole; augmentation Essence is paid from the \
                           hole first. Leave at 0 if your GM doesn't use the rule.");
             } else {
-                if career { ui.label(format!("Applies as: {}", r["init_kind"].py())); }
-                else { ui.label(format!("Applies as / Karma cost: {} · {} Karma", r["init_kind"].py(), num(&r["init_cost"]))); }
-                ui.horizontal(|ui| { ui.label("Status"); ui.status(r["init_status"].s()); });
-                ui.hint("Grade g costs 10 + g Karma: grade 1 = 11, grade 2 = 23 total. Awakened initiate, technomancers submerge.");
+                if !career && open { ui.label(format!("Karma cost: {} Karma", num(&r["init_cost"]))); }
+                if open { ui.horizontal(|ui| { ui.label("Status"); ui.status(r["init_status"].s()); }); }
+                ui.hint(if kind == "Submersion" { "Grade g costs 10 + g Karma: grade 1 = 11, grade 2 = 23 total. Each grade raises the Resonance maximum by 1 and brings an echo." }
+                        else { "Grade g costs 10 + g Karma: grade 1 = 11, grade 2 = 23 total. Each grade raises the Magic maximum by 1 and brings a metamagic." });
             }
         });
     }
@@ -1934,6 +1942,11 @@ pub(crate) fn summary(app: &mut App, ui: &mut Ui) {
                     ui.label(k).tip(&r["derived_how"][k].py());          // the label too (user's request, Dec 2026)
                     ui.strong(num(&r["derived"][k])).tip(&r["derived_how"][k].py());          // how it was worked out
                     ui.end_row();
+                    if k == "Initiative" {          // the actions the Initiative dice give (Core p.40; user's request, Dec 2026)
+                        let d = rules::init_dice(&r);
+                        let how = rules::combat_actions_how(d, "Initiative");
+                        ui.label("Actions per combat round").tip(&how); ui.strong(rules::combat_actions(d)).tip(&how); ui.end_row();
+                    }
                 }
             });
         });
@@ -2003,7 +2016,8 @@ pub(crate) fn career(app: &mut App, ui: &mut Ui) {
         ui.col(|ui| ui.group(|ui| {
             ui.strong("Grades");
             ui.grid(false, |ui| {
-                ui.label("Initiation / submersion"); ui.label(num(&c["initiation"])); ui.end_row();
+                // initiation or submersion, whichever the character can use; nothing for a Mundane (user's request, Dec 2026)
+                if r["init_kind"].s() != rules::DASH { ui.label(format!("{} grade", r["init_kind"].py())); ui.label(num(&c["initiation"])); ui.end_row(); }
                 ui.label("Transhumanism"); ui.label(num(&c["transhuman"])); ui.end_row();
                 ui.label("Essence").tip(&attr_tip("Essence")); ui.label(ess(&c["essence"])); ui.end_row();
             });
@@ -2185,6 +2199,52 @@ fn spend_page(row: &V) -> String {
         "Positive quality" | "Remove negative quality" => "Qualities", "Spell" | "Complex form" => "Magic",
         "Initiation" | "Submersion" | "Transhumanism" => "Advanced options", _ => "",
     }.into()
+}
+/// a priority category's hover text: what each letter A-E gives in it (Core p.62 priority table), with the character's own
+/// metatype and Magic / Resonance type picked out
+pub fn prio_tip(key: &str, ch: &V) -> String {
+    let dt = rules::data();
+    let letters = ["A", "B", "C", "D", "E"];
+    let row = |l: &str| dt.priority.get(l).clone();
+    let mut lines: Vec<String> = vec![];
+    match key {
+        "attributes" => { lines.push("Attribute points by priority:".into()); for l in letters { lines.push(format!("{l}: {} points", row(l)["attr"].py())); } }
+        "skills" => { lines.push("Skill points by priority:".into()); for l in letters { lines.push(format!("{l}: {} points", row(l)["skills"].py())); } }
+        "resources" => { lines.push("Starting nuyen by priority:".into()); for l in letters { lines.push(format!("{l}: {}", money(&row(l)["resources"]))); } }
+        "metatype" => {
+            lines.push("Adjustment points by priority (metatypes available at each letter):".into());
+            for l in letters {
+                // the five core metatypes, grouped by what they get at this letter
+                let mut by: Vec<(String, Vec<&str>)> = vec![];
+                for m in ["Human", "Elf", "Dwarf", "Ork", "Troll"] {
+                    let v = &dt.metatype[m][l];
+                    if v.is_none() { continue; }
+                    match by.iter_mut().find(|(x, _)| *x == v.py()) { Some((_, ms)) => ms.push(m), None => by.push((v.py(), vec![m])) }
+                }
+                let txt: Vec<String> = by.iter().map(|(v, ms)| format!("{} {v}", ms.join(", "))).collect();
+                lines.push(format!("{l}: {}", if txt.is_empty() { rules::DASH.to_string() } else { txt.join(" · ") }));
+            }
+            let m = &dt.metatype[ch["metatype"].s()];
+            if m.is_dict() {
+                let own: Vec<String> = letters.iter().map(|l| format!("{l} {}", if m[*l].is_none() { rules::DASH.to_string() } else { m[*l].py() })).collect();
+                lines.push(format!("{} (yours): {}", m["name"].py(), own.join(", ")));
+            }
+            lines.push("Metavariants have their own numbers; — = not available at that letter.".into());
+        }
+        _ => {
+            lines.push("Magic / Resonance rating by priority:".into());
+            let types = ["Full Magician", "Aspected Magician", "Mystic Adept", "Adept", "Technomancer"];
+            for l in letters {
+                if l == "E" { lines.push("E: Mundane only".into()); continue; }
+                let txt: Vec<String> = types.iter().filter(|t| !row(l)[**t].is_none()).map(|t| format!("{t} {}", row(l)[*t].py())).collect();
+                lines.push(format!("{l}: {}", txt.join(" · ")));
+            }
+            if ch["magic_type"].truthy() && ch["magic_type"].s() != "Mundane" { lines.push(format!("Yours: {}", ch["magic_type"].py())); }
+        }
+    }
+    if ch["method"].s() == "Sum-to-Ten" { lines.push("Sum-to-Ten (Companion p.27): A costs 4, B 3, C 2, D 1, E 0; the five must total 10.".into()); }
+    if ch["method"].s() == "Point Buy" { lines.push("Point Buy doesn't use priorities (Companion p.28-29).".into()); }
+    lines.join("\n")
 }
 fn blank_karma_row() -> V { d! {"date" => "", "reason" => "", "earned" => "", "type" => "", "what" => "", "from" => "", "to" => "", "override" => ""} }
 fn blank_nuyen_row() -> V { d! {"date" => "", "desc" => "", "income" => "", "expense" => ""} }

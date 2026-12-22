@@ -15,6 +15,7 @@ pub mod generate;
 pub mod condition;
 pub mod matrix;
 pub mod names;
+pub mod side;
 pub mod classic;
 #[cfg(test)]
 mod tests;
@@ -39,6 +40,7 @@ pub const MAGIC_PAGE: usize = 5;
 pub const PAGES: [&str; 14] = ["Identity & Priorities", "Attributes", "Skills", "Qualities", "Contacts & Martial Arts", "Magic & Resonance",
                                "Gear & Lifestyle", "Advanced Options", "Summary & Validation", "Career", "Matrix", "Condition", "Character Sheet", "Generate Character"];
 pub const DLG_BASE: i32 = 1_000_000;          // dialog widget ids start here (page widgets below)
+pub const SIDE_BASE: i32 = 2_000_000;          // the career side panel's widget ids (side.rs)
 
 /// canonical JSON (sorted keys), like json.dumps(ch, sort_keys=True)
 pub fn snapshot(v: &V) -> String {
@@ -617,6 +619,14 @@ impl App {
         if self.classic { classic::show(self, &mut ui); } else { pages::show(self, &mut ui); }
         ui
     }
+    /// the right-hand panel, in career mode only, in the page-list interface (side.rs; user's request, Dec 2026; the classic
+    /// interface has its own side panel)
+    pub fn side_pass(&mut self, ev: Option<Ev>) -> Option<Ui> {
+        if !self.career() || self.classic { return None; }
+        let mut ui = Ui::new(SIDE_BASE, ev);
+        side::show(self, &mut ui);
+        Some(ui)
+    }
     pub fn dialog_pass(&mut self, ev: Option<Ev>) -> Option<Ui> {
         if self.dialogs.is_empty() { return None; }
         let mut ui = Ui::new(DLG_BASE, ev);
@@ -625,7 +635,8 @@ impl App {
     }
     /// an edit / click from the window
     pub fn event(&mut self, ev: Ev) {
-        let in_dialog = ev.id() >= DLG_BASE || ev.id() == -2;
+        let in_side = ev.id() >= SIDE_BASE;
+        let in_dialog = (ev.id() >= DLG_BASE && !in_side) || ev.id() == -2;
         let typing = matches!(ev, Ev::Edit(..));
         // career mode: a purchase / Karma spend waiting for its question locks the page: anything but more typing in
         // the same box first asks about it, and is dropped (user's choice, Nov 2026)
@@ -636,6 +647,7 @@ impl App {
         }
         let id = ev.id();
         if !self.dialogs.is_empty() { if in_dialog { self.dialog_pass(Some(ev)); } }
+        else if in_side { self.side_pass(Some(ev)); }
         else if !in_dialog { self.page_pass(Some(ev)); }
         self.after_change();
         self.pending_id = if typing { Some(id) } else { None };
@@ -705,8 +717,10 @@ impl App {
         let mut page = self.page_pass(None);
         if self.ch != self.last_ch { self.after_change(); page = self.page_pass(None); }          // a page that filled in a default
         let mut dlg = self.dialog_pass(None);
+        let mut side = self.side_pass(None);
         let (mut table, mut index) = (vec![], std::collections::HashMap::new());
         ui::intern_opts(&mut page.blocks, &mut table, &mut index);
+        if let Some(sd) = &mut side { ui::intern_opts(&mut sd.blocks, &mut table, &mut index); }
         if let Some(d) = &mut dlg { ui::intern_opts(&mut d.blocks, &mut table, &mut index); }
         let title = format!("{}{} — {APP_NAME} {APP_VERSION}", self.path.as_ref().map(|p| std::path::Path::new(p).file_name().unwrap().to_string_lossy().to_string()).unwrap_or("Untitled".into()),
                             if self.dirty { " *" } else { "" });
@@ -721,13 +735,14 @@ impl App {
         let name = format!("{}  ·  {}  ·  {}", if self.ch["name"].truthy() { self.ch["name"].py() } else { "Unnamed runner".into() }, dash(&self.ch["metatype"]), dash(&self.ch["magic_type"]));
         let nav: Vec<serde_json::Value> = PAGES.iter().enumerate().filter(|(i, _)| self.page_shown(*i)).map(|(i, p)| json!({"text": p, "p": i, "bad": pages::issues(i, r)})).collect();
         let status_msg = match self.status_at { Some(t) if t.elapsed() < Duration::from_secs(5) => self.status_msg.clone(), _ => String::new() };
-        let mut side = if self.classic { Some(classic::side(self)) } else { None };
-        if let Some(sd) = &mut side { ui::intern_opts(&mut sd.blocks, &mut table, &mut index); }
-        let classic = if self.classic { classic::view_extra(self, side.as_ref().map(|s| &s.blocks)) } else { serde_json::Value::Null };
+        let mut cside = if self.classic { Some(classic::side(self)) } else { None };
+        if let Some(sd) = &mut cside { ui::intern_opts(&mut sd.blocks, &mut table, &mut index); }
+        let classic = if self.classic { classic::view_extra(self, cside.as_ref().map(|s| &s.blocks)) } else { serde_json::Value::Null };
         json!({
             "classic": classic,
             "title": title, "name": name, "right": right, "legal": legal, "status": status, "msg": status_msg,
             "nav": nav, "page": self.page, "blocks": page.blocks, "list": page.lists[0],
+            "side": side.as_ref().map(|sd| json!(sd.blocks)),
             "dialog": dlg.as_ref().map(|d| json!({"title": d.title, "width": d.width, "blocks": d.blocks, "list": d.lists[1]})),
             "opts": table.iter().map(|o| o.as_ref().clone()).collect::<Vec<_>>(),
             "recent": self.settings.recent, "canUndo": self.can_undo(), "checkUpdates": self.settings.check_updates, "canRedo": self.can_redo(),

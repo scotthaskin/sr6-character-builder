@@ -21,7 +21,7 @@ export interface Row { mark: string; cols: string[]; level: number; selected: bo
 export interface Dialog { title: string; width: number; blocks: Block[]; list: Row[] }
 export interface View {
   title: string; name: string; right: string[]; legal: boolean; status: string; msg: string;
-  nav: { text: string; p: number; bad: boolean }[]; page: number; blocks: Block[]; list: Row[]; dialog: Dialog | null;
+  nav: { text: string; p: number; bad: boolean }[]; page: number; blocks: Block[]; side: Block[] | null; list: Row[]; dialog: Dialog | null;
   opts: string[][]; recent: string[]; canUndo: boolean; canRedo: boolean; pending: boolean; commitMs: number; checkUpdates?: boolean;
   classic?: Classic | null;
 }

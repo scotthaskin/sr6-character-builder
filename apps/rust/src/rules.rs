@@ -1107,7 +1107,7 @@ fn mundane_plan(ch: &V) -> (Vec<String>, bool, bool) {
         let x = &ch["skills"][sk["name"].s()];
         if n(&x["pts"]).truthy() || n(&x["karma"]).truthy() || n(&x["set"]).truthy() || x["spec"].truthy() { out.push(format!("{} skill", sk["name"].py())); }
     }
-    if n(&ch["initiation"]).truthy() { out.push(format!("Initiation / submersion grade {}", fmt_num(&n(&ch["initiation"])))); }
+    if n(&ch["initiation"]).truthy() { out.push(format!("{} grade {}", if ch["magic_type"].s() == "Technomancer" { "Submersion" } else { "Initiation" }, fmt_num(&n(&ch["initiation"])))); }
     for k in ["positive", "negative"] {
         for q in ch[k].l() { if qual_needs_unmet(q["name"].s(), "Mundane").is_some() { out.push(format!("Quality: {}", q["name"].py())); } }
     }
@@ -2740,6 +2740,16 @@ pub fn example_character() -> V {
 }
 
 /// Data lists for the pages
+/// actions in a combat round (Core p.40): 1 Major and 1 Minor, plus 1 more Minor per Initiative die; a Major can be used for a Minor,
+/// 4 Minors for a Major. Returns "1 Major + N Minor".
+pub fn combat_actions(dice: i64) -> String { format!("1 Major + {} Minor", 1 + dice) }
+/// the hover text for combat_actions(): how it was worked out
+pub fn combat_actions_how(dice: i64, what: &str) -> String {
+    format!("Actions per combat round (Core p.40): 1 Major + 1 Minor, plus 1 Minor per Initiative die\n{what}: {dice}D6 = 1 Major + 1 + {dice} = {} Minor\n\
+             A Major Action can be used as a Minor one; 4 Minor Actions can be used as a Major one.", 1 + dice)
+}
+/// the character's physical Initiative dice: 1D6 plus ware / adept powers, never more than 5D6
+pub fn init_dice(r: &V) -> i64 { (1 + n(&r["gear_init"]).int() + n(&r["power_init"]).int()).min(5) }
 pub fn magic_types() -> Vec<String> { strs(&data().data["magic_types"]) }
 pub fn adv_types() -> Vec<String> { strs(&data().data["adv_types"]) }
 /// knowledge skill name suggestions (Core p.99 examples), A-Z

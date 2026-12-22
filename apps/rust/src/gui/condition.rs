@@ -52,7 +52,7 @@ pub fn take(ch: &mut V, r: &V, amount: i64, physical: bool) {
 }
 
 /// set one of the character's tracks (the "condition" entry is made on first use, so opening the page changes nothing)
-fn set_c(ch: &mut V, k: &str, v: impl Into<V>) {
+pub(crate) fn set_c(ch: &mut V, k: &str, v: impl Into<V>) {
     if !ch["condition"].is_dict() { ch.set("condition", V::dict()); }
     ch["condition"].set(k, v);
 }
@@ -111,6 +111,13 @@ pub fn page(app: &mut App, ui: &mut Ui) {
             ui.strong("Wound modifier:");
             ui.colored(if pen > 0 { format!("-{pen}") } else { "0".into() }, if pen > 0 { WARN_FG } else { OK_FG }, true);
             ui.hint(&how);
+        });
+        // the actions each combat round (Core p.40; user's request, Dec 2026); wounds don't change them
+        let d = rules::init_dice(&r);
+        ui.horizontal(|ui| {
+            ui.strong("Actions per combat round:");
+            ui.strong(rules::combat_actions(d)).tip(&rules::combat_actions_how(d, "Initiative"));
+            ui.hint(&format!("({d}D6 Initiative; 4 Minor can be used as 1 Major)"));
         });
         let editor = app.ch["condition"]["pain_editor"].truthy();
         let state = if om > 0 && o >= om { Some("Dead (Overflow full)") }

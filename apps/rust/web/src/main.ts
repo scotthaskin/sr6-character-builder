@@ -18,6 +18,10 @@ function drawList(v: View): void {
   const page = document.getElementById("page")!;
   patch(page, [h("div", { cls: "blocks", key: `p${v.page}` }, blocksNode(v.blocks, 0))]);
   if (shownPage !== v.page) { shownPage = v.page; document.getElementById("page-scroll")!.scrollTo(0, 0); }
+  // career mode: the right-hand panel beside every page (Karma, nuyen, condition, combat, attributes)
+  const side = document.getElementById("std-side")!;
+  side.hidden = !v.side;
+  patch(side, v.side ? [h("div", { cls: "blocks", key: "side" }, blocksNode(v.side, 2))] : []);
   // a cell to bring into view once (e.g. gear just bought)
   page.querySelector(".reveal")?.scrollIntoView({ block: "center", inline: "nearest" });
 }
