@@ -2567,3 +2567,118 @@ fn career_side_panel() {
     let ui = app.page_pass(None);
     assert!(ui.blocks.iter().flat_map(|b| &b.cols).flat_map(|c| &c.panels).flat_map(|p| &p.items).flat_map(|i| &i.cells).any(|c| c.text.starts_with("■■■ □")));
 }
+
+/// powers bought for one attribute or skill offer a list: Attribute Boost the Physical attributes, Improved Ability the combat /
+/// other skills
+#[test]
+fn power_detail_lists() {
+    setup();
+    assert_eq!(pages::power_choices("Attribute Boost (Attribute)", 1).unwrap(), vec!["Body", "Agility", "Reaction", "Strength"]);
+    let c = pages::power_choices("Improved Ability (Combat skill)", 1).unwrap();
+    assert_eq!(c, vec!["Close Combat", "Exotic Weapons", "Firearms"]);
+    let o = pages::power_choices("Improved Ability (Other skill)", 1).unwrap();
+    assert!(o.contains(&"Athletics".to_string()) && o.contains(&"Sorcery".to_string()) && !o.contains(&"Firearms".to_string()));
+    assert!(pages::power_choices("Killing Hands", 1).is_none());
+    assert_eq!(pages::power_choices("Improved Mental Attribute", 1).unwrap(), vec!["Willpower", "Logic", "Intuition", "Charisma"]);
+    assert_eq!(pages::power_choices("Power Throw", 2).unwrap(), vec!["+2 DV, +0 AR", "+1 DV, +2 AR", "+0 DV, +4 AR"]);
+    assert_eq!(pages::power_choices("Elemental Missile (Element) (Weapon)", 1).unwrap().len(), 36);
+    // every power is either given a list or takes nothing
+    let with: Vec<String> = rules::data().power.keys().into_iter().filter(|x| pages::power_choices(x, 1).is_some()).collect();
+    assert_eq!(with.len(), 12, "{with:?}");
+    let mut app = App::new(None);
+    app.ch = rules::example_character();
+    app.ch["magic_type"] = V::from("Adept");
+    app.ch["magic"]["powers"].push(crate::d! {"name" => "Improved Ability (Combat skill)", "detail" => "", "level" => 1});
+    app.after_change();
+    app.page = 5;
+    let ui = app.page_pass(None);
+    let cells: Vec<_> = ui.blocks.iter().flat_map(|b| &b.cols).flat_map(|c| &c.panels).flat_map(|p| &p.items).flat_map(|i| &i.cells).collect();
+    assert!(cells.iter().any(|c| c.kind == crate::gui::ui::K_COMBO && c.opts.iter().any(|o| o == "Exotic Weapons")), "a dropdown on the Magic page");
+}
+
+/// the Magic page hides what the Magic / Resonance type can't use; anything already entered stays, with a note, so it can be removed
+#[test]
+fn magic_page_hides_what_the_type_cant_use() {
+    setup();
+    let texts = |app: &mut App| -> Vec<String> { app.page = 5; let ui = app.page_pass(None);
+        ui.blocks.iter().flat_map(|b| &b.cols).flat_map(|c| &c.panels).flat_map(|p| &p.items).flat_map(|i| &i.cells).map(|c| c.text.clone()).collect() };
+    let mut app = App::new(None);
+    app.ch = rules::new_character();
+    let all = texts(&mut app);          // no type yet: everything
+    for t in ["Spells", "Adept powers", "Complex forms", "Tradition (magicians)", "Fading pool (WIL + LOG)", "Mystic adept: Magic put into powers", "Add spells…"] { assert!(all.contains(&t.to_string()), "{t}"); }
+    app.ch["magic_type"] = V::from("Adept"); app.after_change();
+    let t = texts(&mut app);
+    for x in ["Adept powers", "Add adept powers…", "Mentor spirit"] { assert!(t.contains(&x.to_string()), "adept: {x}"); }
+    for x in ["Spells", "Add spells…", "Complex forms", "Tradition (magicians)", "Drain pool (WIL + tradition attr.)", "Fading pool (WIL + LOG)", "Mystic adept: Magic put into powers"] {
+        assert!(!t.contains(&x.to_string()), "adept: {x}");
+    }
+    // a spell left from before: the table stays, with a note and no Add button
+    app.ch["magic"]["spells"].push(V::from("Manabolt")); app.after_change();
+    let t = texts(&mut app);
+    assert!(t.contains(&"Spells".to_string()) && t.contains(&"Manabolt".to_string()) && !t.contains(&"Add spells…".to_string()));
+    assert!(t.iter().any(|x| x == "An Adept can't use spells: remove them."));
+    app.ch["magic_type"] = V::from("Technomancer"); app.ch["magic"]["spells"] = V::List(vec![]); app.after_change();
+    let t = texts(&mut app);
+    assert!(t.contains(&"Complex forms".to_string()) && t.contains(&"Fading pool (WIL + LOG)".to_string()));
+    assert!(!t.contains(&"Adept powers".to_string()) && !t.contains(&"Mentor spirit".to_string()) && !t.contains(&"Spells".to_string()));
+    app.ch["magic_type"] = V::from("Mystic Adept"); app.after_change();
+    let t = texts(&mut app);
+    for x in ["Spells", "Adept powers", "Mystic adept: Magic put into powers", "Tradition (magicians)"] { assert!(t.contains(&x.to_string()), "mystic: {x}"); }
+    assert!(!t.contains(&"Complex forms".to_string()));
+}
+
+/// Martial Arts has its own page, listed right after Contacts; the other pages keep their numbers
+#[test]
+fn martial_arts_page() {
+    setup();
+    let mut app = App::new(None);
+    app.ch = rules::example_character();
+    app.after_change();
+    let nav: Vec<String> = app.view()["nav"].as_array().unwrap().iter().map(|n| n["text"].as_str().unwrap().to_string()).collect();
+    let k = nav.iter().position(|t| t == "Contacts").unwrap();
+    assert_eq!(nav[k + 1], "Martial Arts");
+    assert_eq!(PAGES[4], "Contacts"); assert_eq!(PAGES[6], "Gear");
+    let texts = |app: &mut App, p: usize| -> Vec<String> { app.page = p; app.page_pass(None).cells().iter().map(|c| c.text.clone()).collect() };
+    let c = texts(&mut app, 4);
+    assert!(!c.iter().any(|t| t == "Martial Arts" || t == "Add martial art style"), "not on the Contacts page");
+    app.menu(&format!("page:{MARTIAL_PAGE}"));
+    assert_eq!(app.page, MARTIAL_PAGE);
+    let m = texts(&mut app, MARTIAL_PAGE);
+    assert!(m.iter().any(|t| t == "Martial Arts") && m.iter().any(|t| t == "Add martial art style"));
+}
+
+/// Lifestyle has its own page after Gear: several lifestyles, a location each; the cost adds up; the first one is mirrored into the
+/// single lifestyle fields; older files' one lifestyle is read as a row
+#[test]
+fn lifestyles_page() {
+    setup();
+    let mut app = App::new(None);
+    app.ch = rules::example_character();          // one lifestyle, the older way
+    app.after_change();
+    let nav: Vec<String> = app.view()["nav"].as_array().unwrap().iter().map(|n| n["text"].as_str().unwrap().to_string()).collect();
+    let k = nav.iter().position(|t| t == "Gear").unwrap();
+    assert_eq!(nav[k + 1], "Lifestyle");
+    let one = app.r["nuyen"]["lifestyle"].clone();
+    assert_eq!(rules::lifestyles(&app.ch).len(), 1);
+    app.page = 6;
+    assert!(!app.page_pass(None).cells().iter().any(|c| c.text == "Months prepaid:"), "not on the Gear page");
+    app.page = LIFESTYLE_PAGE;
+    let ui = app.page_pass(None);
+    let add = ui.cells().iter().find(|c| c.text == "Add lifestyle").unwrap().id;
+    app.event(Ev::Click(add)); app.view();
+    let mut ls = rules::lifestyles(&app.ch);
+    assert_eq!(ls.len(), 2);
+    ls[1].set("name", "Low (10 LP)"); ls[1].set("months", 2); ls[1].set("location", "Hamburg");
+    ls[0].set("location", "Seattle, Redmond");
+    pages::set_lifestyles(&mut app.ch, ls);
+    app.after_change();
+    assert_eq!(app.r["nuyen"]["lifestyle"], &one + 4000);
+    assert_eq!(app.ch["lifestyle"], app.ch["lifestyles"][0]["name"]);
+    assert_eq!(app.r["lifestyles"][1]["location"].s(), "Hamburg");
+    assert_eq!(rules::compute(&app.ch)["checks"][22][1].s(), "OK");
+    let sheet = crate::sheet::html_sheet(&app.ch, &app.r, "x");
+    assert!(sheet.contains("Hamburg") && sheet.contains("Seattle, Redmond"));
+    // a row without months fails the creation check
+    let mut ls = rules::lifestyles(&app.ch); ls[1].set("months", 0); pages::set_lifestyles(&mut app.ch, ls); app.after_change();
+    assert_eq!(app.r["checks"][22][1].s(), "Prepay at least 1 month");
+}

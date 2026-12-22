@@ -164,11 +164,12 @@ pub fn export(ch: &V, r: &V) -> V {
         items.push(d! {"name" => format!("Fake license: {}", lic["name"].py()), "rating" => "", "count" => 1, "type" => "ID", "subType" => "", "page" => "",
             "description" => format!("On SIN {}", lic["sin"].py()), "accessories" => V::list()});
     }
-    let mut lifestyles = V::list();          // lifestyle: on the first fake SIN; without one, a gear row
-    if ch["lifestyle"].truthy() {
-        let months = rules::fmt_num(&n(&ch["months"]));
-        if sins.len() > 0 { lifestyles.push(d! {"customName" => ch["lifestyle"].clone(), "name" => ch["lifestyle"].clone(), "paidMonths" => months.as_str(), "sin" => sins[0]["name"].clone()}); }
-        else { items.push(d! {"name" => format!("Lifestyle: {}", ch["lifestyle"].py()), "rating" => "", "count" => 1, "type" => "Lifestyle", "subType" => "", "page" => "",
+    let mut lifestyles = V::list();          // lifestyles: on the first fake SIN; without one, gear rows; the location in the custom name
+    for l in rules::lifestyles(ch).iter().filter(|l| l["name"].truthy()) {
+        let months = rules::fmt_num(&n(&l["months"]));
+        let custom = if l["location"].truthy() { format!("{} ({})", l["name"].py(), l["location"].py()) } else { l["name"].py() };
+        if sins.len() > 0 { lifestyles.push(d! {"customName" => custom.as_str(), "name" => l["name"].clone(), "paidMonths" => months.as_str(), "sin" => sins[0]["name"].clone()}); }
+        else { items.push(d! {"name" => format!("Lifestyle: {custom}"), "rating" => "", "count" => 1, "type" => "Lifestyle", "subType" => "", "page" => "",
                               "description" => format!("{months} month(s) prepaid"), "accessories" => V::list()}); }
     }
     let spells = V::List(r["spells"].l().iter().map(|s| {          // magic / resonance

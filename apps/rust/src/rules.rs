@@ -2111,7 +2111,16 @@ pub fn compute(ch0: &V) -> V {
     r.set("karma", kk.clone());
 
     // ---------- nuyen ----------
-    let life = dt.lifestyle.get_or(ch["lifestyle"].s(), V::Int(0)) * n(&ch["months"]);
+    // every lifestyle's monthly cost x months prepaid (one lifestyle: as the spreadsheet)
+    let mut life = V::Int(0);
+    let mut lrows = V::list();
+    for l in lifestyles(&ch) {
+        let monthly = dt.lifestyle.get_or(l["name"].s(), V::Int(0));
+        let total = &monthly * n(&l["months"]);
+        life = &life + &total;
+        lrows.push(d! {"name" => l["name"].clone(), "months" => n(&l["months"]), "location" => l["location"].clone(), "monthly" => monthly, "total" => total});
+    }
+    r.set("lifestyles", lrows);
     let rate = if in_debt { 5000 } else { 2000 };          // Core p.66 (In Debt: 5,000¥)
     r.set("karma_nuyen_rate", rate);
     let mut nu = d! {"resources" => gives["resources"].clone(), "from_karma" => &k2n * rate, "gear" => r["gear_cost"].clone(), "lifestyle" => life};
@@ -2160,7 +2169,8 @@ pub fn compute(ch0: &V) -> V {
     let mut show = |key: &str, label: &str, val: String| if gm_on(&ch, key) { gshow.push(l![label, val]); };
     let (body, str_) = (av("Body"), av("Strength"));
     show("bleeding", "Bleeding threshold", format!("Bleeding when one hit does more than {} Physical boxes (Body)", fmt_num(&body)));
-    let ls = ch["lifestyle"].s().split(' ').next().unwrap_or("").to_string();
+    let first = lifestyles(&ch).first().map(|l| l["name"].py()).unwrap_or_default();          // the first (main) lifestyle
+    let ls = first.split(' ').next().unwrap_or("").to_string();
     let heal = match ls.as_str() { "Street" => Some(-2), "Squatter" => Some(-1), "Low" => Some(0), "Middle" => Some(2), "High" => Some(4), "Luxury" => Some(6), _ => None };
     show("lifestyle_healing", "Healing modifier (lifestyle)", match heal {
         Some(h) => format!("{}{h} dice on healing tests ({ls} lifestyle)", if h > 0 { "+" } else { "" }), None => "No lifestyle chosen".into() });
@@ -2227,8 +2237,11 @@ pub fn compute(ch0: &V) -> V {
         ("Initiation / submersion".into(), r["init_status"].py()),
         ("Missions limits (if Missions play)".into(), if ms_over { "See Missions".into() } else { "OK".into() }),
         // user's choice (Nov 2026): a lifestyle with at least 1 month prepaid at creation (kept last: pages read checks by position)
-        ("Lifestyle (at least 1 month)".into(), if fin { "OK".into() } else if ch["lifestyle"].py().is_empty() { "No lifestyle".into() }
-                                                 else if n(&ch["months"]) < 1 { "Prepay at least 1 month".into() } else { "OK".into() })];
+        ("Lifestyle (at least 1 month)".into(), {
+            let ls = lifestyles(&ch);
+            if fin { "OK".into() } else if ls.iter().all(|l| l["name"].py().is_empty()) { "No lifestyle".into() }
+            else if ls.iter().any(|l| l["name"].py().is_empty()) { "A lifestyle row has no lifestyle chosen".into() }
+            else if ls.iter().any(|l| n(&l["months"]) < 1) { "Prepay at least 1 month".into() } else { "OK".into() } })];
     if fin && !ch["career"]["carry_karma"].blank() {
         for c in checks.iter_mut() { if ["Karma", "Nuyen", "Qualities (max 6)", "Net quality bonus ≤ 20"].contains(&c.0.as_str()) { c.1 = "OK".into(); } }
     }
@@ -2750,6 +2763,12 @@ pub fn combat_actions_how(dice: i64, what: &str) -> String {
 }
 /// the character's physical Initiative dice: 1D6 plus ware / adept powers, never more than 5D6
 pub fn init_dice(r: &V) -> i64 { (1 + n(&r["gear_init"]).int() + n(&r["power_init"]).int()).min(5) }
+/// the character's lifestyles (user's request, Dec 2026: several, each with a location): ch["lifestyles"] = [{name, months, location}];
+/// an older file, and the spreadsheet (one lifestyle cell), have only ch["lifestyle"] / ch["months"]: read as one entry
+pub fn lifestyles(ch: &V) -> Vec<V> {
+    if ch["lifestyles"].is_list() { return ch["lifestyles"].l().to_vec(); }
+    if ch["lifestyle"].truthy() || n(&ch["months"]).truthy() { vec![d! {"name" => ch["lifestyle"].clone(), "months" => ch["months"].clone(), "location" => ""}] } else { vec![] }
+}
 pub fn magic_types() -> Vec<String> { strs(&data().data["magic_types"]) }
 pub fn adv_types() -> Vec<String> { strs(&data().data["adv_types"]) }
 /// knowledge skill name suggestions (Core p.99 examples), A-Z

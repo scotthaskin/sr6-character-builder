@@ -141,21 +141,12 @@ fn street(app: &mut App, ui: &mut Ui) {
 }
 
 fn lifestyle(app: &mut App, ui: &mut Ui) {
+    // the Lifestyle page's list (several lifestyles, a location each), then what the first one is
+    pages::lifestyle_page(app, ui);
     let dt = rules::data();
-    let r = app.r.clone();
-    let career = app.career();
-    ui.group_t("Lifestyle", |ui| ui.grid(false, |ui| {
-        ui.label("Lifestyle");
-        let lifes = app.az(&[vec![String::new()], dt.data["lifestyles"].l().iter().map(|l| l["name"].py()).collect()].concat());
-        combo_edit(ui, "life", &mut app.ch["lifestyle"], &lifes, 260.0);
-        ui.end_row();
-        ui.label("Months prepaid"); int(ui, &mut app.ch["months"], 0, 120, false); ui.end_row();
-        ui.label("Cost"); ui.strong(money(&r["nuyen"]["lifestyle"])); ui.end_row();
-        if !career { ui.label("At creation"); ui.status(r["checks"][22][1].s()); ui.end_row(); }
-    }));
-    let life = app.ch["lifestyle"].py();
+    let life = rules::lifestyles(&app.ch).first().map(|l| l["name"].py()).unwrap_or_default();
     if let Some(l) = dt.data["lifestyles"].l().iter().find(|l| l["name"].py() == life) {
-        ui.group_t("About this lifestyle", |ui| ui.grid(false, |ui| {
+        ui.group_t("About the main lifestyle", |ui| ui.grid(false, |ui| {
             for (k, v) in l.d().unwrap().iter() {
                 if k == "name" || v.is_none() || v.py().is_empty() { continue; }
                 ui.label(k); ui.label(if k == "cost" { money(v) } else { v.py() }); ui.end_row();
@@ -440,7 +431,7 @@ fn draw_side(app: &mut App, ui: &mut Ui) {
 pub fn view_extra(app: &App, side: Option<&Vec<ui::Block>>) -> serde_json::Value {
     let r = &app.r;
     let tabs: Vec<serde_json::Value> = TABS.iter().enumerate().filter(|(i, _)| tab_shown(app, *i))
-        .map(|(i, (t, p))| serde_json::json!({"text": t, "i": i, "bad": pages::issues(*p, r)})).collect();
+        .map(|(i, (t, p))| serde_json::json!({"text": t, "i": i, "bad": pages::issues(*p, r) || (*t == "Street Gear" && pages::issues(LIFESTYLE_PAGE, r))})).collect();          // its Lifestyle sub-tab
     let (k, nu) = if app.career() { (r["career"]["karma"]["available"].clone(), r["career"]["nuyen"]["balance"].clone()) }
                   else { (r["karma"]["remaining"].clone(), r["nuyen"]["remaining"].clone()) };
     serde_json::json!({

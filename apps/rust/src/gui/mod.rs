@@ -34,11 +34,18 @@ pub const COMMIT_DELAY: Duration = Duration::from_millis(700);
 pub const WORK_RATE: i64 = 2000;          // Shadowrun Missions Guide v2.4 p.20: 1 Karma <-> 2,000¥
 /// the pages listed in the navigation and the Go menu: the last one (Generate Character, in progress) is hidden for now
 /// (user's request, Dec 2026: hidden, not removed)
-pub const SHOWN_PAGES: usize = 13;
+pub const SHOWN_PAGES: usize = 15;          // pages listed (all but the Generate page)
 /// the Magic & Resonance page (index in PAGES); not shown for a Mundane (user's request, Dec 2026)
 pub const MAGIC_PAGE: usize = 5;
-pub const PAGES: [&str; 14] = ["Identity & Priorities", "Attributes", "Skills", "Qualities", "Contacts & Martial Arts", "Magic & Resonance",
-                               "Gear & Lifestyle", "Advanced Options", "Summary & Validation", "Career", "Matrix", "Condition", "Character Sheet", "Generate Character"];
+pub const PAGES: [&str; 16] = ["Identity & Priorities", "Attributes", "Skills", "Qualities", "Contacts", "Magic & Resonance",
+                               "Gear", "Advanced Options", "Summary & Validation", "Career", "Matrix", "Condition", "Character Sheet", "Martial Arts", "Lifestyle", "Generate Character"];
+/// the Martial Arts page (index in PAGES; user's request, Dec 2026: its own page, listed after Contacts). Added at the end so the
+/// other pages keep their numbers (and Ctrl+number shortcuts)
+pub const MARTIAL_PAGE: usize = 13;
+/// the order of the pages in the navigation and the Go menu
+/// the Lifestyle page (user's request, Dec 2026: its own page after Gear), added at the end like Martial Arts
+pub const LIFESTYLE_PAGE: usize = 14;
+pub const NAV_ORDER: [usize; 15] = [0, 1, 2, 3, 4, MARTIAL_PAGE, 5, 6, LIFESTYLE_PAGE, 7, 8, 9, 10, 11, 12];
 pub const DLG_BASE: i32 = 1_000_000;          // dialog widget ids start here (page widgets below)
 pub const SIDE_BASE: i32 = 2_000_000;          // the career side panel's widget ids (side.rs)
 
@@ -708,7 +715,7 @@ impl App {
 
     /// everything the window shows, as JSON for the front end
     /// a page listed in the navigation / Go menu: not the hidden Generate page, nor Magic & Resonance for a Mundane
-    pub fn page_shown(&self, k: usize) -> bool { k < SHOWN_PAGES && !(k == MAGIC_PAGE && self.ch["magic_type"].s() == "Mundane") }
+    pub fn page_shown(&self, k: usize) -> bool { NAV_ORDER.contains(&k) && !(k == MAGIC_PAGE && self.ch["magic_type"].s() == "Mundane") }
     pub fn view(&mut self) -> serde_json::Value {
         if self.page == MAGIC_PAGE && !self.page_shown(MAGIC_PAGE) { self.page = 0; }          // became Mundane (or opened one) there
         use serde_json::json;
@@ -733,7 +740,7 @@ impl App {
         if self.ch["method"].s() == "Point Buy" { right.push(format!("CP {}/100", num(&r["cp_total"]))); }
         let dash = |v: &V| if v.truthy() { v.py() } else { rules::DASH.to_string() };
         let name = format!("{}  ·  {}  ·  {}", if self.ch["name"].truthy() { self.ch["name"].py() } else { "Unnamed runner".into() }, dash(&self.ch["metatype"]), dash(&self.ch["magic_type"]));
-        let nav: Vec<serde_json::Value> = PAGES.iter().enumerate().filter(|(i, _)| self.page_shown(*i)).map(|(i, p)| json!({"text": p, "p": i, "bad": pages::issues(i, r)})).collect();
+        let nav: Vec<serde_json::Value> = NAV_ORDER.iter().copied().filter(|&i| self.page_shown(i)).map(|i| json!({"text": PAGES[i], "p": i, "bad": pages::issues(i, r)})).collect();
         let status_msg = match self.status_at { Some(t) if t.elapsed() < Duration::from_secs(5) => self.status_msg.clone(), _ => String::new() };
         let mut cside = if self.classic { Some(classic::side(self)) } else { None };
         if let Some(sd) = &mut cside { ui::intern_opts(&mut sd.blocks, &mut table, &mut index); }

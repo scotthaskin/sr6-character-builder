@@ -304,15 +304,13 @@ pub fn export(ch: &V, r: &V) -> V {
     }
     // ---- SINs (fake SIN rating -> the system's SIN quality), licenses in the SIN's description
     for x in sin_items(&sins, &licenses, &mut notes_extra) { items.push(x); }
-    // ---- lifestyle (on the first SIN)
-    if ch["lifestyle"].truthy() {
-        let lname = ch["lifestyle"].py();
+    // ---- lifestyles (on the first SIN); the location in the item's name
+    for l in r["lifestyles"].l().iter().filter(|l| l["name"].truthy()) {
+        let lname = l["name"].py();
         let key = LIFESTYLES.iter().find(|k| lname.to_lowercase().split(|c: char| !c.is_alphabetic()).any(|w| w == **k)).copied().unwrap_or("middle");
-        let months = n(&ch["months"]);
-        let total = &r["nuyen"]["lifestyle"];
-        let monthly = if months > 0 && total.truthy() { V::Int((total.num() / months.num()).round() as i64) } else { V::Int(0) };
         let first_sin = sins.first().map(|x| x.0.clone()).unwrap_or_default();
-        items.push(item(&lname, "lifestyle", d! {"type" => key, "paid" => months, "cost" => monthly, "sin" => first_sin}));
+        let shown = if l["location"].truthy() { format!("{lname} ({})", l["location"].py()) } else { lname.clone() };
+        items.push(item(&shown, "lifestyle", d! {"type" => key, "paid" => l["months"].clone(), "cost" => l["monthly"].clone(), "sin" => first_sin}));
     }
     // ---- spells, adept powers, complex forms
     for sp in r["spells"].l() {

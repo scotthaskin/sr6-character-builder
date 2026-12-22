@@ -8,7 +8,7 @@ use std::rc::Rc;
 pub fn show(app: &mut App, ui: &mut Ui) {
     match app.page {
         0 => identity(app, ui), 1 => attributes(app, ui), 2 => skills(app, ui), 3 => qualities(app, ui), 4 => contacts(app, ui),
-        5 => magic(app, ui), 6 => gear(app, ui), 7 => extras(app, ui), 8 => summary(app, ui), 9 => career(app, ui), 10 => super::matrix::page(app, ui), 11 => super::condition::page(app, ui), 12 => sheet_page(app, ui), _ => super::generate::page(app, ui),
+        5 => magic(app, ui), 6 => gear(app, ui), 7 => extras(app, ui), 8 => summary(app, ui), 9 => career(app, ui), 10 => super::matrix::page(app, ui), 11 => super::condition::page(app, ui), 12 => sheet_page(app, ui), 13 => martial_arts(app, ui), 14 => lifestyle_page(app, ui), _ => super::generate::page(app, ui),
     }
     if let Some(k) = app.st.undo_req.take() { app.undo_purchase(&k); }          // after drawing: it changes the character
 }
@@ -39,7 +39,7 @@ pub fn issues(page: usize, r: &V) -> bool {
     let any = |ix: &[usize]| ix.iter().any(|&i| chk(r, i) != "OK");
     match page {
         0 => any(&[0]), 1 => any(&[1, 2, 3, 4]), 2 => any(&[5, 6, 7, 8, 9]), 3 => any(&[10, 11, 12]), 4 => any(&[13]), 5 => any(&[18]),
-        6 => any(&[17, 22]) || r["nuyen_status"].s() != "OK", 7 => any(&[19, 20, 21]), 8 => !r["legal"].truthy(),
+        6 => any(&[17]) || r["nuyen_status"].s() != "OK", 14 => any(&[22]), 7 => any(&[19, 20, 21]), 8 => !r["legal"].truthy(),
         9 => r["career"]["finished"].truthy() && (r["career"]["karma_status"].s() != "OK" || r["career"]["nuyen_status"].s() != "OK"
              || r["career"]["karma_rows"].l().iter().any(|x| !(x["status"].s() == "OK" || x["status"].s().is_empty()))),
         _ => false,
@@ -773,12 +773,11 @@ pub fn picked(app: &mut App, target: PickFor, names: Vec<String>) {
     }
 }
 
-// ============================================================================================== Contacts & Martial Arts
+// ============================================================================================== Contacts
 pub(crate) fn contacts(app: &mut App, ui: &mut Ui) {
+    if app.st.part == 1 { martial_arts(app, ui); return; }          // the classic interface draws the contacts as cards (part 1: martial arts only)
     let r = app.r.clone();
-    let dt = rules::data();
     let career = app.career();
-    if app.st.part != 1 {          // the classic interface draws the contacts as cards (part 1: martial arts only)
     ui.heading("Contacts");
     ui.hint(if career { "Contacts are earned and improved in play. Every contact needs a name, a role, and Connection and Loyalty of at least 1." }
             else { "Spend all Charisma × 6 contact points at creation (Core p.67): Connection + Loyalty = points, neither rating above Charisma. Every contact needs a name, a role, and Connection and Loyalty of at least 1." });
@@ -805,9 +804,14 @@ pub(crate) fn contacts(app: &mut App, ui: &mut Ui) {
         if !career { ui.label(format!("Points used / available: {} / {}", num(&r["contact_pts"]), num(&r["contact_avail"]))); }
         ui.status(chk(&r, 13));
     });
-    ui.separator();
-    }
-    ui.heading("Martial arts");
+}
+
+// ============================================================================================== Martial Arts
+/// the Martial Arts page (its own page since Dec 2026, user's request; it shared the Contacts page before)
+pub(crate) fn martial_arts(app: &mut App, ui: &mut Ui) {
+    let r = app.r.clone();
+    let dt = rules::data();
+    ui.heading("Martial Arts");
     undo_spend(app, ui, "karma");
     ui.hint(&format!("Firing Squad p.97-103, Deadly Arts p.48. A style costs {} Karma including its signature technique; each further technique {} Karma.",
                       dt.data["ma_style_karma"].py(), dt.data["ma_tech_karma"].py()));
@@ -850,6 +854,42 @@ pub(crate) fn spell_detail(s: &V) -> String {
             if s["damage"].truthy() { format!(" · Damage {}", s["damage"].py()) } else { String::new() }, s["src"].py())
         + &book_html(&s["src"].py(), &s["page"].py(), &s["name"].py())
 }
+/// the combat skills, for Improved Ability (Combat skill) (Core p.92-97: the weapon skills; our reading, the power's text
+/// doesn't list them)
+pub const COMBAT_SKILLS: [&str; 3] = ["Close Combat", "Exotic Weapons", "Firearms"];
+/// the elemental damage types (Core p.109-110), for the Elemental powers (Street Wyrd p.79-80)
+pub const ELEMENTS: [&str; 4] = ["Chemical", "Cold", "Electricity", "Fire"];
+/// the choices for a power bought for one attribute, skill, sense, element or status (user's request, Dec 2026; each from the
+/// power's text); None = the power takes no detail (the Detail box is greyed out). `level` = the power's level (Power Throw)
+pub fn power_choices(name: &str, level: i64) -> Option<Vec<String>> {
+    let v = |xs: &[&str]| -> Vec<String> { xs.iter().map(|x| x.to_string()).collect() };
+    let skills = || rules::data().skills.l().iter().map(|x| x["name"].py()).collect::<Vec<String>>();
+    const PHYSICAL: [&str; 4] = ["Body", "Agility", "Reaction", "Strength"];
+    const MENTAL: [&str; 4] = ["Willpower", "Logic", "Intuition", "Charisma"];
+    Some(match name {
+        // Core p.156-158
+        "Attribute Boost (Attribute)" | "Improved Physical Attribute" => v(&PHYSICAL),
+        "Improved Ability (Combat skill)" => skills().into_iter().filter(|x| COMBAT_SKILLS.contains(&x.as_str())).collect(),
+        "Improved Ability (Other skill)" => skills().into_iter().filter(|x| !COMBAT_SKILLS.contains(&x.as_str())).collect(),
+        "Improved Sense" => v(&["Sight", "Hearing", "Touch", "Taste", "Smell"]),
+        // Street Wyrd p.77-83
+        "Attribute Boost: Mental" | "Improved Mental Attribute" => v(&MENTAL),
+        "Elemental Strike (Element)" | "Elemental Weapon (Element)" => v(&ELEMENTS),
+        "Elemental Missile (Element) (Weapon)" => {          // one element and one kind of ranged attack
+            let kinds = ["Thrown Weapons", "Projectile Weapons", "Firearms: Automatics", "Firearms: Longarms", "Firearms: Pistols", "Firearms: Rifles",
+                         "Firearms: Shotguns", "Exotic Weapons (one specialization)", "Engineering: Gunnery"];
+            ELEMENTS.iter().flat_map(|e| kins(e, &kinds)).collect()
+        }
+        "Power Throw" => {          // each level +1 DV or +2 Attack Rating, chosen when bought
+            let l = level.max(1);
+            (0..=l).rev().map(|dv| format!("+{dv} DV, +{} AR", 2 * (l - dv))).collect()
+        }
+        // Smooth Operations p.44 (the social statuses), p.55
+        "Pheromone Control" => v(&["Ace in the Hand", "Fish Out of Water", "Follower", "Misdirected", "Smitten", "Suckered"]),
+        _ => return None,
+    })
+}
+fn kins(e: &str, kinds: &[&str]) -> Vec<String> { kinds.iter().map(|k| format!("{e} · {k}")).collect() }
 pub(crate) fn power_detail(p: &V) -> String {
     let mut extra = String::new();
     if p["battr"].truthy() { extra = format!(" · +{} {} per level", p["bonus"].py(), if p["battr"].s() == "DETAIL" { "chosen attribute".into() } else { p["battr"].py() }); }
@@ -897,6 +937,18 @@ fn magic_priority_e(app: &mut App) {
     app.ch["priorities"].set("magic", "E");
 }
 
+/// what a Magic / Resonance type can use on the Magic page (user's request, Dec 2026): (spells, tradition and drain; adept powers;
+/// complex forms and fading; Magic put into powers; mentor spirit). No type chosen yet: everything.
+pub fn magic_uses(mt: &str) -> (bool, bool, bool, bool, bool) {
+    match mt {
+        "Full Magician" | "Aspected Magician" => (true, false, false, false, true),
+        "Adept" => (false, true, false, false, true),
+        "Mystic Adept" => (true, true, false, true, true),
+        "Technomancer" => (false, false, true, false, false),
+        "Mundane" => (false, false, false, false, false),
+        _ => (true, true, true, true, true),
+    }
+}
 pub(crate) fn magic(app: &mut App, ui: &mut Ui) {
     let r = app.r.clone();
     let dt = rules::data();
@@ -906,6 +958,11 @@ pub(crate) fn magic(app: &mut App, ui: &mut Ui) {
     if career { ui.hint("In play, a new spell, ritual or complex form costs 5 Karma (Core p.69): add it here and log it on the Career page's Karma log."); }
     // a Mundane has no magic or resonance: everything here is greyed out (user's request Dec 2026)
     let mundane = app.ch["magic_type"].s() == "Mundane";
+    // what the type can't use is hidden; anything already entered there stays shown so it can be removed
+    let mt = app.ch["magic_type"].py();
+    let (u_spells, u_powers, u_forms, u_mystic, u_mentor) = if mundane { (true, true, true, true, true) } else { magic_uses(&mt) };
+    let a_mt = format!("{} {mt}", if mt.starts_with(['A', 'E', 'I', 'O', 'U']) { "An" } else { "A" });
+    let cant = |what: &str| format!("{a_mt} can't use {what}: remove them.");
     if mundane { ui.hint("Mundane: no magic or resonance, so nothing on this page applies. Choose another Magic / Resonance type on the Identity page to use it."); }
     ui.enabled(!mundane, |ui| {
     ui.side(|ui| { ui.col(|ui| {
@@ -915,11 +972,20 @@ pub(crate) fn magic(app: &mut App, ui: &mut Ui) {
                 ui.label("Magic / Resonance type"); ui.strong(if app.ch["magic_type"].truthy() { app.ch["magic_type"].py() } else { rules::DASH.into() }); ui.end_row();
                 if !app.career() { ui.label("Priority rating (free picks)"); ui.label(num(&r["magic_priority_rating"])); ui.end_row(); }          // creation only (user's request, Dec 2026)
                 ui.label("Current rating after Essence"); ui.label(num(&r["magic_after_essence"])); ui.end_row();
-                ui.label("Tradition (magicians)"); combo(ui, "trad", &mut app.ch["magic"]["tradition"], &[vec![String::new()], strs(&rules::TRADITIONS)].concat(), 260.0); ui.end_row();
-                ui.label("Drain pool (WIL + tradition attr.)"); ui.label(cell(&r["drain_pool"])); ui.end_row();
-                ui.label("Fading pool (WIL + LOG)"); ui.label(cell(&r["fading_pool"])); ui.end_row();
-                ui.label("Mentor spirit"); text(ui, &mut app.ch["magic"]["mentor"], "if you took the Mentor Spirit quality", 260.0); ui.end_row();
-                ui.label("Mystic adept: Magic put into powers"); int(ui, &mut app.ch["magic"]["mystic_pp"], 0, 12, false); ui.end_row();
+                if u_spells || app.ch["magic"]["tradition"].truthy() {
+                    ui.label("Tradition (magicians)"); combo(ui, "trad", &mut app.ch["magic"]["tradition"], &[vec![String::new()], strs(&rules::TRADITIONS)].concat(), 260.0); ui.end_row();
+                    if !u_spells { ui.label(""); ui.colored(format!("{a_mt} has no tradition: clear it."), BAD_FG, false); ui.end_row(); }
+                }
+                if u_spells { ui.label("Drain pool (WIL + tradition attr.)"); ui.label(cell(&r["drain_pool"])); ui.end_row(); }
+                if u_forms { ui.label("Fading pool (WIL + LOG)"); ui.label(cell(&r["fading_pool"])); ui.end_row(); }
+                if u_mentor || app.ch["magic"]["mentor"].truthy() {
+                    ui.label("Mentor spirit"); text(ui, &mut app.ch["magic"]["mentor"], "if you took the Mentor Spirit quality", 260.0); ui.end_row();
+                    if !u_mentor { ui.label(""); ui.colored(format!("{a_mt} can't have a mentor spirit: clear it."), BAD_FG, false); ui.end_row(); }
+                }
+                if u_mystic || n(&app.ch["magic"]["mystic_pp"]).truthy() {
+                    ui.label("Mystic adept: Magic put into powers"); int(ui, &mut app.ch["magic"]["mystic_pp"], 0, 12, false); ui.end_row();
+                    if !u_mystic { ui.label(""); ui.colored("Only a Mystic Adept puts Magic into powers: set it to 0.", BAD_FG, false); ui.end_row(); }
+                }
             });
         });
         });
@@ -928,8 +994,8 @@ pub(crate) fn magic(app: &mut App, ui: &mut Ui) {
                 ui.group(|ui| {
                     ui.strong("Point Buy only (Companion p.29)");
                     ui.grid(false, |ui| {
-                        ui.label("Power points bought (4 CP each; 8 for mystic adepts)"); int(ui, &mut app.ch["magic"]["pb_pp"], 0, 12, false); ui.end_row();
-                        ui.label("Spells / complex forms bought with CP (2 CP each)"); int(ui, &mut app.ch["magic"]["pb_picks"], 0, 40, false); ui.end_row();
+                        if u_powers || n(&app.ch["magic"]["pb_pp"]).truthy() { ui.label("Power points bought (4 CP each; 8 for mystic adepts)"); int(ui, &mut app.ch["magic"]["pb_pp"], 0, 12, false); ui.end_row(); }
+                        if u_spells || u_forms || n(&app.ch["magic"]["pb_picks"]).truthy() { ui.label("Spells / complex forms bought with CP (2 CP each)"); int(ui, &mut app.ch["magic"]["pb_picks"], 0, 40, false); ui.end_row(); }
                         ui.label("CP spent here"); ui.label(num(&r["magic_cp"])); ui.end_row();
                         ui.label("Spells / forms paid with Karma (5 each)"); ui.label(num(&r["magic_karma"])); ui.end_row();
                     });
@@ -939,7 +1005,8 @@ pub(crate) fn magic(app: &mut App, ui: &mut Ui) {
                 ui.strong("Limits");
                 ui.grid(false, |ui| {
                     ui.label(""); ui.strong("Allowed"); ui.strong("Chosen"); ui.end_row();
-                    for (label, a, c) in [("Spells / rituals", "spells_allowed", "spells_chosen"), ("Power points (adepts)", "pp_allowed", "pp_used"), ("Complex forms", "forms_allowed", "forms_chosen")] {
+                    for (label, a, c, u) in [("Spells / rituals", "spells_allowed", "spells_chosen", u_spells), ("Power points (adepts)", "pp_allowed", "pp_used", u_powers), ("Complex forms", "forms_allowed", "forms_chosen", u_forms)] {
+                        if !u && !n(&r[c]).truthy() { continue; }
                         ui.label(label); ui.label(num_p(&r[a], Some(2))); ui.label(num_p(&r[c], Some(2))); ui.end_row();
                     }
                 });
@@ -952,8 +1019,11 @@ pub(crate) fn magic(app: &mut App, ui: &mut Ui) {
     if app.st.m_head { return; }          // the classic interface draws the lists itself
     // spells
     let search_row = |ui: &mut Ui, title: &str, s: &mut String, ph: &str| { ui.horizontal(|ui| { ui.strong(title); ui.text_s(s, ph, 340.0); }); };
-    search_row(ui, "Spells", &mut app.st.sp_search, "Search your spells (name, category, type, range, damage, book)…");
     let words = |s: &str| s.to_lowercase().split_whitespace().map(String::from).collect::<Vec<_>>();
+    let (has_spells, has_powers, has_forms) = (!app.ch["magic"]["spells"].l().is_empty(), !app.ch["magic"]["powers"].l().is_empty(), !app.ch["magic"]["forms"].l().is_empty());
+    if u_spells || has_spells {
+    search_row(ui, "Spells", &mut app.st.sp_search, "Search your spells (name, category, type, range, damage, book)…");
+    if !u_spells { ui.colored(cant("spells"), BAD_FG, false); }
     let sw = words(&app.st.sp_search);
     let mut del = None;
     ui.grid(true, |ui| {
@@ -970,15 +1040,18 @@ pub(crate) fn magic(app: &mut App, ui: &mut Ui) {
         }
     });
     if let Some(i) = del { app.ch["magic"]["spells"].lm().remove(i); }
-    if ui.button("Add spells…").clicked() {
+    if u_spells && ui.button("Add spells…").clicked() {
         let have: Vec<String> = app.ch["magic"]["spells"].l().iter().map(|x| x.py()).collect();
         let rows = dt.data["spells"].l().iter().filter(|s| !have.contains(&s["name"].py())).cloned().collect();
         app.dialogs.push(Dlg::Picker { picker: Picker { title: "Add spells".into(), rows, multi: true, search: String::new(), selected: vec![], sort: None, detail: spell_detail,
             columns: [("Spell", "name"), ("Category", "category"), ("Type", "type"), ("Range", "range"), ("Duration", "duration"), ("Drain", "drain"), ("Source", "src")]
                 .iter().map(|(a, b)| (a.to_string(), b.to_string())).collect() }, target: PickFor::Spells });
     }
+    }
     // adept powers
+    if u_powers || has_powers {
     search_row(ui, "Adept powers", &mut app.st.pw_search, "Search your adept powers (name, detail, bonus attribute, book)…");
+    if !u_powers { ui.colored(cant("adept powers"), BAD_FG, false); }
     let pw = words(&app.st.pw_search);
     let mut del = None;
     ui.grid(true, |ui| {
@@ -989,8 +1062,17 @@ pub(crate) fn magic(app: &mut App, ui: &mut Ui) {
             let d_ = dt.power[p["name"].s()].clone();
             if !pw.iter().all(|w| format!("{} {} {} {}", p["name"].py(), p["detail"].py(), d_["battr"].py(), d_["src"].py()).to_lowercase().contains(w)) { continue; }
             ui.strong(p["name"].py());
-            if d_.is_dict() && d_["battr"].s() == "DETAIL" { combo(ui, ("pwd", i), &mut app.ch["magic"]["powers"][i]["detail"], &[vec![String::new()], dt.attrs.clone()].concat(), 180.0); }
-            else { text(ui, &mut app.ch["magic"]["powers"][i]["detail"], if d_.is_dict() && d_["name"].s().contains('(') { "skill / sense / element" } else { "" }, 190.0); }
+            // a list where the power is bought for something (power_choices); greyed out where nothing goes here (a stray detail from an
+            // older file stays editable so it can be cleared)
+            if let Some(opts) = power_choices(p["name"].s(), n(&p["level"]).int()) {
+                let mut opts = [vec![String::new()], opts].concat();
+                if p["detail"].truthy() && !opts.contains(&p["detail"].py()) { opts.push(p["detail"].py()); }
+                combo(ui, ("pwd", i), &mut app.ch["magic"]["powers"][i]["detail"], &opts, 230.0);
+            } else {
+                let stray = p["detail"].truthy();
+                ui.enabled(stray, |ui| { text(ui, &mut app.ch["magic"]["powers"][i]["detail"], "", 230.0); });
+                ui.tip_last(if stray { "This power isn't bought for anything: clear this" } else { "This power isn't bought for a skill, attribute or anything else" });
+            }
             let mx = if d_.is_dict() { d_["max"].int() } else { 1 };
             ui.enabled(mx > 1, |ui| {
                 let mut v = app.ch["magic"]["powers"][i]["level"].clone();
@@ -1006,13 +1088,16 @@ pub(crate) fn magic(app: &mut App, ui: &mut Ui) {
         }
     });
     if let Some(i) = del { app.ch["magic"]["powers"].lm().remove(i); }
-    if ui.button("Add adept powers…").clicked() {
+    if u_powers && ui.button("Add adept powers…").clicked() {
         app.dialogs.push(Dlg::Picker { picker: Picker { title: "Add adept powers".into(), rows: dt.data["powers"].l().to_vec(), multi: true, search: String::new(), selected: vec![], sort: None,
             detail: power_detail, columns: [("Power", "name"), ("PP per level", "pp"), ("Max level", "max"), ("Source", "src")].iter().map(|(a, b)| (a.to_string(), b.to_string())).collect() },
             target: PickFor::Powers });
     }
+    }
     // complex forms
+    if u_forms || has_forms {
     search_row(ui, "Complex forms", &mut app.st.cf_search, "Search your complex forms (name, fade, duration, book)…");
+    if !u_forms { ui.colored(cant("complex forms"), BAD_FG, false); }
     let cw = words(&app.st.cf_search);
     let mut del = None;
     ui.grid(true, |ui| {
@@ -1029,17 +1114,65 @@ pub(crate) fn magic(app: &mut App, ui: &mut Ui) {
         }
     });
     if let Some(i) = del { app.ch["magic"]["forms"].lm().remove(i); }
-    if ui.button("Add complex forms…").clicked() {
+    if u_forms && ui.button("Add complex forms…").clicked() {
         let have: Vec<String> = app.ch["magic"]["forms"].l().iter().map(|x| x.py()).collect();
         let rows = dt.data["forms"].l().iter().filter(|f| !have.contains(&f["name"].py())).cloned().collect();
         app.dialogs.push(Dlg::Picker { picker: Picker { title: "Add complex forms".into(), rows, multi: true, search: String::new(), selected: vec![], sort: None, detail: form_detail,
             columns: [("Complex form", "name"), ("Fade", "fade"), ("Duration", "duration"), ("Source", "src")].iter().map(|(a, b)| (a.to_string(), b.to_string())).collect() },
             target: PickFor::Forms });
     }
+    }
     });
 }
 
-// ============================================================================================== Gear & Lifestyle
+// ============================================================================================== Lifestyle
+/// write the lifestyles back: ch["lifestyles"], with the first one mirrored into ch["lifestyle"] / ch["months"] (older readers, the
+/// spreadsheet's single lifestyle)
+pub fn set_lifestyles(ch: &mut V, ls: Vec<V>) {
+    let (name, months) = ls.first().map(|l| (l["name"].clone(), l["months"].clone())).unwrap_or((V::from(""), V::Int(0)));
+    ch.set("lifestyles", V::List(ls));
+    ch.set("lifestyle", name);
+    ch.set("months", months);
+}
+/// the Lifestyle page (user's request, Dec 2026: its own page, several lifestyles, a location each; it was a line on the Gear page)
+pub(crate) fn lifestyle_page(app: &mut App, ui: &mut Ui) {
+    let r = app.r.clone();
+    let dt = rules::data();
+    let career = app.career();
+    ui.heading("Lifestyle");
+    undo_spend(app, ui, "nuyen");
+    ui.hint(if career { "Each lifestyle costs its monthly price for every month prepaid. The first one is your main lifestyle (it sets the healing modifier)." }
+            else { "Each lifestyle costs its monthly price for every month prepaid; at creation prepay at least 1 month of each (Core p.68 suggests spending leftover nuyen                     on it). The first one is your main lifestyle (it sets the healing modifier). Several are fine: a safehouse, a place in another city…" });
+    let lifes = app.az(&[vec![String::new()], dt.data["lifestyles"].l().iter().map(|l| l["name"].py()).collect()].concat());
+    let mut ls = rules::lifestyles(&app.ch);
+    let before = ls.clone();
+    let mut del = None;
+    ui.grid(true, |ui| {
+        for h in ["Lifestyle", "Months prepaid", "Location", "Per month", "Total", ""] { ui.strong(h); }
+        ui.end_row();
+        for (i, l) in ls.iter_mut().enumerate() {
+            if !l.is_dict() { *l = V::dict(); }
+            let mut v = l["name"].clone(); if combo_edit(ui, ("ls", i), &mut v, &lifes, 240.0) { l.set("name", v); }
+            let mut v = n(&l["months"]); if int(ui, &mut v, 0, 120, false) { l.set("months", v); }
+            let mut v = l["location"].clone(); if text(ui, &mut v, "city / district / address", 260.0) { l.set("location", v); }
+            let rl = &r["lifestyles"][i];
+            ui.label(money(&rl["monthly"])); ui.label(money(&rl["total"]));
+            if ui.button(X).tip("Remove").clicked() { del = Some(i); }
+            ui.end_row();
+        }
+    });
+    if let Some(i) = del { ls.remove(i); }
+    ui.horizontal(|ui| {
+        if ui.button("Add lifestyle").clicked() { ls.push(d! {"name" => "", "months" => if career { 0 } else { 1 }, "location" => ""}); }
+        ui.label(format!("Lifestyles in all: {}", money(&r["nuyen"]["lifestyle"])));
+        if !career { ui.status(chk(&r, 22)); }          // at least 1 month of each at creation
+    });
+    if ls != before { set_lifestyles(&mut app.ch, ls); }
+    if !career { ui.label(format!("Nuyen available {} · remaining {}", money(&(&r["nuyen"]["resources"] + &r["nuyen"]["from_karma"])), money(&r["nuyen"]["remaining"]))); }
+    else { ui.label(format!("Nuyen balance {}", money(&r["career"]["nuyen"]["balance"]))); }
+}
+
+// ============================================================================================== Gear
 pub(crate) const TAB_ORDER: [&str; 13] = ["Armor", "Weapons", "Ware", "Commlinks", "Cyberdecks", "Software", "Electronics", "ID", "Tools", "Misc", "Drugs", "Magical", "Vehicles"];
 /// the Gear page's tables of your gear (the user's choice, Nov 2026)
 pub(crate) const GEAR_GROUPS: [&str; 16] = ["Cyberlimbs", "Cyberware", "Bioware", "Geneware", "Weapons", "Armor", "Commlinks", "Cyberdecks", "Software",
@@ -1091,15 +1224,8 @@ pub(crate) fn gear(app: &mut App, ui: &mut Ui) {
     let only = app.st.o_only.filter(|&k| k < app.ch["gear"].len());
     if only.is_none() {
     ui.horizontal(|ui| {
-        ui.heading("Gear & Lifestyle");
-        ui.space(20.0);
-        ui.label("Lifestyle:");
-        let lifes = app.az(&[vec![String::new()], dt.data["lifestyles"].l().iter().map(|l| l["name"].py()).collect()].concat());
-        combo_edit(ui, "life", &mut app.ch["lifestyle"], &lifes, 240.0);
-        ui.label("Months prepaid:"); int(ui, &mut app.ch["months"], 0, 120, false);
-        ui.label(format!("= {}", money(&r["nuyen"]["lifestyle"])));
+        ui.heading("Gear");
         if !career {
-            ui.status(chk(&r, 22));          // at least 1 month at creation
             ui.space(20.0);
             ui.label(format!("Nuyen available {} · remaining {}", money(&(&r["nuyen"]["resources"] + &r["nuyen"]["from_karma"])), money(&r["nuyen"]["remaining"])));
             ui.status(r["nuyen_status"].s());
