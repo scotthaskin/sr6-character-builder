@@ -1094,6 +1094,8 @@ fn mundane_plan(ch: &V) -> (Vec<String>, bool, bool) {
     count("spells", "spell", "spells", &mut out);
     count("powers", "adept power", "adept powers", &mut out);
     count("forms", "complex form", "complex forms", &mut out);
+    count("metamagics", "metamagic", "metamagics", &mut out);
+    if n(&ch["init_pp"]).truthy() { out.push(format!("Initiate grades taken as power points: {}", fmt_num(&n(&ch["init_pp"])))); }
     if mg["tradition"].truthy() { out.push(format!("Tradition: {}", mg["tradition"].py())); }
     if mg["mentor"].truthy() { out.push(format!("Mentor spirit: {}", mg["mentor"].py())); }
     if n(&mg["mystic_pp"]).truthy() { out.push(format!("Magic put into powers: {}", fmt_num(&n(&mg["mystic_pp"])))); }
@@ -1113,6 +1115,85 @@ fn mundane_plan(ch: &V) -> (Vec<String>, bool, bool) {
     }
     (out, talent, astral_ok)
 }
+/// what a Magic / Resonance type can have (user's request, Dec 2026): (spells and tradition; adept powers; complex forms; Magic put into
+/// powers; mentor spirit). No type chosen: everything. The Magic page shows only these; a type change removes the rest (type_plan)
+pub fn type_uses(mt: &str) -> (bool, bool, bool, bool, bool) {
+    match mt {
+        "Full Magician" | "Aspected Magician" => (true, false, false, false, true),
+        "Adept" => (false, true, false, false, true),
+        "Mystic Adept" => (true, true, false, true, true),
+        "Technomancer" => (false, false, true, false, false),
+        "Mundane" => (false, false, false, false, false),
+        _ => (true, true, true, true, true),
+    }
+}
+/// changing the Magic / Resonance type to `mt` (not Mundane: see mundane_plan): what the new type can't have, as lines for the question
+/// (empty: nothing to ask); clear_for_type() removes them, which gives back what they cost
+pub fn type_plan(ch: &V, mt: &str) -> Vec<String> {
+    if mt == "Mundane" { return mundane_plan(ch).0; }
+    let (sp, pw, cf, my, me) = type_uses(mt);
+    let mg = &ch["magic"];
+    let mut out = vec![];
+    let count = |k: &str, one: &str, many: &str, out: &mut Vec<String>| {
+        let c = mg[k].l().iter().filter(|x| x.truthy() && !(x.is_dict() && !x["name"].truthy())).count();
+        if c > 0 { out.push(if c == 1 { format!("1 {one}") } else { format!("{c} {many}") }); }
+    };
+    if !sp { count("spells", "spell", "spells", &mut out); if mg["tradition"].truthy() { out.push(format!("Tradition: {}", mg["tradition"].py())); } }
+    if !pw { count("powers", "adept power", "adept powers", &mut out); }
+    if !cf { count("forms", "complex form", "complex forms", &mut out); }
+    if !me && mg["mentor"].truthy() { out.push(format!("Mentor spirit: {}", mg["mentor"].py())); }
+    if !my && n(&mg["mystic_pp"]).truthy() { out.push(format!("Magic put into powers: {}", fmt_num(&n(&mg["mystic_pp"])))); }
+    if !pw && n(&mg["pb_pp"]).truthy() { out.push(format!("Point Buy power points: {}", fmt_num(&n(&mg["pb_pp"])))); }
+    if !pw && n(&ch["init_pp"]).truthy() { out.push(format!("Initiate grades taken as power points: {}", fmt_num(&n(&ch["init_pp"])))); }
+    for m in mg["metamagics"].l() { if metamagic(m["name"].s()).map(|d| metamagic_unmet(&d, mt).is_some()).unwrap_or(false) { out.push(format!("Metamagic: {}", m["name"].py())); } }
+    if !sp && !cf && n(&mg["pb_picks"]).truthy() { out.push(format!("Point Buy spells / forms bought with CP: {}", fmt_num(&n(&mg["pb_picks"])))); }
+    for nm in type_skills_lost(ch, mt) { out.push(format!("{nm} skill")); }
+    // initiation and submersion are one grade: it means the other thing across Awakened / technomancer
+    let was_tm = ch["magic_type"].s() == "Technomancer";
+    if n(&ch["initiation"]).truthy() && ch["magic_type"].truthy() && was_tm != (mt == "Technomancer") {
+        out.push(format!("{} grade {}", if was_tm { "Submersion" } else { "Initiation" }, fmt_num(&n(&ch["initiation"]))));
+    }
+    for k in ["positive", "negative"] {
+        for q in ch[k].l() { if qual_needs_unmet(q["name"].s(), mt).is_some() { out.push(format!("Quality: {}", q["name"].py())); } }
+    }
+    out
+}
+/// the Magic / Resonance skills with anything in them that type `mt` can't learn (Sorcery / Conjuring / Enchanting magicians, Astral the
+/// Awakened, Tasking technomancers)
+fn type_skills_lost(ch: &V, mt: &str) -> Vec<String> {
+    let mut out = vec![];
+    for sk in data().skills.l() {
+        let req = sk["req"].s();
+        let ok = match req { "MAG" => has(&MAGICIANS, mt), "AST" => has(&ASTRAL, mt), "RES" => mt == "Technomancer", _ => true };
+        if ok || mt.is_empty() { continue; }
+        let x = &ch["skills"][sk["name"].s()];
+        if n(&x["pts"]).truthy() || n(&x["karma"]).truthy() || n(&x["set"]).truthy() || x["spec"].truthy() { out.push(sk["name"].py()); }
+    }
+    out
+}
+/// remove what type `mt` can't have (see type_plan); call before setting the new type
+pub fn clear_for_type(ch: &mut V, mt: &str) {
+    if mt == "Mundane" { clear_magic(ch); return; }
+    let (sp, pw, cf, my, me) = type_uses(mt);
+    let base = new_character();
+    let mut reset = |k: &str| { let v = base["magic"][k].clone(); ch["magic"].set(k, v); };
+    if !sp { reset("spells"); reset("tradition"); }
+    if !pw { reset("powers"); reset("pb_pp"); }
+    if !cf { reset("forms"); }
+    if !sp && !cf { reset("pb_picks"); }
+    if !me { reset("mentor"); }
+    if !my { reset("mystic_pp"); }
+    if !pw { ch.set("init_pp", 0); }
+    let keep: Vec<V> = ch["magic"]["metamagics"].l().iter().filter(|m| !metamagic(m["name"].s()).map(|d| metamagic_unmet(&d, mt).is_some()).unwrap_or(false)).cloned().collect();
+    ch["magic"].set("metamagics", V::List(keep));
+    for nm in type_skills_lost(ch, mt) { ch["skills"].set(nm.as_str(), base["skills"][nm.as_str()].clone()); }
+    let was_tm = ch["magic_type"].s() == "Technomancer";
+    if ch["magic_type"].truthy() && was_tm != (mt == "Technomancer") { ch.set("initiation", 0); }
+    for k in ["positive", "negative"] {
+        let keep: Vec<V> = ch[k].l().iter().filter(|q| qual_needs_unmet(q["name"].s(), mt).is_none()).cloned().collect();
+        ch.set(k, V::List(keep));
+    }
+}
 /// what a Mundane may still use: (Magic points: Astral Sensitive / Explorer / Spark; the Astral skill: Sensitive / Explorer), Deus ex Arcana p.116
 pub fn mundane_allows(ch: &V) -> (bool, bool) { let (_, t, a) = mundane_plan(ch); (t, a) }
 /// what choosing Mundane would remove (empty: nothing to ask about)
@@ -1121,13 +1202,14 @@ pub fn magic_to_remove(ch: &V) -> Vec<String> { mundane_plan(ch).0 }
 pub fn clear_magic(ch: &mut V) {
     let (_, talent, astral_ok) = mundane_plan(ch);
     let base = new_character();
-    for k in ["tradition", "mentor", "mystic_pp", "pb_pp", "pb_picks", "spells", "powers", "forms"] { ch["magic"].set(k, base["magic"][k].clone()); }
+    for k in ["tradition", "mentor", "mystic_pp", "pb_pp", "pb_picks", "spells", "powers", "forms", "metamagics"] { ch["magic"].set(k, base["magic"][k].clone()); }
     if !talent { for k in ["adj", "pts", "karma", "other", "set"] { ch["attributes"]["Magic/Resonance"].set(k, base["attributes"]["Magic/Resonance"][k].clone()); } }
     for sk in data().skills.l() {
         let req = sk["req"].s();
         if req == "MAG" || req == "RES" || (req == "AST" && !astral_ok) { ch["skills"].set(sk["name"].s(), base["skills"][sk["name"].s()].clone()); }
     }
     ch.set("initiation", 0);
+    ch.set("init_pp", 0);
     for k in ["positive", "negative"] {
         let keep: Vec<V> = ch[k].l().iter().filter(|q| qual_needs_unmet(q["name"].s(), "Mundane").is_none()).cloned().collect();
         ch.set(k, V::List(keep));
@@ -1149,9 +1231,9 @@ pub fn new_character() -> V {
         "manual" => false, "manual_karma" => 0, "manual_tke" => 0, "manual_nuyen" => 0, "prime" => false, "prime_karma" => "", "shield_max" => "", "gm_rules" => V::dict(), "gm_all" => false,
         "priorities" => pr, "pointbuy" => d! {"metatype" => 0, "attributes" => 0, "skills" => 0, "resources" => 0},
         "attributes" => attrs, "skills" => sk, "knowledge" => V::list(), "positive" => V::list(), "negative" => V::list(),
-        "contacts" => V::list(), "martial_arts" => V::list(), "transhuman" => 0, "initiation" => 0, "missions" => true,
+        "contacts" => V::list(), "martial_arts" => V::list(), "transhuman" => 0, "initiation" => 0, "init_pp" => 0, "missions" => true,
         "karma_to_nuyen" => 0, "other_karma" => 0,
-        "magic" => d! {"tradition" => "", "mentor" => "", "mystic_pp" => 0, "pb_pp" => 0, "pb_picks" => 0, "spells" => V::list(), "powers" => V::list(), "forms" => V::list()},
+        "magic" => d! {"tradition" => "", "mentor" => "", "mystic_pp" => 0, "pb_pp" => 0, "pb_picks" => 0, "spells" => V::list(), "powers" => V::list(), "forms" => V::list(), "metamagics" => V::list()},
         "gear" => V::list(), "lifestyle" => "", "months" => 0, "notes" => "",
         "career" => d! {"finished" => false, "start_date" => "", "karma_log" => V::list(), "nuyen_log" => V::list()}
     }
@@ -1749,7 +1831,9 @@ pub fn compute(ch0: &V) -> V {
             row.set("maxmod", mm);
         } else {
             row.set("maxmod", n(&x["maxmod"]));
-            let e = &row["meta_max"] + &row["maxmod"];
+            // the initiation / submersion grade raises the Magic / Resonance maximum (Core p.166: 6 + Initiate Grade; p.195), at creation too
+            let grade = if a == "Magic/Resonance" && awakened { n(&ch["initiation"]) } else { V::Int(0) };
+            let e = &row["meta_max"] + &row["maxmod"] + &grade;
             row.set("eff_max", e);
         }
         row.set("adj", n(&x["adj"]));
@@ -2032,8 +2116,15 @@ pub fn compute(ch0: &V) -> V {
     r.set("init_cost", grade_cost_gm(&ig, &gml));
     let init_kind = if mtype == "Technomancer" { "Submersion" } else if mundane { DASH } else { "Initiation" };
     r.set("init_kind", init_kind);
-    r.set("init_status", if ig == 0 { "OK".to_string() } else if init_kind == DASH { "Mundanes can't".into() }
-        else if ig > mag_nat { format!("Grade above {}", if init_kind == "Submersion" { "Resonance" } else { "Magic" }) } else { "OK".into() });
+    // grades taken as a power point instead of a metamagic (Core p.168, adepts and mystic adepts): checked at creation (in play the grade rises)
+    let ipp = n(&ch["init_pp"]);
+    let adeptish = mtype == "Adept" || mtype == "Mystic Adept";
+    let finished = ch["career"]["finished"].truthy();
+    r.set("init_pp", if adeptish { ipp.clone() } else { V::Int(0) });
+    r.set("init_status", if ig == 0 && ipp == 0 { "OK".to_string() } else if init_kind == DASH { "Mundanes can't".into() }
+        else if ig > mag_nat { format!("Grade above {}", if init_kind == "Submersion" { "Resonance" } else { "Magic" }) }
+        else if ipp != 0 && !adeptish { "Power points: adepts and mystic adepts only".into() }
+        else if !finished && ipp > ig { "More power points than grades".into() } else { "OK".into() });
 
     // ---------- Magic tab ----------
     let mg = &ch["magic"];
@@ -2059,6 +2150,7 @@ pub fn compute(ch0: &V) -> V {
         let ma = &r["attrs"]["Magic/Resonance"];
         &pp_allowed * 0.5 + (&ma["adj"] + &ma["karma"]) * 0.5
     } else { pp_allowed };
+    let pp_allowed = &pp_allowed + &r["init_pp"];          // initiate grades taken as power points (Core p.168)
     let cf_allowed = if mtype == "Technomancer" { (if pb { mag_nat.clone() } else { magbase.clone() }) * 2 } else { V::Int(0) };
     let pp_used = pysum(powers.iter().map(|p| &p["pp"]));
     r.set("spells_allowed", sp_allowed.clone());
@@ -2072,13 +2164,36 @@ pub fn compute(ch0: &V) -> V {
     r.set("magic_status", if ns > sp_allowed { "Too many spells" } else if pp_used > (&pp_allowed + 0.0001) { "Too many power points" }
         else if nf > cf_allowed { "Too many complex forms" } else if !pb && mtype == "Mystic Adept" && mystic_pp > magbase { "Mystic PP > Magic" }
         else if pb && pb_pp > mag_nat { "PP bought > Magic" } else if pb && pb_picks > (&ns + &nf) { "More CP picks than spells/forms chosen" } else { "OK" });
-    for p in powers.iter_mut() {
+    let keys: Vec<(String, String)> = powers.iter().map(|p| (p["name"].py().to_lowercase(), p["detail"].py().to_lowercase())).collect();
+    for (k, p) in powers.iter_mut().enumerate() {
         let st = if !p["found"].truthy() { "Not in list".to_string() }
             else if vmax(&V::Int(1), &p["level"]) > n(&p["max"]) { format!("Max level {}", p["max"].py()) }
-            else if dt.power[p["name"].s()]["battr"].s() == "DETAIL" && !dt.attrs.contains(&p["detail"].py()) { "Pick the attribute in Detail".into() } else { "OK".into() };
+            else if dt.power[p["name"].s()]["battr"].s() == "DETAIL" && !dt.attrs.contains(&p["detail"].py()) { "Pick the attribute in Detail".into() }
+            // a single-level power taken again with the same detail adds nothing (user's request, Dec 2026): the later rows
+            else if n(&p["max"]) == 1 && keys[..k].contains(&keys[k]) { "Already taken: a second one adds nothing".into() } else { "OK".into() };
         p.set("status", st);
     }
     r.set("powers", V::List(powers.clone()));
+    // metamagics (user's request, Dec 2026): one per initiate grade (Core p.166), less an adept's grades taken as power points (p.168);
+    // who may learn each, learned once unless noted; the count is checked at creation only (in play the grade rises)
+    let mm_allowed = vmax(&V::Int(0), &(&n(&ch["initiation"]) - &r["init_pp"]));
+    r.set("metamagics_allowed", mm_allowed.clone());
+    let mut mms = Vec::new();
+    let mm_names: Vec<String> = mg["metamagics"].l().iter().map(|m| m["name"].py()).collect();
+    for (k, m) in mg["metamagics"].l().iter().enumerate() {
+        let nm = m["name"].py();
+        if nm.is_empty() { continue; }
+        let d_ = metamagic(&nm);
+        let st = match &d_ {
+            None => "Not in list".to_string(),
+            Some(d_) => if let Some(msg) = metamagic_unmet(d_, &mtype) { msg }
+                else if !d_["multi"].truthy() && mm_names[..k].contains(&nm) { "Already learned (once only)".into() }
+                else if !ch["career"]["finished"].truthy() && V::Int(mm_names[..=k].iter().filter(|x| !x.is_empty()).count() as i64) > mm_allowed { "More metamagics than grades allow".into() }
+                else { "OK".into() },
+        };
+        mms.push(d! {"name" => nm.clone(), "src" => d_.as_ref().map(|d| format!("{} p.{}", d["src"].py(), d["page"].py())).unwrap_or_else(|| "?".into()), "status" => st});
+    }
+    r.set("metamagics", V::List(mms));
     let tradition = mg["tradition"].s();
     r.set("drain_pool", if !tradition.is_empty() { av("Willpower") + if tradition.contains("(Logic)") { av("Logic") } else { av("Charisma") } } else { V::None });
     r.set("fading_pool", if mtype == "Technomancer" { av("Willpower") + av("Logic") } else { V::None });
@@ -2300,7 +2415,7 @@ pub fn career_raise(ch: &V, r: &V, kind: &str, name: &str) -> (V, V, String) {
     let c = &r["career"];
     let avail = &c["karma"]["available"];
     let (cur, cap, why) = if kind == "Attribute" {
-        (c["attrs"][name]["current"].clone(), &r["attrs"][name]["eff_max"] + if name == "Magic/Resonance" { c["initiation"].clone() } else { V::Int(0) }, String::new())
+        (c["attrs"][name]["current"].clone(), &r["attrs"][name]["eff_max"] + if name == "Magic/Resonance" { vmax(&V::Int(0), &(&c["initiation"] - &n(&ch["initiation"]))) } else { V::Int(0) }, String::new())
     } else {
         let cur = c["skills"][name]["current"].clone();
         let s = &r["skills"][name];
@@ -2769,6 +2884,21 @@ pub fn lifestyles(ch: &V) -> Vec<V> {
     if ch["lifestyles"].is_list() { return ch["lifestyles"].l().to_vec(); }
     if ch["lifestyle"].truthy() || n(&ch["months"]).truthy() { vec![d! {"name" => ch["lifestyle"].clone(), "months" => ch["months"].clone(), "location" => ""}] } else { vec![] }
 }
+/// a metamagic's data row (builder metamagics.py)
+pub fn metamagic(name: &str) -> Option<V> { data().data["metamagics"].l().iter().find(|m| m["name"].s() == name).cloned() }
+/// why a magic type can't learn a metamagic (None: it can)
+pub fn metamagic_unmet(m: &V, mt: &str) -> Option<String> {
+    let who = m["who"].s();
+    let ok = match who {
+        "adept" => mt == "Adept" || mt == "Mystic Adept",
+        "magician" => MAGICIANS.contains(&mt),
+        _ => !(mt.is_empty() || mt == "Mundane" || mt == "Technomancer"),
+    };
+    if ok && !(mt.is_empty() || mt == "Mundane" || mt == "Technomancer") { None }
+    else { Some(data().data["metamagic_who_msg"][if ok { "awakened" } else { who }].py()) }
+}
+/// an adept power's max level when its book entry states none (builder data.NO_MAX): only power points limit it
+pub const NO_MAX: i64 = 99;
 pub fn magic_types() -> Vec<String> { strs(&data().data["magic_types"]) }
 pub fn adv_types() -> Vec<String> { strs(&data().data["adv_types"]) }
 /// knowledge skill name suggestions (Core p.99 examples), A-Z

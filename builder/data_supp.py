@@ -1,5 +1,6 @@
 # Supplement data merged from the other PDFs in the user's folder.
 import json, os, re
+from data import NO_MAX          # an adept power with no stated max level
 D = os.path.dirname(__file__)
 SHORT = {'Core Rulebook (City Edition - Hong Kong)': 'Core (HK)', 'Body Shop': 'Body Shop', 'Firing Squad': 'Firing Squad',
          'Street Wyrd': 'Street Wyrd', 'Double Clutch': 'Double Clutch', 'Hack and Slash': 'Hack & Slash',
@@ -228,22 +229,22 @@ def load_powers_supp():
         elif n in fix: n = fix[n]
         if not n: continue
         m = re.search(r'max(?:imum)?\.?\s*(?:of\s*)?(\d+)', p['raw'])
-        mx = int(m.group(1)) if m else (6 if p['lvl'] else 1)
+        mx = int(m.group(1)) if m else (NO_MAX if p['lvl'] else 1)          # no stated max: none (data.NO_MAX)
         out.append((n, p['pp'], mx, '', 0, 0, short(p['src'])))
     # Smooth Operations p.110-112 and Deus ex Arcana p.168 (toxic adepts), entered by hand: name, PP, max level, ...
-    out += [('Authoritative Tone', 0.5, 6, '', 0, 0, 'Smooth Operations'), ('Calming Voice', 0.5, 6, '', 0, 0, 'Smooth Operations'),
+    out += [('Authoritative Tone', 0.5, NO_MAX, '', 0, 0, 'Smooth Operations'), ('Calming Voice', 0.5, NO_MAX, '', 0, 0, 'Smooth Operations'),
             ('Charismatic Endurance', 0.25, 1, '', 0, 0, 'Smooth Operations'), ('Facial Sculpt', 0.25, 4, '', 0, 0, 'Smooth Operations'),
-            ('Lie Detector', 0.25, 6, '', 0, 0, 'Smooth Operations'), ('Pheromone Control', 0.5, 1, '', 0, 0, 'Smooth Operations'),
+            ('Lie Detector', 0.25, NO_MAX, '', 0, 0, 'Smooth Operations'), ('Pheromone Control', 0.5, 1, '', 0, 0, 'Smooth Operations'),
             ('Sharp Tongue', 1.0, 1, '', 0, 0, 'Smooth Operations'), ('Ventriloquism', 0.25, 1, '', 0, 0, 'Smooth Operations'),
             ('Plague Cloud', 0.5, 1, '', 0, 0, 'Deus ex Arcana'), ('Toxic Strike', 0.5, 1, '', 0, 0, 'Deus ex Arcana')]
-    out += [('Counterstrike', 0.5, 6, '', 0, 0, 'Street Wyrd'), ('Freefall', 0.25, 3, '', 0, 0, 'Street Wyrd'),
-            ('Great Leap', 0.25, 6, '', 0, 0, 'Street Wyrd'), ('Improved Mental Attribute', 1.0, 6, 'DETAIL', 1, 0, 'Street Wyrd')]
+    out += [('Counterstrike', 0.5, NO_MAX, '', 0, 0, 'Street Wyrd'), ('Freefall', 0.25, 3, '', 0, 0, 'Street Wyrd'),
+            ('Great Leap', 0.25, NO_MAX, '', 0, 0, 'Street Wyrd'), ('Improved Mental Attribute', 1.0, NO_MAX, 'DETAIL', 1, 0, 'Street Wyrd')]
     seen = set(); res = []
     for o in out:
         if o[0] in seen: continue
         seen.add(o[0]); res.append(o)
     # use DETAIL for Improved Mental Attribute
-    return [o if o[0] != 'Improved Mental Attribute' else ('Improved Mental Attribute', 1.0, 6, 'DETAIL', 1, 0, 'Street Wyrd') for o in res]
+    return [o if o[0] != 'Improved Mental Attribute' else ('Improved Mental Attribute', 1.0, NO_MAX, 'DETAIL', 1, 0, 'Street Wyrd') for o in res]
 
 def load_forms_supp():
     C = json.load(open(os.path.join(D, 'pc.json')))['forms']

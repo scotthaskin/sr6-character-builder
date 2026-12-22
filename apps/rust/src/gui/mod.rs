@@ -77,6 +77,7 @@ pub enum Act {
     FitRow { i: usize, host: usize, split: bool },
     BuyFitted { name: String, host: usize, split: bool },
     GoMundane(bool),
+    ChangeType(String),
     SaveThen(Next),
     DiscardThen(Next),
     /// the updater (desktop): download and install this version / open a web page / restart into the new version
@@ -86,7 +87,7 @@ pub enum Act {
 }
 
 pub enum PriceThen { Buy { name: String, host: Option<usize> }, Sell { gone: Vec<usize>, paid: V, name: String } }
-pub enum PickFor { Quality(String), Spells, Powers, Forms }
+pub enum PickFor { Quality(String), Spells, Powers, Forms, MartialArts, Knowledge, Metamagics }
 
 pub enum Dlg {
     Message { title: String, text: String },
@@ -98,6 +99,8 @@ pub enum Dlg {
     SpecName { skill: String, opts: Vec<String>, name: String },
     Deck { d: V },
     Vehicle { d: V },
+    /// Add contact (user's request, Dec 2026): name, role, Connection, Loyalty
+    Contact { c: V },
     /// the classic interface's Select dialog (classic.rs)
     Select(classic::Select),
 }
@@ -462,6 +465,7 @@ impl App {
             Act::AcceptSpend => self.accept_current(),
             Act::LockPurchases => self.lock_purchases(),
             Act::GoMundane(via_priority) => pages::go_mundane(self, via_priority),
+            Act::ChangeType(t) => pages::change_type(self, &t),
             Act::PutBack => { let acc = self.accepted.clone(); self.restore(&acc); self.msg("Change put back: nothing was spent"); }
             Act::RemoveQuality(key, i) => { self.ch[key.as_str()].lm().remove(i); }
             Act::GearRemove { i, with_fitted } => pages::gear_remove_price(self, i, with_fitted),
@@ -507,6 +511,7 @@ impl App {
                 PickerResult::Open => keep = Some(Dlg::Picker { picker, target }),
                 PickerResult::Cancel => {}
                 PickerResult::Add(names) => pages::picked(self, target, names),
+                PickerResult::Custom(k, text) => pages::picked_custom(self, target, k, text),
             },
             Dlg::Price { title, text, label, mut amount, mut none, none_label, then } => {
                 let mut done: Option<bool> = None;
@@ -551,6 +556,36 @@ impl App {
             },
             Dlg::Deck { mut d } => if let deck::Done::Open = deck::show(self, ui, &mut d) { keep = Some(Dlg::Deck { d }); },
             Dlg::Vehicle { mut d } => if let vehicle::Done::Open = vehicle::show(self, ui, &mut d) { keep = Some(Dlg::Vehicle { d }); },
+            Dlg::Contact { mut c } => {
+                let mut done: Option<bool> = None;
+                let career = self.career();
+                ui.title = "Add contact".into();
+                ui.width = 520.0;
+                let cha = rules::n(&self.r["attrs"]["Charisma"]["augmented"]).int();
+                ui.grid(false, |ui| {
+                    ui.label("Name"); text(ui, &mut c["name"], "who they are", 300.0); ui.focus_last(); ui.end_row();
+                    ui.label("Role"); combo_edit(ui, "crole", &mut c["role"], &[vec![String::new()], pages::CONTACT_ROLES.iter().map(|x| x.to_string()).collect()].concat(), 300.0); ui.end_row();
+                    ui.label("Connection"); int(ui, &mut c["connection"], 1, 12, false); ui.end_row();
+                    ui.label("Loyalty"); int(ui, &mut c["loyalty"], 1, 6, false); ui.end_row();
+                });
+                if !career {          // the creation budget (Core p.67): Charisma x 6 points, neither rating above Charisma
+                    let pts = rules::n(&c["connection"]) + rules::n(&c["loyalty"]);
+                    let left = &(&self.r["contact_avail"] - &self.r["contact_pts"]) - &pts;
+                    ui.label(format!("Points: {} · left after adding: {} of {}", num(&pts), num(&left), num(&self.r["contact_avail"])));
+                    if left < 0 { ui.colored("More than the contact points left", WARN_FG, false); }
+                    if rules::n(&c["connection"]).int() > cha || rules::n(&c["loyalty"]).int() > cha { ui.colored(format!("Neither rating may be above your Charisma ({cha}) at creation"), WARN_FG, false); }
+                } else { ui.hint("Contacts are earned and improved in play: no points are spent."); }
+                let ok = c["name"].py().trim().len() > 0 && c["role"].py().trim().len() > 0;
+                ui.horizontal(|ui| {
+                    if ui.button_e(ok, "Add").tip(if ok { "Add the contact" } else { "Every contact needs a name and a role" }).clicked() { done = Some(true); }
+                    if ui.button("Cancel").clicked() { done = Some(false); }
+                });
+                match done {
+                    None => keep = Some(Dlg::Contact { c }),
+                    Some(false) => {}
+                    Some(true) => { self.ch["contacts"].push(c); }
+                }
+            }
             Dlg::SpecName { skill, opts, mut name } => {
                 let mut done: Option<bool> = None;
                 ui.title = format!("{skill}: specialization");

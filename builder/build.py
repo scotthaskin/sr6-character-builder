@@ -51,6 +51,7 @@ import incompat as INC_
 from cap_parts import CAP_KIND, HOST_ACCEPTS, CAP_KIND_LABEL
 LIMB_INC = {a_: f"Cyberlimb attribute increase ({a_})" for a_ in ("Strength", "Agility")}          # Core p.289          # which ware fits which Capacity host (Body Shop p.46)
 from qty_one import QTY_ONE      # gear whose quantity is always 1 (user's choice, Dec 2026)
+from metamagics import METAMAGICS, METAMAGIC_WHO_MSG          # metamagics learned at initiation (user's request, Dec 2026)
 # Gear that adds to Defense Rating on top of body armor: one of each group worn / in use at a time (user's request, Dec 2026; armor
 # doesn't stack unless noted, Core p.266). Helmets and the Ballistic Mask are one group: the mask's Cumulative quality excludes helmets
 # (Firing Squad p.47). The two cumulative armors may be worn together (each is cumulative with other worn armor, p.49-50), one of each.
@@ -1290,6 +1291,12 @@ LS["BU3"] = "Foci"
 for i, v in enumerate(FOCI):
     LS[f"BU{4+i}"] = v
 FOCI_RNG = f"Lists!$BU$4:$BU${3+len(FOCI)}"
+# DA-DD: metamagics A-Z (name, who may learn it, Yes = may be learned again, source and page)
+LS["DA3"], LS["DB3"], LS["DC3"], LS["DD3"] = "Metamagics A-Z", "Who", "Again?", "Source"
+for i, m_ in enumerate(sorted(METAMAGICS, key=lambda m: m[0].lower())):
+    LS[f"DA{4+i}"], LS[f"DB{4+i}"], LS[f"DC{4+i}"], LS[f"DD{4+i}"] = m_[0], m_[1], "Yes" if m_[4] else "No", f"{m_[2]} p.{m_[3]}"
+LR["Metamagics A-Z"] = f"Lists!$DA$4:$DA${3+len(METAMAGICS)}"
+MM_T = f"Lists!$DA$4:$DD${3+len(METAMAGICS)}"
 # SURGE collectives (Sixth World Companion p.117): BW name, BX Karma, BY usual metatypes, BZ region, then (quality, detail, level)
 # for each of its qualities from CA on
 LS["BW3"], LS["BX3"], LS["BY3"], LS["BZ3"] = "SURGE collective", "Karma", "Usual metatypes", "Region"
@@ -1755,7 +1762,7 @@ status_fmt(B, f"F{TH_R}")
 # Initiation / submersion (Core p.70 and p.195: costs 10 + new grade Karma; magicians and adepts initiate, technomancers submerge)
 IN0 = TH_R + 2
 section(B, IN0, 1, "10. INITIATION / SUBMERSION (Core p.70, p.195: each grade costs 10 + new grade Karma; Awakened initiate, technomancers submerge)", 7)
-header(B, IN0 + 1, 1, ["Grade", "Karma cost", "Applies as", "Status"])
+header(B, IN0 + 1, 1, ["Grade", "Karma cost", "Applies as", "Status", "As power points"])
 IN_R = IN0 + 2
 inp(B[f"A{IN_R}"])
 B[f"A{IN_R}"].comment = Comment("Initiation grade (magicians, adepts, mystic adepts) or submersion grade (technomancers) bought with creation Karma. "
@@ -1763,7 +1770,15 @@ B[f"A{IN_R}"].comment = Comment("Initiation grade (magicians, adepts, mystic ade
 fx(B[f"B{IN_R}"], f"=10*N(A{IN_R})+N(A{IN_R})*(N(A{IN_R})+1)/2-2*N(A{IN_R})*{GM_LEVEL}")
 fx(B[f"C{IN_R}"], f'=IF({MTYPE}="Technomancer","Submersion",IF(OR({MTYPE}="",{MTYPE}="Mundane"),"—","Initiation"))')
 _MAGROW = ATT_ROWS["Magic/Resonance"]
-fx(B[f"D{IN_R}"], f'=IF(N(A{IN_R})=0,"OK",IF(C{IN_R}="—","Mundanes can\'t",IF(N(A{IN_R})>N($I${_MAGROW}),"Grade above "&IF(C{IN_R}="Submersion","Resonance","Magic"),"OK")))')
+# grades taken as a power point instead of a metamagic (Core p.168, adepts and mystic adepts; checked at creation: in play the grade rises)
+inp(B[f"E{IN_R}"])
+B[f"E{IN_R}"].comment = Comment("Adepts and mystic adepts: how many initiate grades were taken as a power point instead of a metamagic (Core p.168). "
+                                "Each adds 1 power point (Magic tab).", "Builder")
+fx(B[f"D{IN_R}"], f'=IF(AND(N(A{IN_R})=0,N(E{IN_R})=0),"OK",IF(C{IN_R}="—","Mundanes can\'t",IF(N(A{IN_R})>N($I${_MAGROW}),"Grade above "&IF(C{IN_R}="Submersion","Resonance","Magic"),'
+                  f'IF(AND(N(E{IN_R})<>0,{MTYPE}<>"Adept",{MTYPE}<>"Mystic Adept"),"Power points: adepts and mystic adepts only",'
+                  f'IF(AND(Career!$B$4<>"Yes",N(E{IN_R})>N(A{IN_R})),"More power points than grades","OK")))))')
+# the grade raises the Magic / Resonance maximum (Core p.166: 6 + Initiate Grade; p.195), at creation too
+fx(B[f"E{_MAGROW}"], f'=C{_MAGROW}+N(D{_MAGROW})+IF(C{IN_R}="—",0,N(A{IN_R}))')
 status_fmt(B, f"D{IN_R}")
 
 # Shadowrun Missions (Missions Guide v2.4 p.11, Section 5 "Spending Karma"): optional limits switched on by B{MS_R}
@@ -1970,7 +1985,8 @@ label(M["A16"], "Power points (adepts)", True)
 # game master's optional rule (alternate mystic adept, Companion p.149): 0.5 PP per point of Magic put into powers, plus 0.5 per
 # point Magic is raised (adjustment points or Karma at creation)
 fx(M["B16"], f'=IF({MPB},IF(OR(B4="Adept",B4="Mystic Adept"),N(H4),0),IF(B4="Adept",B6,IF(B4="Mystic Adept",IF({GM_ON("alt_mystic_adept")},'
-             f'0.5*MIN(N(B11),B6)+0.5*(N(Build!$F${_MAGROW})+N(Build!$H${_MAGROW})),MIN(N(B11),B6)),0)))', "0.00")
+             f'0.5*MIN(N(B11),B6)+0.5*(N(Build!$F${_MAGROW})+N(Build!$H${_MAGROW})),MIN(N(B11),B6)),0)))'
+             f'+IF(OR(B4="Adept",B4="Mystic Adept"),N(Build!$E${IN_R}),0)', "0.00")          # initiate grades taken as power points (Core p.168)
 fx(M["C16"], "=SUM(E45:E59)", "0.00")
 label(M["A17"], "Complex forms", True)
 fx(M["B17"], f'=IF(B4="Technomancer",IF({MPB},{MAGR},B5)*2,0)')
@@ -2002,8 +2018,11 @@ for r in range(45, 60):
     fx(M[f"G{r}"], f'=IF(F{r}="",0,IFERROR(INDEX({AP_T},{idx},5),0)*MAX(1,N(C{r})))')
     fx(M[f"H{r}"], f'=IF(A{r}="",0,IFERROR(INDEX({AP_T},{idx},6),0)*MAX(1,N(C{r})))')
     # level may not exceed the power's max level (Core p.157-158 table); DETAIL powers (Improved Physical Attribute) need an attribute
+    # a single-level power taken again with the same detail adds nothing (user's request, Dec 2026): the later rows are flagged
+    dup = "FALSE" if r == 45 else f'AND(INDEX({AP_T},{idx},3)=1,SUMPRODUCT(($A$45:$A${r-1}=A{r})*($B$45:$B${r-1}=B{r}))>0)'
     fx(M[f"I{r}"], f'=IF(A{r}="","",IF(ISNA({idx}),"Not in list",IF(MAX(1,N(C{r}))>INDEX({AP_T},{idx},3),"Max level "&INDEX({AP_T},{idx},3),'
-                   f'IF(AND(INDEX({AP_T},{idx},4)="DETAIL",ISNA(MATCH(B{r},{LR["Attribute"]},0))),"Pick the attribute in Detail","OK"))))')
+                   f'IF(AND(INDEX({AP_T},{idx},4)="DETAIL",ISNA(MATCH(B{r},{LR["Attribute"]},0))),"Pick the attribute in Detail",'
+                   f'IF({dup},"Already taken: a second one adds nothing","OK")))))')
 status_fmt(M, "I45:I59")
 dv_list(M, "A45:A59", "=" + LR["Adept powers A-Z"])
 dv_list(M, "B45:B59", "=" + LR["Attribute"].replace("$J$4", "$J$4"), prompt="For Improved Physical Attribute pick the attribute; otherwise type the skill/sense.")
@@ -2021,6 +2040,26 @@ for r in range(64, 76):
     fx(M[f"B{r}"], f'=IF($A{r}="","",IFERROR(INDEX({CF_T},MATCH($A{r},{CF_N},0),2)&"","?"))')
     fx(M[f"C{r}"], f'=IF($A{r}="","",IFERROR(INDEX({CF_T},MATCH($A{r},{CF_N},0),3),"?"))')
 dv_list(M, "A64:A75", "=" + LR["Complex forms A-Z"])
+
+# metamagics (user's request, Dec 2026): one per initiate grade (Core p.166), less the grades an adept / mystic adept took as power points
+# (Core p.168, Build E{IN_R}); who may learn each (METAMAGICS); learned once unless noted; the count is checked at creation only
+section(M, 77, 1, "METAMAGICS (one per initiate grade, Core p.166)", 3)
+header(M, 78, 1, ["Metamagic", "Source", "Status"])
+_MM_ALLOWED = f'MAX(0,N(Build!$A${IN_R})-IF(OR($B$4="Adept",$B$4="Mystic Adept"),N(Build!$E${IN_R}),0))'
+for r in range(79, 91):
+    inp(M[f"A{r}"], center=False)
+    mi = f"MATCH($A{r},{LR['Metamagics A-Z']},0)"
+    who = f"INDEX({MM_T},{mi},2)"
+    again = "FALSE" if r == 79 else f'AND(INDEX({MM_T},{mi},3)="No",COUNTIF($A$79:$A${r-1},$A{r})>0)'
+    fx(M[f"B{r}"], f'=IF($A{r}="","",IFERROR(INDEX({MM_T},{mi},4),"?"))')
+    fx(M[f"C{r}"], f'=IF($A{r}="","",IF(ISNA({mi}),"Not in list",'
+                   f'IF(AND({who}="adept",$B$4<>"Adept",$B$4<>"Mystic Adept"),"{METAMAGIC_WHO_MSG["adept"]}",'
+                   f'IF(AND({who}="magician",$B$4<>"Full Magician",$B$4<>"Aspected Magician",$B$4<>"Mystic Adept"),"{METAMAGIC_WHO_MSG["magician"]}",'
+                   f'IF(OR($B$4="",$B$4="Mundane",$B$4="Technomancer"),"{METAMAGIC_WHO_MSG["awakened"]}",'
+                   f'IF({again},"Already learned (once only)",'
+                   f'IF(AND(Career!$B$4<>"Yes",COUNTIF($A$79:$A{r},"?*")>{_MM_ALLOWED}),"More metamagics than grades allow","OK")))))))')
+status_fmt(M, "C79:C90")
+dv_list(M, "A79:A90", "=" + LR["Metamagics A-Z"])
 M.freeze_panes = "A4"
 
 # ------------------------------- GEAR ---------------------------------

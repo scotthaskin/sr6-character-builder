@@ -118,6 +118,8 @@ pub struct Picker {
     pub detail: fn(&V) -> String,
     /// sorted by this column (header click), descending when true
     pub sort: Option<(usize, bool)>,
+    /// free-form entry (user's request, Dec 2026): one button per label, adding the search text as typed ("as a language", …)
+    pub custom: Vec<String>,
 }
 
 /// Sort key for a list cell: numbers (also "1,250¥", "12.5") by value before text, text in natural A-Z order
@@ -133,7 +135,7 @@ pub fn sort_label(h: &str, k: usize, sort: Option<(usize, bool)>) -> String {
 }
 /// click on header k: sort by it, or reverse when it's already the sort column
 pub fn sort_click(sort: &mut Option<(usize, bool)>, k: usize) { *sort = match *sort { Some((c, d)) if c == k => Some((c, !d)), _ => Some((k, false)) }; }
-pub enum PickerResult { Open, Cancel, Add(Vec<String>) }
+pub enum PickerResult { Open, Cancel, Add(Vec<String>), Custom(usize, String) }
 
 impl Picker {
     pub fn show(&mut self, ui: &mut Ui) -> PickerResult {
@@ -181,6 +183,16 @@ impl Picker {
             if ui.button("Cancel").clicked() { res = PickerResult::Cancel; }
             if self.multi { ui.muted("Ctrl-click to pick several."); }
         });
+        if !self.custom.is_empty() {          // not in the list: add what was typed in the search box
+            let typed = self.search.trim().to_string();
+            ui.horizontal(|ui| {
+                ui.label("Not in the list?");
+                for (k, label) in self.custom.iter().enumerate() {
+                    let t = if typed.is_empty() { format!("Add what you type {label}") } else { format!("Add \u{201c}{typed}\u{201d} {label}") };
+                    if ui.button_e(!typed.is_empty(), &t).tip("Type the name in the search box above").clicked() { res = PickerResult::Custom(k, typed.clone()); }
+                }
+            });
+        }
         res
     }
 }

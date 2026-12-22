@@ -67,12 +67,12 @@ fn contacts(app: &mut App, ui: &mut Ui) {
     let career = app.career();
     ui.heading("Contacts");
     ui.horizontal(|ui| {
-        if ui.button("Add contact").clicked() { app.ch["contacts"].push(d! {"name" => "", "role" => "", "connection" => 1, "loyalty" => 1}); }
+        if ui.button("Add contact…").clicked() { app.dialogs.push(super::Dlg::Contact { c: d! {"name" => "", "role" => "", "connection" => 1, "loyalty" => 1} }); }
         if !career { ui.label(format!("Points used / available: {} / {}", num(&r["contact_pts"]), num(&r["contact_avail"]))); }
         ui.status(pages::chk(&r, 13));
     });
     let count = app.ch["contacts"].len();
-    if count == 0 { ui.hint("No contacts yet: Add contact makes a card to fill in."); }
+    if count == 0 { ui.hint("No contacts yet: Add contact… asks for one."); }
     let mut del = None;
     for start in (0..count).step_by(3) {
         ui.side(|ui| for i in start..(start + 3).min(count) {

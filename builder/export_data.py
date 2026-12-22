@@ -99,7 +99,7 @@ data = {
     "limb_group": g["LIMB_GROUP"],          # one per side / one pair (build.py)
     "qty_one": sorted(g["QTY_ONE"]),          # quantity always 1 (qty_one.py)
     "dr_group": {k: list(v) for k, v in g["DR_GROUP"].items()},
-    "qual_needs": g["QUAL_NEEDS"], "qual_needs_msg": g["QUAL_NEEDS_MSG"], "foci": g["FOCI"], "gm_rules": [dict(zip(["key", "section", "title", "src", "text", "kind"], x), origin=g["gm_origin"](x[3])) for x in g["GM_RULES"]],
+    "qual_needs": g["QUAL_NEEDS"], "qual_needs_msg": g["QUAL_NEEDS_MSG"], "foci": g["FOCI"], "metamagics": [dict(zip(["name", "who", "src", "page", "multi", "text"], m)) for m in g["METAMAGICS"]], "metamagic_who_msg": g["METAMAGIC_WHO_MSG"], "gm_rules": [dict(zip(["key", "section", "title", "src", "text", "kind"], x), origin=g["gm_origin"](x[3])) for x in g["GM_RULES"]],
     "gm_origins": g["GM_ORIGINS"],
     "gm_msg": {"needs": g["GM_NEEDS_MSG"], "banned": g["GM_BANNED_MSG"], "alt_ma": g["ALT_MA_MSG"]},
     "gm_data": {"group_membership": g["GROUP_MEMBERSHIP"], "sin_qualities": g["SIN_QUALITIES"], "sin_buyoff": g["SIN_BUYOFF"],

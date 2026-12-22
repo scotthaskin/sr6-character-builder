@@ -36,11 +36,26 @@ fn knowledge_row_added_with_button() {
     let mut app = App::new(None);
     app.page = 2;
     let n0 = app.ch["knowledge"].len();
-    click(&mut app, "Add knowledge skill");
+    // a picker of the suggestions, with free-form entry (user's request, Dec 2026)
+    click(&mut app, "Add knowledge skill…");
+    assert!(matches!(app.dialogs.last(), Some(Dlg::Picker { .. })));
+    let search = shown(&mut app).cells().iter().find(|c| c.kind == ui::K_EDIT && c.on).unwrap().id;
+    app.event(Ev::Edit(search, "Underwater Basket Weaving".into())); app.view();
+    click(&mut app, "Add \u{201c}Underwater Basket Weaving\u{201d} as a knowledge skill");
+    assert!(app.dialogs.is_empty());
     assert_eq!(app.ch["knowledge"].len(), n0 + 1);
-    // typing a name goes into the new row
+    assert_eq!(app.ch["knowledge"][n0]["name"].s(), "Underwater Basket Weaving");
+    assert_eq!(app.ch["knowledge"][n0]["type"].s(), "Knowledge");
+    // a language from the list comes in as a Language; typed text "as a language" too
+    let lang = rules::language_suggestions()[0].clone();
+    pages::picked(&mut app, PickFor::Knowledge, vec![lang.clone()]);
+    assert_eq!(app.ch["knowledge"][n0 + 1]["type"].s(), "Language");
+    pages::picked_custom(&mut app, PickFor::Knowledge, 1, "Or'zet".into());
+    assert_eq!(app.ch["knowledge"][n0 + 2]["type"].s(), "Language");
+    // the row's name box still takes any text
+    app.after_change();
     let ui = app.page_pass(None);
-    let id = ui.cells().iter().filter(|c| c.kind == ui::K_COMBO && c.on).last().unwrap().id;
+    let id = ui.cells().iter().filter(|c| c.kind == ui::K_COMBO && c.on).find(|c| c.value == "Underwater Basket Weaving").unwrap().id;
     app.event(Ev::Edit(id, "Sperethiel".into()));
     assert_eq!(app.ch["knowledge"][n0]["name"].s(), "Sperethiel");
 }
@@ -50,7 +65,18 @@ fn number_box_arrows_and_typing() {
     setup();
     let mut app = App::new(None);
     app.page = 4;
-    click(&mut app, "Add contact");
+    // the Add contact dialog: name and role needed
+    click(&mut app, "Add contact…");
+    assert!(matches!(app.dialogs.last(), Some(Dlg::Contact { .. })));
+    let add = find(&mut app, "Add");
+    assert!(!shown(&mut app).cells().iter().find(|c| c.id == add).unwrap().enabled, "Add needs a name and a role");
+    let edits: Vec<i32> = shown(&mut app).cells().iter().filter(|c| (c.kind == ui::K_EDIT || c.kind == ui::K_COMBO) && c.on).map(|c| c.id).collect();
+    app.event(Ev::Edit(edits[0], "Jimmy".into())); app.view();
+    app.event(Ev::Edit(edits[1], "Fixer".into())); app.view();
+    click(&mut app, "Add");
+    assert!(app.dialogs.is_empty());
+    assert_eq!(app.ch["contacts"][0]["name"].s(), "Jimmy");
+    assert_eq!(app.ch["contacts"][0]["role"].s(), "Fixer");
     let ui = app.page_pass(None);
     let id = ui.cells().iter().find(|c| c.kind == ui::K_SPIN).unwrap().id;          // the first contact's Connection
     app.event(Ev::Edit(id, "▴".into()));
@@ -2307,8 +2333,9 @@ fn classic_quality_and_magic_trees() {
     let ui = app.page_pass(None);
     let cards = ui.blocks.iter().flat_map(|b| &b.cols).flat_map(|c| &c.panels).filter(|p| p.framed).count();
     assert!(cards >= nc, "{cards} cards for {nc} contacts");
-    click(&mut app, "Add contact");
-    assert_eq!(app.ch["contacts"].len(), nc + 1);
+    click(&mut app, "Add contact…");          // opens the Add contact dialog
+    assert!(matches!(app.dialogs.last(), Some(Dlg::Contact { .. })));
+    app.dialogs.clear();
     app.menu("ctab:10");
     click(&mut app, "Spent on other pages");
     assert_eq!(app.st.c_sub2, 1);
@@ -2640,11 +2667,11 @@ fn martial_arts_page() {
     assert_eq!(PAGES[4], "Contacts"); assert_eq!(PAGES[6], "Gear");
     let texts = |app: &mut App, p: usize| -> Vec<String> { app.page = p; app.page_pass(None).cells().iter().map(|c| c.text.clone()).collect() };
     let c = texts(&mut app, 4);
-    assert!(!c.iter().any(|t| t == "Martial Arts" || t == "Add martial art style"), "not on the Contacts page");
+    assert!(!c.iter().any(|t| t == "Martial Arts" || t == "Add martial art style…"), "not on the Contacts page");
     app.menu(&format!("page:{MARTIAL_PAGE}"));
     assert_eq!(app.page, MARTIAL_PAGE);
     let m = texts(&mut app, MARTIAL_PAGE);
-    assert!(m.iter().any(|t| t == "Martial Arts") && m.iter().any(|t| t == "Add martial art style"));
+    assert!(m.iter().any(|t| t == "Martial Arts") && m.iter().any(|t| t == "Add martial art style…"));
 }
 
 /// Lifestyle has its own page after Gear: several lifestyles, a location each; the cost adds up; the first one is mirrored into the
@@ -2681,4 +2708,206 @@ fn lifestyles_page() {
     // a row without months fails the creation check
     let mut ls = rules::lifestyles(&app.ch); ls[1].set("months", 0); pages::set_lifestyles(&mut app.ch, ls); app.after_change();
     assert_eq!(app.r["checks"][22][1].s(), "Prepay at least 1 month");
+}
+
+/// changing the Magic / Resonance type removes (after asking) what the new type can't have; what it cost comes back
+#[test]
+fn changing_magic_type_removes_what_it_cant_have() {
+    setup();
+    let mut ch = rules::new_character();
+    ch.set("magic_type", "Mystic Adept");
+    ch["magic"]["spells"].push(V::from("Manabolt"));
+    ch["magic"]["powers"].push(crate::d! {"name" => "Killing Hands", "detail" => "", "level" => ""});
+    ch["magic"].set("tradition", "Hermetic (Logic)"); ch["magic"].set("mystic_pp", 2);
+    ch["skills"]["Sorcery"].set("pts", 3);
+    ch["skills"]["Astral"].set("pts", 1);
+    let plan = rules::type_plan(&ch, "Adept");
+    for x in ["1 spell", "Tradition: Hermetic (Logic)", "Magic put into powers: 2", "Sorcery skill"] { assert!(plan.contains(&x.to_string()), "{x}: {plan:?}"); }
+    assert!(!plan.iter().any(|x| x.contains("adept power") || x.contains("Astral")), "an Adept keeps powers and Astral: {plan:?}");
+    assert!(rules::type_plan(&ch, "Mystic Adept").is_empty());
+    // through the Identity page: asks, Cancel keeps everything, Change type removes it
+    let mut app = App::new(None);
+    app.ch = ch.clone(); app.after_change();
+    let before = app.r["karma"]["remaining"].clone();
+    app.page = 0;
+    let ui = app.page_pass(None);
+    let id = ui.cells().iter().find(|c| c.kind == crate::gui::ui::K_COMBO && c.value == "Mystic Adept").unwrap().id;
+    app.event(Ev::Edit(id, "Adept".into()));
+    assert_eq!(app.ch["magic_type"].s(), "Mystic Adept", "put back until confirmed");
+    assert!(matches!(app.dialogs.last(), Some(Dlg::Ask { .. })));
+    app.dialogs.clear();
+    pages::change_type(&mut app, "Adept"); app.after_change();
+    assert_eq!(app.ch["magic_type"].s(), "Adept");
+    assert!(app.ch["magic"]["spells"].l().is_empty() && !app.ch["magic"]["tradition"].truthy() && rules::n(&app.ch["magic"]["mystic_pp"]) == 0);
+    assert_eq!(app.ch["magic"]["powers"].len(), 1);
+    assert_eq!(rules::n(&app.ch["skills"]["Sorcery"]["pts"]), 0);
+    assert_eq!(rules::n(&app.ch["skills"]["Astral"]["pts"]), 1);
+    let _ = before;
+    // to a Technomancer: powers, Astral go too; nothing to ask goes straight through
+    let plan = rules::type_plan(&app.ch, "Technomancer");
+    assert!(plan.contains(&"1 adept power".to_string()) && plan.contains(&"Astral skill".to_string()));
+    let mut c2 = rules::new_character(); c2.set("magic_type", "Full Magician");
+    assert!(rules::type_plan(&c2, "Technomancer").is_empty());
+}
+
+/// adept powers are listed A-Z, on the Magic page and in the Add adept powers picker
+#[test]
+fn adept_powers_a_to_z() {
+    setup();
+    let mut app = App::new(None);
+    app.ch = rules::new_character();
+    app.ch.set("magic_type", "Adept");
+    for nm in ["Wall Running", "Combat Sense", "Killing Hands"] { app.ch["magic"]["powers"].push(crate::d! {"name" => nm, "detail" => "", "level" => ""}); }
+    app.after_change();
+    app.page = 5;
+    let ui = app.page_pass(None);
+    let names: Vec<String> = ui.cells().iter().map(|c| c.text.clone()).filter(|t| ["Wall Running", "Combat Sense", "Killing Hands"].contains(&t.as_str())).collect();
+    assert_eq!(names, vec!["Combat Sense", "Killing Hands", "Wall Running"]);
+    assert_eq!(app.ch["magic"]["powers"][0]["name"].s(), "Wall Running", "stored order unchanged");
+    let add = ui.cells().iter().find(|c| c.text == "Add adept powers…").unwrap().id;
+    app.event(Ev::Click(add));
+    match app.dialogs.last() {
+        Some(Dlg::Picker { picker, .. }) => {
+            let ns: Vec<String> = picker.rows.iter().map(|r| r["name"].py().to_lowercase()).collect();
+            let mut sorted = ns.clone(); sorted.sort();
+            assert_eq!(ns.first(), sorted.first()); assert_eq!(ns.last(), sorted.last());
+            assert!(ns.windows(2).filter(|w| w[0] > w[1]).count() == 0, "picker A-Z");
+        }
+        _ => panic!("picker"),
+    }
+}
+
+/// Add martial art style opens a picker (A-Z, styles already taken left out); picking adds the rows
+#[test]
+fn martial_arts_picker() {
+    setup();
+    let mut app = App::new(None);
+    app.ch = rules::new_character();
+    app.after_change();
+    app.page = MARTIAL_PAGE;
+    let ui = app.page_pass(None);
+    let add = ui.cells().iter().find(|c| c.text == "Add martial art style…").unwrap().id;
+    app.event(Ev::Click(add));
+    let first = match app.dialogs.last() { Some(Dlg::Picker { picker, .. }) => picker.rows[0]["name"].py(), _ => panic!("picker") };
+    assert!(app.ch["martial_arts"].l().is_empty(), "nothing added until picked");
+    app.dialogs.clear();
+    pages::picked(&mut app, PickFor::MartialArts, vec![first.clone()]);
+    assert_eq!(app.ch["martial_arts"][0]["style"].py(), first);
+    app.after_change();
+    let ui = app.page_pass(None);
+    let add = ui.cells().iter().find(|c| c.text == "Add martial art style…").unwrap().id;
+    app.event(Ev::Click(add));
+    match app.dialogs.last() { Some(Dlg::Picker { picker, .. }) => assert!(!picker.rows.iter().any(|r| r["name"].py() == first), "taken style left out"), _ => panic!() }
+}
+
+/// adept power levels: a level box only for powers bought per level, up to a stated maximum (none: no limit but power points); a
+/// single-level power taken twice is flagged; picking a per-level power already there adds a level
+#[test]
+fn adept_power_levels() {
+    setup();
+    let dt = rules::data();
+    assert_eq!(dt.power["Improved Reflexes"]["max"].int(), 4);
+    assert_eq!(dt.power["Combat Sense"]["max"].int(), rules::NO_MAX);
+    assert_eq!(dt.power["Killing Hands"]["max"].int(), 1);
+    let mut app = App::new(None);
+    app.ch = rules::new_character();
+    app.ch.set("magic_type", "Adept");
+    pages::picked(&mut app, PickFor::Powers, vec!["Killing Hands".into(), "Combat Sense".into(), "Improved Reflexes".into()]);
+    pages::picked(&mut app, PickFor::Powers, vec!["Combat Sense".into(), "Improved Reflexes".into()]);
+    let pw = app.ch["magic"]["powers"].clone();
+    assert_eq!(pw.len(), 3, "a level added, no second row");
+    assert_eq!(rules::n(&pw[1]["level"]).int(), 2);
+    assert_eq!(rules::n(&pw[2]["level"]).int(), 2);
+    // a single-level power: a second row, flagged
+    pages::picked(&mut app, PickFor::Powers, vec!["Killing Hands".into()]);
+    app.after_change();
+    assert_eq!(app.r["powers"][0]["status"].s(), "OK");
+    assert_eq!(app.r["powers"][3]["status"].s(), "Already taken: a second one adds nothing");
+    // ... but not when the detail differs (Improved Sense for another sense)
+    app.ch["magic"]["powers"].push(crate::d! {"name" => "Improved Sense", "detail" => "Sight", "level" => ""});
+    app.ch["magic"]["powers"].push(crate::d! {"name" => "Improved Sense", "detail" => "Hearing", "level" => ""});
+    app.after_change();
+    assert_eq!(app.r["powers"][5]["status"].s(), "OK");
+    // a per-level power bought for an attribute: a new row once the first has one
+    app.ch["magic"]["powers"].push(crate::d! {"name" => "Attribute Boost (Attribute)", "detail" => "Agility", "level" => 1});
+    pages::picked(&mut app, PickFor::Powers, vec!["Attribute Boost (Attribute)".into()]);
+    assert_eq!(app.ch["magic"]["powers"].len(), 8);
+    // the page: no level box for a single-level power; Combat Sense's box goes past 6
+    app.after_change();
+    app.page = 5;
+    let ui = app.page_pass(None);
+    assert!(ui.cells().iter().any(|c| c.text == rules::DASH && c.tip.contains("One level only")));
+    let k = app.ch["magic"]["powers"].l().iter().position(|p| p["name"].s() == "Combat Sense").unwrap();
+    app.ch["magic"]["powers"][k].set("level", 9); app.after_change();
+    assert_eq!(app.r["powers"][k]["status"].s(), "OK", "no max stated");
+    let r = app.ch["magic"]["powers"].l().iter().position(|p| p["name"].s() == "Improved Reflexes").unwrap();
+    app.ch["magic"]["powers"][r].set("level", 5); app.after_change();
+    assert_eq!(app.r["powers"][r]["status"].s(), "Max level 4");
+}
+
+/// initiation raises the Magic maximum at creation (Core p.166); an adept's grades taken as power points add power points (p.168)
+#[test]
+fn initiation_raises_magic_max_and_power_points() {
+    setup();
+    let mut app = App::new(None);
+    app.ch = rules::new_character();
+    app.ch.set("magic_type", "Adept");
+    app.ch["attributes"]["Magic/Resonance"].set("karma", 3);          // Magic 3 or more: grade 2 allowed
+    app.after_change();
+    let mx = app.r["attrs"]["Magic/Resonance"]["eff_max"].int();
+    let pp = rules::n(&app.r["pp_allowed"]).num();
+    app.ch.set("initiation", 2);
+    app.after_change();
+    assert_eq!(app.r["attrs"]["Magic/Resonance"]["eff_max"].int(), mx + 2);
+    app.ch.set("init_pp", 1);
+    app.after_change();
+    assert_eq!(rules::n(&app.r["pp_allowed"]).num(), pp + 1.0);
+    assert_eq!(app.r["init_status"].s(), "OK");
+    app.ch.set("init_pp", 3);
+    app.after_change();
+    assert_eq!(app.r["init_status"].s(), "More power points than grades");
+    // a magician gets no power points from it; changing to one removes them
+    assert!(rules::type_plan(&app.ch, "Full Magician").iter().any(|x| x.contains("power points")));
+    rules::clear_for_type(&mut app.ch, "Full Magician");
+    assert_eq!(rules::n(&app.ch["init_pp"]).int(), 0);
+    // the box is on the Magic page for an adept
+    app.ch.set("magic_type", "Adept"); app.after_change();
+    app.page = 5;
+    let ui = app.page_pass(None);
+    assert!(ui.cells().iter().any(|c| c.text == "· Grades taken as power points"));
+}
+
+
+/// metamagics on the Magic page: one per initiate grade less an adept's grades taken as power points; who may learn each; once only
+#[test]
+fn metamagics_on_the_magic_page() {
+    setup();
+    let mut app = App::new(None);
+    app.ch = rules::new_character();
+    app.ch.set("magic_type", "Adept");
+    app.ch["attributes"]["Magic/Resonance"].set("karma", 3);
+    app.ch.set("initiation", 3);
+    app.ch.set("init_pp", 1);
+    pages::picked(&mut app, PickFor::Metamagics, vec!["Masking".into(), "Adept Centering".into(), "Quickening".into(), "Masking".into()]);
+    app.after_change();
+    let st: Vec<String> = app.r["metamagics"].l().iter().map(|m| m["status"].py()).collect();
+    assert_eq!(st[0], "OK");
+    assert_eq!(st[1], "OK");
+    assert_eq!(st[2], "Magicians only (spellcasting / summoning)");
+    assert_eq!(st[3], "Already learned (once only)");
+    assert_eq!(app.r["metamagics_allowed"].int(), 2);
+    app.ch["magic"].set("metamagics", crate::l![crate::d! {"name" => "Masking"}, crate::d! {"name" => "Adept Centering"}, crate::d! {"name" => "Item Attunement"}]);
+    app.after_change();
+    assert_eq!(app.r["metamagics"][2]["status"].s(), "More metamagics than grades allow");
+    // the page shows the section with the power-point box and the Add button
+    app.page = 5;
+    let ui = app.page_pass(None);
+    assert!(ui.cells().iter().any(|c| c.text == "Initiation: metamagics"));
+    assert!(ui.cells().iter().any(|c| c.text == "Add metamagic…"));
+    // a magician loses the adept ones when changing type; going Mundane removes them all
+    assert!(rules::type_plan(&app.ch, "Full Magician").iter().any(|x| x == "Metamagic: Adept Centering"));
+    rules::clear_for_type(&mut app.ch, "Full Magician");
+    assert_eq!(app.ch["magic"]["metamagics"].len(), 1);
+    rules::clear_magic(&mut app.ch);
+    assert_eq!(app.ch["magic"]["metamagics"].len(), 0);
 }

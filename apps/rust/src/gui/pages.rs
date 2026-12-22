@@ -129,9 +129,12 @@ pub fn identity_rows(app: &mut App, ui: &mut Ui, generate: bool) {
             app.ch.set("magic_type", was.replace("None", "").as_str());          // put back until confirmed (if there's magic to remove)
             ask_mundane(app, false);
         }
-        // no longer Mundane: the magic priority E no longer fits, so it's blanked to be chosen again
-        else if was == "Mundane" && app.ch["priorities"]["magic"].s() == "E" && !app.ch["manual"].truthy() && app.ch["method"].s() != "Point Buy" {
-            app.ch["priorities"].set("magic", "");
+        // another type: what it can't have (spells for an Adept, adept powers for a magician, …) is removed after asking
+        // (user's request, Dec 2026); removing it gives back what it cost
+        else {
+            let new = app.ch["magic_type"].py();
+            app.ch.set("magic_type", was.as_str());
+            ask_type(app, &new);
         }
     }
     ui.end_row();
@@ -563,7 +566,18 @@ pub(crate) fn skills(app: &mut App, ui: &mut Ui) {
     });
     if let Some(i) = del { app.ch["knowledge"].lm().remove(i); }
     ui.horizontal(|ui| {
-        if ui.button("Add knowledge skill").clicked() { app.ch["knowledge"].push(d! {"name" => "", "type" => "Knowledge", "notes" => ""}); }
+        // a picker of the suggestions (knowledge skills, Core p.99 examples, and languages) with free-form entry for anything else
+        // (user's request, Dec 2026); the row's name box still takes any text
+        if ui.button("Add knowledge skill…").clicked() {
+            let have: Vec<String> = app.ch["knowledge"].l().iter().map(|k| k["name"].py().to_lowercase()).collect();
+            let mut rows: Vec<V> = rules::knowledge_suggestions().into_iter().map(|n| d! {"name" => n, "kind" => "Knowledge"})
+                .chain(rules::language_suggestions().into_iter().map(|n| d! {"name" => n, "kind" => "Language"}))
+                .filter(|r| !have.contains(&r["name"].py().to_lowercase())).collect();
+            rows.sort_by(|a, b| sort_key(&a["name"]).partial_cmp(&sort_key(&b["name"])).unwrap_or(std::cmp::Ordering::Equal));
+            app.dialogs.push(Dlg::Picker { picker: Picker { title: "Add knowledge and language skills".into(), rows, multi: true, search: String::new(), selected: vec![], sort: None,
+                custom: vec!["as a knowledge skill".into(), "as a language".into()], detail: knowledge_detail,
+                columns: [("Skill", "name"), ("Kind", "kind")].iter().map(|(a, b)| (a.to_string(), b.to_string())).collect() }, target: PickFor::Knowledge });
+        }
         if !career { ui.label(format!("Free {} · used {} · extra Karma {}", num(&r["know_free"]), num(&r["know_used"]), num(&r["know_karma"]))); }
         // free picks are a creation matter: unspent ones aren't flagged in play
         if !(career && r["know_status"].s().starts_with("Unspent")) { ui.status(r["know_status"].s()); }
@@ -696,7 +710,7 @@ pub(crate) fn qualities(app: &mut App, ui: &mut Ui) {
         if ui.button(&format!("Add {} quality…", kind.to_lowercase())).clicked() {
             let mut rows: Vec<V> = dt.data["qualities"].l().iter().filter(|q| q["type"].s() == kind).cloned().collect();
             rows.sort_by_key(|q| nat_key(q["name"].s()));          // A-Z
-            app.dialogs.push(Dlg::Picker { picker: Picker { title: format!("Add {} quality", kind.to_lowercase()), rows, multi: false, search: String::new(), selected: vec![], sort: None,
+            app.dialogs.push(Dlg::Picker { picker: Picker { title: format!("Add {} quality", kind.to_lowercase()), rows, multi: false, search: String::new(), selected: vec![], sort: None, custom: vec![],
                 columns: [("Quality", "name"), ("Karma", "karma"), ("Max level", "max"), ("Source", "src"), ("Page", "page")].iter().map(|(a, b)| (a.to_string(), b.to_string())).collect(),
                 detail: quality_detail }, target: PickFor::Quality(key.into()) });
         }
@@ -754,6 +768,10 @@ pub(crate) fn buy_racial_level(app: &mut App, name: &str) {
 }
 
 /// The picker's choice
+/// a picker's free-form entry: the typed name, as the k-th custom button says (knowledge: 0 = knowledge skill, 1 = language)
+pub fn picked_custom(app: &mut App, target: PickFor, k: usize, text: String) {
+    if let PickFor::Knowledge = target { app.ch["knowledge"].push(d! {"name" => text, "type" => if k == 1 { "Language" } else { "Knowledge" }, "notes" => ""}); }
+}
 pub fn picked(app: &mut App, target: PickFor, names: Vec<String>) {
     let career = app.career();
     match target {
@@ -768,12 +786,41 @@ pub fn picked(app: &mut App, target: PickFor, names: Vec<String>) {
             app.st.q_search.clear();
         }
         PickFor::Spells => { for nm in names { if !app.ch["magic"]["spells"].l().iter().any(|x| x.s() == nm) { app.ch["magic"]["spells"].push(nm); } } app.st.sp_search.clear(); }
+        PickFor::Metamagics => { for nm in names { app.ch["magic"]["metamagics"].push(d! {"name" => nm}); } }
         PickFor::Forms => { for nm in names { if !app.ch["magic"]["forms"].l().iter().any(|x| x.s() == nm) { app.ch["magic"]["forms"].push(nm); } } app.st.cf_search.clear(); }
-        PickFor::Powers => { for nm in names { app.ch["magic"]["powers"].push(d! {"name" => nm, "detail" => "", "level" => ""}); } app.st.pw_search.clear(); }
+        PickFor::Knowledge => {          // a language suggestion comes in as a Language, anything else as Knowledge
+            let langs = rules::language_suggestions();
+            for nm in names { let t = if langs.contains(&nm) { "Language" } else { "Knowledge" }; app.ch["knowledge"].push(d! {"name" => nm, "type" => t, "notes" => ""}); }
+        }
+        PickFor::MartialArts => { for nm in names { app.ch["martial_arts"].push(d! {"style" => nm, "extra" => 0, "names" => ""}); } }
+        PickFor::Powers => {
+            // a power bought per level that's already there gets a level more instead of a second row (user's request, Dec 2026);
+            // one bought for an attribute / skill / … only when a row of it has no detail yet (else a new row, for another one)
+            let dt = rules::data();
+            for nm in names {
+                let mx = dt.power[nm.as_str()]["max"].int();
+                let per_detail = power_choices(&nm, 1).is_some();
+                let pw = &app.ch["magic"]["powers"];
+                let at = if mx > 1 { (0..pw.len()).find(|&k| pw[k]["name"].s() == nm && !(per_detail && pw[k]["detail"].truthy())) } else { None };
+                match at {
+                    Some(k) => {
+                        let lv = n(&app.ch["magic"]["powers"][k]["level"]).int().max(1);
+                        if lv < mx { app.ch["magic"]["powers"][k].set("level", lv + 1); app.msg(&format!("{nm}: level {} (a level added)", lv + 1)); }
+                        else { app.msg(&format!("{nm} is already at its maximum level ({mx})")); }
+                    }
+                    None => app.ch["magic"]["powers"].push(d! {"name" => nm, "detail" => "", "level" => ""}),
+                }
+            }
+            app.st.pw_search.clear();
+        }
     }
 }
 
 // ============================================================================================== Contacts
+/// role suggestions for a new contact (any text is fine): common contact roles, A-Z
+pub const CONTACT_ROLES: [&str; 30] = ["Arms dealer", "Bartender", "Beat cop", "Bodyguard", "Bounty hunter", "Club owner", "Corporate manager", "Corporate wage slave",
+    "Coyote (border smuggler)", "Decker", "Detective", "Doctor", "Fence", "Fixer", "Gang leader", "Journalist", "Lawyer", "Mechanic", "Media producer", "Mercenary",
+    "Mr. Johnson", "Organized crime lieutenant", "Rigger", "Security guard", "Shaman", "Smuggler", "Street doc", "Street kid", "Talismonger", "Taxi driver"];
 pub(crate) fn contacts(app: &mut App, ui: &mut Ui) {
     if app.st.part == 1 { martial_arts(app, ui); return; }          // the classic interface draws the contacts as cards (part 1: martial arts only)
     let r = app.r.clone();
@@ -800,7 +847,7 @@ pub(crate) fn contacts(app: &mut App, ui: &mut Ui) {
     });
     if let Some(i) = del { app.ch["contacts"].lm().remove(i); }
     ui.horizontal(|ui| {
-        if ui.button("Add contact").clicked() { app.ch["contacts"].push(d! {"name" => "", "role" => "", "connection" => 1, "loyalty" => 1}); }
+        if ui.button("Add contact…").clicked() { app.dialogs.push(Dlg::Contact { c: d! {"name" => "", "role" => "", "connection" => 1, "loyalty" => 1} }); }
         if !career { ui.label(format!("Points used / available: {} / {}", num(&r["contact_pts"]), num(&r["contact_avail"]))); }
         ui.status(chk(&r, 13));
     });
@@ -835,7 +882,15 @@ pub(crate) fn martial_arts(app: &mut App, ui: &mut Ui) {
     });
     if let Some(i) = del { app.ch["martial_arts"].lm().remove(i); }
     ui.horizontal(|ui| {
-        if ui.button("Add martial art style").clicked() { app.ch["martial_arts"].push(d! {"style" => dt.data["martial_arts"][0]["name"].clone(), "extra" => 0, "names" => ""}); }
+        // a picker like the other Add buttons (user's request, Dec 2026; it used to add the first style for the row's dropdown)
+        if ui.button("Add martial art style…").clicked() {
+            let have: Vec<String> = app.ch["martial_arts"].l().iter().map(|m| m["style"].py()).collect();
+            let mut rows: Vec<V> = dt.data["martial_arts"].l().iter().filter(|m| !have.contains(&m["name"].py())).cloned().collect();
+            rows.sort_by(|a, b| sort_key(&a["name"]).partial_cmp(&sort_key(&b["name"])).unwrap_or(std::cmp::Ordering::Equal));
+            app.dialogs.push(Dlg::Picker { picker: Picker { title: "Add martial art styles".into(), rows, multi: true, search: String::new(), selected: vec![], sort: None, custom: vec![],
+                detail: martial_detail, columns: [("Style", "name"), ("Categories", "categories"), ("Signature technique", "signature"), ("Source", "src")]
+                    .iter().map(|(a, b)| (a.to_string(), b.to_string())).collect() }, target: PickFor::MartialArts });
+        }
         ui.label(format!("Martial arts Karma: {}", num(&r["ma_karma"])));
     });
     // each chosen style's text (from the user's PDF of its book, or where to find it)
@@ -894,8 +949,18 @@ pub(crate) fn power_detail(p: &V) -> String {
     let mut extra = String::new();
     if p["battr"].truthy() { extra = format!(" · +{} {} per level", p["bonus"].py(), if p["battr"].s() == "DETAIL" { "chosen attribute".into() } else { p["battr"].py() }); }
     if p["init"].truthy() { extra += &format!(" · +{} initiative die per level", p["init"].py()); }
-    format!("<h3>{}</h3><p>{} PP per level · max level {}{extra} · {}</p>", p["name"].py(), p["pp"].py(), p["max"].py(), p["src"].py())
+    let mx = p["max"].int();
+    let lv = if mx <= 1 { format!("{} PP · one level only", p["pp"].py()) } else if mx >= rules::NO_MAX { format!("{} PP per level · no maximum level", p["pp"].py()) }
+             else { format!("{} PP per level · max level {mx}", p["pp"].py()) };
+    format!("<h3>{}</h3><p>{lv}{extra} · {}</p>", p["name"].py(), p["src"].py())
         + &book_html(&p["src"].py(), &p["page"].py(), &p["name"].py())
+}
+fn knowledge_detail(k: &V) -> String {
+    format!("<h3>{}</h3><p>{}</p>", k["name"].py(), if k["kind"].s() == "Language" { "A language: added as Language (Basic). Change the Type to Specialist, Expert or Native Language on the row." }
+                                                    else { "A knowledge skill (Core p.99)." })
+}
+fn martial_detail(m: &V) -> String {
+    format!("<h3>{}</h3><p>{} · Signature technique: {} · {}</p>", m["name"].py(), m["categories"].py(), m["signature"].py(), m["src"].py())
 }
 pub(crate) fn form_detail(f: &V) -> String {
     format!("<h3>{}</h3><p>Fade {} · Duration {} · {}</p>", f["name"].py(), f["fade"].py(), f["duration"].py(), f["src"].py())
@@ -917,6 +982,26 @@ fn ask_mundane(app: &mut App, via_priority: bool) {
         buttons: vec![("Make Mundane".into(), Act::GoMundane(via_priority)), ("Cancel".into(), Act::Nothing)] });
 }
 
+/// choosing another Magic / Resonance type (not Mundane): asks first when the character has something the new type can't have
+fn ask_type(app: &mut App, new: &str) {
+    let lose = rules::type_plan(&app.ch, new);
+    if lose.is_empty() { change_type(app, new); return; }
+    app.dialogs.push(Dlg::Ask { title: format!("Change to {new}?"),
+        text: format!("{} can't have:\n\n{}\n\nThese are removed, and what they cost is given back (a negative quality's bonus Karma is taken back). Change the Magic / Resonance type?",
+                      if new.is_empty() { "No type".to_string() } else { format!("{} {new}", if new.starts_with(['A', 'E', 'I', 'O', 'U']) { "An" } else { "A" }) },
+                      lose.iter().map(|l| format!("• {l}")).collect::<Vec<_>>().join("\n")),
+        buttons: vec![("Change type".into(), Act::ChangeType(new.to_string())), ("Cancel".into(), Act::Nothing)] });
+}
+/// a dialog's answer (or nothing to ask): the new type, with what it can't have removed
+pub fn change_type(app: &mut App, new: &str) {
+    let was = app.ch["magic_type"].py();
+    rules::clear_for_type(&mut app.ch, new);
+    app.ch.set("magic_type", new);
+    // no longer Mundane: the magic priority E no longer fits, so it's blanked to be chosen again
+    if was == "Mundane" && app.ch["priorities"]["magic"].s() == "E" && !app.ch["manual"].truthy() && app.ch["method"].s() != "Point Buy" {
+        app.ch["priorities"].set("magic", "");
+    }
+}
 /// a dialog's answer (or nothing to ask): Mundane with priority E, and the magic removed
 pub fn go_mundane(app: &mut App, via_priority: bool) {
     if via_priority { app.ch["priorities"].set("magic", "E"); } else { magic_priority_e(app); }
@@ -937,18 +1022,8 @@ fn magic_priority_e(app: &mut App) {
     app.ch["priorities"].set("magic", "E");
 }
 
-/// what a Magic / Resonance type can use on the Magic page (user's request, Dec 2026): (spells, tradition and drain; adept powers;
-/// complex forms and fading; Magic put into powers; mentor spirit). No type chosen yet: everything.
-pub fn magic_uses(mt: &str) -> (bool, bool, bool, bool, bool) {
-    match mt {
-        "Full Magician" | "Aspected Magician" => (true, false, false, false, true),
-        "Adept" => (false, true, false, false, true),
-        "Mystic Adept" => (true, true, false, true, true),
-        "Technomancer" => (false, false, true, false, false),
-        "Mundane" => (false, false, false, false, false),
-        _ => (true, true, true, true, true),
-    }
-}
+/// what a Magic / Resonance type can use on the Magic page (rules::type_uses)
+pub fn magic_uses(mt: &str) -> (bool, bool, bool, bool, bool) { rules::type_uses(mt) }
 pub(crate) fn magic(app: &mut App, ui: &mut Ui) {
     let r = app.r.clone();
     let dt = rules::data();
@@ -1043,7 +1118,7 @@ pub(crate) fn magic(app: &mut App, ui: &mut Ui) {
     if u_spells && ui.button("Add spells…").clicked() {
         let have: Vec<String> = app.ch["magic"]["spells"].l().iter().map(|x| x.py()).collect();
         let rows = dt.data["spells"].l().iter().filter(|s| !have.contains(&s["name"].py())).cloned().collect();
-        app.dialogs.push(Dlg::Picker { picker: Picker { title: "Add spells".into(), rows, multi: true, search: String::new(), selected: vec![], sort: None, detail: spell_detail,
+        app.dialogs.push(Dlg::Picker { picker: Picker { title: "Add spells".into(), rows, multi: true, search: String::new(), selected: vec![], sort: None, custom: vec![], detail: spell_detail,
             columns: [("Spell", "name"), ("Category", "category"), ("Type", "type"), ("Range", "range"), ("Duration", "duration"), ("Drain", "drain"), ("Source", "src")]
                 .iter().map(|(a, b)| (a.to_string(), b.to_string())).collect() }, target: PickFor::Spells });
     }
@@ -1057,7 +1132,10 @@ pub(crate) fn magic(app: &mut App, ui: &mut Ui) {
     ui.grid(true, |ui| {
         for h in ["Power", "Detail (skill / attribute)", "Level", "PP per level", "PP total", "Bonus attribute", "Bonus", "Init dice", "Status", ""] { ui.strong(h); }
         ui.end_row();
-        for i in 0..app.ch["magic"]["powers"].len() {
+        // A-Z by name (user's request, Dec 2026); the stored order (and the rules' rows, by index) stay as they are
+        let mut order: Vec<usize> = (0..app.ch["magic"]["powers"].len()).collect();
+        order.sort_by(|&a, &b| sort_key(&app.ch["magic"]["powers"][a]["name"]).partial_cmp(&sort_key(&app.ch["magic"]["powers"][b]["name"])).unwrap_or(std::cmp::Ordering::Equal));
+        for i in order {
             let p = app.ch["magic"]["powers"][i].clone();
             let d_ = dt.power[p["name"].s()].clone();
             if !pw.iter().all(|w| format!("{} {} {} {}", p["name"].py(), p["detail"].py(), d_["battr"].py(), d_["src"].py()).to_lowercase().contains(w)) { continue; }
@@ -1073,11 +1151,14 @@ pub(crate) fn magic(app: &mut App, ui: &mut Ui) {
                 ui.enabled(stray, |ui| { text(ui, &mut app.ch["magic"]["powers"][i]["detail"], "", 230.0); });
                 ui.tip_last(if stray { "This power isn't bought for anything: clear this" } else { "This power isn't bought for a skill, attribute or anything else" });
             }
+            // a level box only for a power bought per level, up to its stated maximum (none stated: power points are the limit; user's
+            // request, Dec 2026); a single-level power shows "—" (a stray level from an older file stays editable so it can be cleared)
             let mx = if d_.is_dict() { d_["max"].int() } else { 1 };
-            ui.enabled(mx > 1, |ui| {
+            if mx > 1 || n(&p["level"]) > 1 {
                 let mut v = app.ch["magic"]["powers"][i]["level"].clone();
-                if int(ui, &mut v, 0, mx.max(1), true) { app.ch["magic"]["powers"][i]["level"] = if v.int() != 0 { v } else { V::from("") }; }
-            });
+                if int(ui, &mut v, 0, mx.max(1).max(n(&p["level"]).int()), true) { app.ch["magic"]["powers"][i]["level"] = if v.int() != 0 { v } else { V::from("") }; }
+                ui.tip_last(&if mx >= rules::NO_MAX { "Levels: no maximum in the book (power points are the limit)".to_string() } else { format!("Levels: at most {mx}") });
+            } else { ui.label(rules::DASH).tip("One level only: this power isn't bought per level"); }
             let rp = &r["powers"][i];
             ui.label(num_p(&rp["pp_level"], Some(2))); ui.label(num_p(&rp["pp"], Some(2))); ui.label(rp["battr"].py());
             ui.label(if rp["battr"].truthy() { num(&rp["bonus"]) } else { String::new() });
@@ -1089,8 +1170,15 @@ pub(crate) fn magic(app: &mut App, ui: &mut Ui) {
     });
     if let Some(i) = del { app.ch["magic"]["powers"].lm().remove(i); }
     if u_powers && ui.button("Add adept powers…").clicked() {
-        app.dialogs.push(Dlg::Picker { picker: Picker { title: "Add adept powers".into(), rows: dt.data["powers"].l().to_vec(), multi: true, search: String::new(), selected: vec![], sort: None,
-            detail: power_detail, columns: [("Power", "name"), ("PP per level", "pp"), ("Max level", "max"), ("Source", "src")].iter().map(|(a, b)| (a.to_string(), b.to_string())).collect() },
+        let mut rows: Vec<V> = dt.data["powers"].l().iter().map(|p| {          // A-Z (user's request, Dec 2026); "no max" / "—" for the level limit
+            let mut p = p.clone();
+            let mx = p["max"].int();
+            p.set("max_shown", if mx >= rules::NO_MAX { "no max".to_string() } else if mx <= 1 { rules::DASH.to_string() } else { mx.to_string() });
+            p
+        }).collect();
+        rows.sort_by(|a, b| sort_key(&a["name"]).partial_cmp(&sort_key(&b["name"])).unwrap_or(std::cmp::Ordering::Equal));
+        app.dialogs.push(Dlg::Picker { picker: Picker { title: "Add adept powers".into(), rows, multi: true, search: String::new(), selected: vec![], sort: None, custom: vec![],
+            detail: power_detail, columns: [("Power", "name"), ("PP (per level)", "pp"), ("Max level", "max_shown"), ("Source", "src")].iter().map(|(a, b)| (a.to_string(), b.to_string())).collect() },
             target: PickFor::Powers });
     }
     }
@@ -1117,12 +1205,83 @@ pub(crate) fn magic(app: &mut App, ui: &mut Ui) {
     if u_forms && ui.button("Add complex forms…").clicked() {
         let have: Vec<String> = app.ch["magic"]["forms"].l().iter().map(|x| x.py()).collect();
         let rows = dt.data["forms"].l().iter().filter(|f| !have.contains(&f["name"].py())).cloned().collect();
-        app.dialogs.push(Dlg::Picker { picker: Picker { title: "Add complex forms".into(), rows, multi: true, search: String::new(), selected: vec![], sort: None, detail: form_detail,
+        app.dialogs.push(Dlg::Picker { picker: Picker { title: "Add complex forms".into(), rows, multi: true, search: String::new(), selected: vec![], sort: None, custom: vec![], detail: form_detail,
             columns: [("Complex form", "name"), ("Fade", "fade"), ("Duration", "duration"), ("Source", "src")].iter().map(|(a, b)| (a.to_string(), b.to_string())).collect() },
             target: PickFor::Forms });
     }
     }
+    // initiation: metamagics, and an adept's grades taken as power points (user's request, Dec 2026: on the Magic page; the grade itself is
+    // bought on Advanced options)
+    metamagics(app, ui);
     });
+}
+
+/// the Magic page's initiation section: grade, grades taken as power points (adepts / mystic adepts, Core p.168), metamagics (one per grade,
+/// Core p.166); for the Awakened, or while something is entered
+fn metamagics(app: &mut App, ui: &mut Ui) {
+    let r = app.r.clone();
+    let dt = rules::data();
+    let career = app.career();
+    let mt = app.ch["magic_type"].py();
+    let awakened = !(mt.is_empty() || mt == "Mundane" || mt == "Technomancer");
+    let adeptish = mt == "Adept" || mt == "Mystic Adept";
+    let has = !app.ch["magic"]["metamagics"].l().is_empty() || n(&app.ch["init_pp"]).truthy();
+    if !awakened && !has { return; }
+    let grade = if career { n(&r["career"]["initiation"]).int() } else { n(&app.ch["initiation"]).int() };
+    let ipp = n(&app.ch["init_pp"]).int();
+    ui.strong("Initiation: metamagics");
+    if !awakened { ui.colored(format!("{} can't learn metamagics: remove them.", if mt.is_empty() { "A character without a Magic type".to_string() } else { format!("A {mt}") }), BAD_FG, false); }
+    let allowed = (grade - if adeptish { ipp } else { 0 }).max(0);
+    ui.horizontal(|ui| {
+        ui.label(format!("Initiate grade {grade}"));
+        ui.tip_last("Bought on the Advanced options page (10 + new grade Karma each). Each grade brings one metamagic, or for an adept or mystic adept a power point instead (Core p.166-168).");
+        if adeptish || ipp != 0 {
+            ui.label("· Grades taken as power points");
+            let mut v = app.ch["init_pp"].clone();
+            if int(ui, &mut v, 0, grade.max(ipp), false) { app.ch.set("init_pp", v); }
+            ui.tip_last("Instead of a metamagic, an adept or mystic adept may take a power point at each grade (Core p.168). Each adds a power point above.");
+        }
+        let used = app.ch["magic"]["metamagics"].l().len() as i64;
+        ui.label(format!("· Metamagics {used} of {allowed}"));
+    });
+    if !adeptish && ipp != 0 { ui.status("Power points: adepts and mystic adepts only"); }
+    let mut del = None;
+    let rows = r["metamagics"].l().to_vec();
+    ui.grid(true, |ui| {
+        for h in ["Metamagic", "Who may learn it", "Source", "Status", ""] { ui.strong(h); }
+        ui.end_row();
+        for (i, m) in rows.iter().enumerate() {
+            let d_ = rules::metamagic(m["name"].s());
+            ui.strong(m["name"].py());
+            if let Some(d_) = &d_ { ui.tip_last(&format!("{}{}", d_["text"].py(), if d_["multi"].truthy() { " May be learned again." } else { "" })); }
+            ui.label(d_.as_ref().map(|d| who_label(d["who"].s())).unwrap_or("?"));
+            ui.label(m["src"].py());
+            // in play the grade rises, so the count is checked here (the rules check it at creation)
+            let st = if career && m["status"].s() == "OK" && i as i64 >= allowed { "More metamagics than grades allow".to_string() } else { m["status"].py() };
+            ui.status(&st);
+            if ui.button(X).tip("Remove").clicked() { del = Some(i); }
+            ui.end_row();
+        }
+    });
+    if let Some(i) = del { app.ch["magic"]["metamagics"].lm().remove(i); }
+    if awakened && ui.button("Add metamagic…").clicked() {
+        let have: Vec<String> = app.ch["magic"]["metamagics"].l().iter().map(|m| m["name"].py()).collect();
+        let rows: Vec<V> = dt.data["metamagics"].l().iter()
+            .filter(|m| (m["multi"].truthy() || !have.contains(&m["name"].py())) && rules::metamagic_unmet(m, &mt).is_none())
+            .map(|m| { let mut m = m.clone(); m.set("who_shown", who_label(m["who"].s())); m.set("src_shown", format!("{} p.{}", m["src"].py(), m["page"].py())); m })
+            .collect();
+        let mut rows = rows;
+        rows.sort_by(|a, b| sort_key(&a["name"]).partial_cmp(&sort_key(&b["name"])).unwrap_or(std::cmp::Ordering::Equal));
+        app.dialogs.push(Dlg::Picker { picker: Picker { title: "Add metamagic".into(), rows, multi: true, search: String::new(), selected: vec![], sort: None, custom: vec![], detail: metamagic_detail,
+            columns: [("Metamagic", "name"), ("Who may learn it", "who_shown"), ("Source", "src_shown")].iter().map(|(a, b)| (a.to_string(), b.to_string())).collect() },
+            target: PickFor::Metamagics });
+    }
+    ui.hint("One metamagic per initiate grade (Core p.166); each can be learned once unless noted. Only those your Magic type can learn are offered.");
+}
+fn who_label(who: &str) -> &'static str { match who { "adept" => "Adepts", "magician" => "Magicians", _ => "Any initiate" } }
+fn metamagic_detail(m: &V) -> String {
+    format!("<h3>{}</h3><p>{}{}</p><p>{} · {} p.{}</p>", m["name"].py(), m["text"].py(), if m["multi"].truthy() { " May be learned again." } else { "" },
+            who_label(m["who"].s()), m["src"].py(), m["page"].py())
 }
 
 // ============================================================================================== Lifestyle
@@ -1923,7 +2082,7 @@ pub(crate) fn extras(app: &mut App, ui: &mut Ui) {
                 if !career && open { ui.label(format!("Karma cost: {} Karma", num(&r["init_cost"]))); }
                 if open { ui.horizontal(|ui| { ui.label("Status"); ui.status(r["init_status"].s()); }); }
                 ui.hint(if kind == "Submersion" { "Grade g costs 10 + g Karma: grade 1 = 11, grade 2 = 23 total. Each grade raises the Resonance maximum by 1 and brings an echo." }
-                        else { "Grade g costs 10 + g Karma: grade 1 = 11, grade 2 = 23 total. Each grade raises the Magic maximum by 1 and brings a metamagic." });
+                        else { "Grade g costs 10 + g Karma: grade 1 = 11, grade 2 = 23 total. Each grade raises the Magic maximum by 1 and brings a metamagic (or for an adept or mystic adept a power point): choose them on the Magic page." });
             }
         });
     }

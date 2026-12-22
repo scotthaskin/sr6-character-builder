@@ -137,26 +137,30 @@ QUALITIES = [
 ]
 
 # Adept powers (p.157-158): name, PP/level, max level (1 = no levels), bonus attr, bonus/level, init dice/level
+# a per-level adept power whose book entry states no maximum level: no maximum (only power points limit it; user's request, Dec 2026:
+# it was 6, our choice). The stated ones: Improved Reflexes 4 (Core p.158), Animal Empathy / Cosmetic Control 2, Freefall 3 (Street Wyrd),
+# Hip Shooter / Knife Fighter / Long Gunner 3 (Deadly Arts), Facial Sculpt 4 (Smooth Operations)
+NO_MAX = 99
 ADEPT_POWERS = [
-    ("Adrenaline Boost", 0.25, 6, "", 0, 0),
+    ("Adrenaline Boost", 0.25, NO_MAX, "", 0, 0),
     ("Astral Perception", 1.0, 1, "", 0, 0),
-    ("Attribute Boost (Attribute)", 0.25, 6, "", 0, 0),
-    ("Combat Sense", 0.5, 6, "", 0, 0),
-    ("Critical Strike", 1.0, 6, "", 0, 0),
+    ("Attribute Boost (Attribute)", 0.25, NO_MAX, "", 0, 0),
+    ("Combat Sense", 0.5, NO_MAX, "", 0, 0),
+    ("Critical Strike", 1.0, NO_MAX, "", 0, 0),
     ("Danger Sense", 0.5, 1, "", 0, 0),
     ("Direction Sense", 0.25, 1, "", 0, 0),
     ("Enhanced Accuracy", 0.5, 1, "", 0, 0),
     ("Enhanced Perception", 0.5, 1, "", 0, 0),
-    ("Improved Ability (Combat skill)", 1.0, 6, "", 0, 0),
-    ("Improved Ability (Other skill)", 0.5, 6, "", 0, 0),
-    ("Improved Physical Attribute", 1.0, 6, "DETAIL", 1, 0),
+    ("Improved Ability (Combat skill)", 1.0, NO_MAX, "", 0, 0),
+    ("Improved Ability (Other skill)", 0.5, NO_MAX, "", 0, 0),
+    ("Improved Physical Attribute", 1.0, NO_MAX, "DETAIL", 1, 0),
     ("Improved Reflexes", 1.0, 4, "Reaction", 1, 1),
     ("Improved Sense", 0.25, 1, "", 0, 0),
     ("Killing Hands", 0.5, 1, "", 0, 0),
     ("Kinesics", 0.25, 1, "", 0, 0),
-    ("Mystic Armor", 0.25, 6, "", 0, 0),
-    ("Pain Resistance", 0.25, 6, "", 0, 0),
-    ("Rapid Healing", 0.5, 6, "", 0, 0),
+    ("Mystic Armor", 0.25, NO_MAX, "", 0, 0),
+    ("Pain Resistance", 0.25, NO_MAX, "", 0, 0),
+    ("Rapid Healing", 0.5, NO_MAX, "", 0, 0),
     ("Spell Resistance", 0.5, 1, "", 0, 0),
     ("Traceless Walk", 0.5, 1, "", 0, 0),
     ("Vocal Control", 0.5, 1, "", 0, 0),

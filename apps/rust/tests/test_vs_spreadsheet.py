@@ -99,6 +99,7 @@ SPECIAL_GEAR = ["Skill hardwires", "Reflex recorder (Skill)", "Auto-injector", "
 VEHICLES = [x["name"] for x in D["gear"] if x["cat"] in ("Vehicle", "Drone")]
 
 def pick(lst): return rnd.choice(lst)
+METAMAGIC_NAMES = [m["name"] for m in json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "shared", "sr6data.json")))["metamagics"]]
 
 def rand_char():
     ch = rules.new_character()
@@ -145,7 +146,7 @@ def rand_char():
     ch["contacts"] = [{"name": pick([f"C{i}"] * 6 + [""]), "role": pick(["x"] * 6 + [""]), "connection": pick([rnd.randint(1, 6)] * 6 + [0]),
                        "loyalty": pick([rnd.randint(1, 6)] * 6 + [0])} for i in range(rnd.randint(0, 5))]
     ch["martial_arts"] = [{"style": pick(list(rules.MARTIAL)), "extra": rnd.randint(0, 2), "names": ""} for _ in range(rnd.randint(0, 2))]
-    ch["transhuman"] = pick([0, 0, 0, 1, 2]); ch["initiation"] = pick([0, 0, 0, 1, 2])
+    ch["transhuman"] = pick([0, 0, 0, 1, 2]); ch["initiation"] = pick([0, 0, 0, 1, 2]); ch["init_pp"] = pick([0, 0, 1, 2, 3])          # 3: sometimes more than the grade
     ch["missions"] = rnd.random() < 0.3
     ch["karma_to_nuyen"] = pick([0, 0, 1, 3, 10]); ch["other_karma"] = pick([0, 0, 2])
     mg = ch["magic"]
@@ -153,6 +154,8 @@ def rand_char():
     mg["pb_pp"] = pick([0, 1, 2, 4]); mg["pb_picks"] = pick([0, 1, 3])
     mg["spells"] = rnd.sample(list(rules.SPELL), rnd.randint(0, 9))
     mg["powers"] = [{"name": n, "detail": pick(rules.ATTRS + ["", "Firearms"]), "level": pick(["", 1, 2, 3])} for n in rnd.sample(list(rules.POWER), rnd.randint(0, 5))]
+    if mg["powers"] and rnd.random() < 0.3: mg["powers"].append(dict(pick(mg["powers"])))          # the same power twice (flagged if single-level)
+    mg["metamagics"] = [{"name": pick(METAMAGIC_NAMES)} for _ in range(rnd.choice([0, 0, 1, 2, 3]))]          # random: some not allowed / twice / too many
     mg["forms"] = rnd.sample(list(rules.FORM), rnd.randint(0, 6))
     count = {}
     gear = []
@@ -259,7 +262,7 @@ def write(ch, path):
         B[f"A{CF_+i}"] = c["name"]; B[f"B{CF_+i}"] = c["role"]; B[f"C{CF_+i}"] = c["connection"]; B[f"D{CF_+i}"] = c["loyalty"]
     for i, m in enumerate(ch["martial_arts"]):
         B[f"A{MAF+i}"] = m["style"]; B[f"D{MAF+i}"] = m["extra"]
-    B[f"A{TH_R}"] = ch["transhuman"]; B[f"A{IN_R}"] = ch["initiation"]; B[f"B{MS_R}"] = "Yes" if ch["missions"] else "No"
+    B[f"A{TH_R}"] = ch["transhuman"]; B[f"A{IN_R}"] = ch["initiation"]; B[f"E{IN_R}"] = ch["init_pp"] or None; [M.__setitem__(f"A{79+i}", m["name"]) for i, m in enumerate(ch["magic"].get("metamagics", []))]; B[f"B{MS_R}"] = "Yes" if ch["missions"] else "No"
     B["Q11"] = ch["karma_to_nuyen"]; B["Q12"] = ch["other_karma"]
     mg = ch["magic"]
     M["B7"] = blank(mg["tradition"]); M["B11"] = mg["mystic_pp"]; M["H4"] = mg["pb_pp"]; M["H5"] = mg["pb_picks"]
@@ -350,6 +353,8 @@ def compare(ch, xlsx, locs, R=None):
         c(col, M[col].value, R[key])
     for i, p in enumerate(R["powers"]):
         c(f"power {p['name']} status", M[f"I{45+i}"].value, p["status"])
+    for i, m in enumerate(R.get("metamagics", [])):
+        c(f"metamagic {m['name']} status", M[f"C{79+i}"].value, m["status"]); c(f"metamagic {m['name']} src", M[f"B{79+i}"].value, m["src"])
     c("drain", M["B8"].value, R["drain_pool"]); c("fading", M["B9"].value, R["fading_pool"])
     wnames = [x["name"].lower() for x in ch["gear"] if rules.is_weapon(x) or rules._cat(x) in ("Vehicle", "Drone") or x["name"] in rules.CUSTOM_FIT_HOSTS
               or is_cap_host(rules.GEAR[x["name"]]) or rules.GEAR[x["name"]]["cat"] in ("Commlink", "Cyberdeck")
