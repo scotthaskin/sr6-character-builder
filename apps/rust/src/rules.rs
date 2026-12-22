@@ -1969,7 +1969,11 @@ pub fn compute(ch0: &V) -> V {
                 else if row["adj"] > 0 && row["meta_max"] <= 6 { "Adj. pts only on special attributes" } else { "OK" }
             } else if a == "Edge" { if row["rating"] > row["eff_max"] { "Above max" } else { "OK" } }
             else if mundane && !astral_talent && (&row["adj"] + &row["karma"]) > 0 { "Mundane: no Magic" }
-            else if row["rating"] > row["eff_max"] { "Above max" } else { "OK" };
+            else if row["rating"] > row["eff_max"] { "Above max" }
+            // above its maximum before initiation (6, Vazimbia 8) only with Karma: the priority rating and adjustment points stop there;
+            // initiation raises the maximum (Core p.166) and the ranks above it are bought with Karma (user's ruling, Dec 2026)
+            else if (&row["base"] + &row["adj"]) > (&row["meta_max"] + &row["maxmod"]) { "\u{1}" } else { "OK" };
+        if s == "\u{1}" { let m = &aa[a.as_str()]["meta_max"] + &aa[a.as_str()]["maxmod"]; aa[a.as_str()].set("status", format!("Above {} only with Karma", fmt_num(&m))); continue; }
         aa[a.as_str()].set("status", s);
     }
     r.set("attrs", aa.clone());

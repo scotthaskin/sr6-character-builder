@@ -1699,7 +1699,10 @@ _r = ATT_ROWS["Magic/Resonance"]
 _AT = f'SUMPRODUCT(COUNTIF($A${PF}:$A${PL},{{"Astral Sensitive","Astral Explorer","Astral Spark"}}))>0'
 _MM = f'IFERROR(INDEX(Metatypes!${_MT_MAG}$4:${_MT_MAG}${3+NMT},MATCH($B$8,{MT_A},0)),6)'    # Vazimbia: 8 (Deus ex Arcana p.152)
 fx(B[f"C{_r}"], f'=IF(OR({MTYPE}="",{MTYPE}="Mundane"),IF({_AT},{_MM},0),{_MM})')
-fx(B[f"N{_r}"], f'=IF(AND(OR({MTYPE}="",{MTYPE}="Mundane"),NOT({_AT}),N(F{_r})+N(H{_r})>0),"Mundane: no Magic",IF(I{_r}>E{_r},"Above max","OK"))')
+# Magic / Resonance above its maximum before initiation (6, Vazimbia 8) only with Karma: the priority rating and adjustment points stop
+# there; initiation raises the maximum (Core p.166), and the ranks above it are bought with Karma (user's ruling, Dec 2026)
+fx(B[f"N{_r}"], f'=IF(AND(OR({MTYPE}="",{MTYPE}="Mundane"),NOT({_AT}),N(F{_r})+N(H{_r})>0),"Mundane: no Magic",IF(I{_r}>E{_r},"Above max",'
+                f'IF(B{_r}+N(F{_r})>C{_r}+N(D{_r}),"Above "&(C{_r}+N(D{_r}))&" only with Karma","OK")))')
 label(B[f"A{QT}"], "Totals", bold=True)
 fx(B[f"C{QT}"], f'=COUNTIF(A{PF}:A{PL},"?*")+COUNTIF(A{NF}:A{NL},"?*")')
 B[f"D{QT}"] = "qualities"; B[f"D{QT}"].font = F(italic=True, size=9)

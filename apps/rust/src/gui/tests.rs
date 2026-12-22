@@ -2888,6 +2888,32 @@ fn initiation_raises_magic_max_and_power_points() {
     assert!(ui.cells().iter().any(|c| c.text == "· Grades taken as power points"));
 }
 
+/// Magic above 6 only with Karma: priority and adjustment points stop at the maximum before initiation (user's ruling, Dec 2026)
+#[test]
+fn magic_above_six_only_with_karma() {
+    setup();
+    let mut app = App::new(None);
+    app.ch = rules::new_character();
+    app.ch.set("method", "Priority");
+    app.ch.set("metatype", "Human");
+    app.ch.set("magic_type", "Adept");
+    app.ch["priorities"].set("magic", "A");
+    app.ch.set("initiation", 1);
+    app.after_change();
+    let m = &app.r["attrs"]["Magic/Resonance"];
+    let need = 7 - m["base"].int();          // to Magic 7
+    // to 7 with adjustment points: refused
+    app.ch["attributes"]["Magic/Resonance"].set("adj", need);
+    app.after_change();
+    assert_eq!(app.r["attrs"]["Magic/Resonance"]["status"].s(), "Above 6 only with Karma");
+    // to 6 with adjustment points, the 7th with Karma: fine
+    app.ch["attributes"]["Magic/Resonance"].set("adj", need - 1);
+    app.ch["attributes"]["Magic/Resonance"].set("karma", 1);
+    app.after_change();
+    assert_eq!(app.r["attrs"]["Magic/Resonance"]["rating"].int(), 7);
+    assert_eq!(app.r["attrs"]["Magic/Resonance"]["status"].s(), "OK");
+}
+
 
 /// metamagics on the Magic page: one per initiate grade less an adept's grades taken as power points; who may learn each; once only
 #[test]
