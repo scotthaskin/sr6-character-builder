@@ -65,6 +65,8 @@ pub fn show(app: &mut App, ui: &mut Ui) {
             for (label, key) in [("Initiative", "Initiative"), ("Defense Rating", "Defense Rating (Body + armor)"), ("Soak vs Physical", "Damage Resistance vs Physical (soak)"),
                                  ("Soak vs Stun", "Damage Resistance vs Stun (soak)"), ("Unarmed Attack Rating", "Attack Rating, unarmed")] {
                 ui.label(label).tip(&how(key)); ui.strong(num(&d[key])).tip(&how(key)); ui.end_row();
+                // the Defense test dice (user's request, Dec 2026), after Defense Rating
+                if key.starts_with("Defense Rating") { let (v, h) = super::actions::defense_test(app); ui.label("Defense test").tip(&h); ui.strong(v.to_string()).tip(&h); ui.end_row(); }
                 if key == "Initiative" { ui.label("Actions").tip(&act); ui.strong(rules::combat_actions_x(dice, rules::gm_on(&app.ch, "six_minor"), rules::extra_minor(&app.ch))).tip(&act); ui.end_row(); }
             }
         });

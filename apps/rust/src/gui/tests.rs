@@ -39,6 +39,15 @@ fn knowledge_row_added_with_button() {
     // a picker of the suggestions, with free-form entry (user's request, Dec 2026)
     click(&mut app, "Add knowledge skill…");
     assert!(matches!(app.dialogs.last(), Some(Dlg::Picker { .. })));
+    // the Show: All / Knowledge / Language switch (user's request, Dec 2026)
+    let count = |app: &mut App| shown(app).cells().iter().find_map(|c| c.text.strip_suffix(" shown").and_then(|n| n.parse::<usize>().ok())).unwrap();
+    let all = count(&mut app);
+    click(&mut app, "Language");
+    assert_eq!(count(&mut app), rules::language_suggestions().len());
+    click(&mut app, "Knowledge");
+    assert_eq!(count(&mut app), all - rules::language_suggestions().len());
+    click(&mut app, "All");
+    assert_eq!(count(&mut app), all);
     let search = shown(&mut app).cells().iter().find(|c| c.kind == ui::K_EDIT && c.on).unwrap().id;
     app.event(Ev::Edit(search, "Underwater Basket Weaving".into())); app.view();
     click(&mut app, "Add \u{201c}Underwater Basket Weaving\u{201d} as a knowledge skill");
@@ -3393,5 +3402,9 @@ fn adept_powers_applied() {
     assert_eq!(app.r["powers"][3]["status"].s(), "OK");
     // throwing: Power Throw at most double, one level with Missile Mastery
     assert_eq!(rules::add_dv("2P", 1, 3), "5P");
+    // the side panel's Defense test: Reaction + Intuition + Combat Sense
+    let (dt, how) = super::actions::defense_test(&app);
+    assert_eq!(dt, app.r["attrs"]["Reaction"]["augmented"].int() + app.r["attrs"]["Intuition"]["augmented"].int());
+    assert!(how.contains("With Block"));
     assert_eq!(rules::data().power["Attribute Boost (Attribute)"]["max"].int(), 6);
 }

@@ -137,6 +137,22 @@ pub fn dice(app: &App, name: &str) -> Option<(String, String)> {
     let (v, how) = if add > 0 { let t = v.parse::<i64>().unwrap_or(0) + add; (t.to_string(), format!("{how}\n{} (adept powers) = {t}", parts.join(" "))) } else { (v, how) };
     Some((v, format!("{how}\nWound and situational modifiers aren't added.")))
 }
+/// the Defense test against an attack (Core p.41, p.105; user's request, Dec 2026: in the side panel's Combat box): Reaction + Intuition,
+/// + Combat Sense (Core p.156); the hover lists what the defensive actions make of it
+pub fn defense_test(app: &App) -> (i64, String) {
+    let (ch, r) = (&app.ch, &app.r);
+    let at = |a: &str| super::matrix::attr(ch, r, a);
+    let cs = rules::power_level(ch, "Combat Sense");
+    let v = at("Reaction") + at("Intuition") + cs;
+    let mut how = vec![format!("Defense test against an attack (Core p.105): Reaction {} + Intuition {}{} = {v} dice", at("Reaction"), at("Intuition"),
+        if cs > 0 { format!(" + {cs} Combat Sense") } else { String::new() })];
+    how.push("Your hits are taken off the attacker's; what's left are the attacker's net hits (a tie or better: a miss).".into());
+    for a in ["Block", "Dodge", "Full Defense", "Hit the Dirt"] {
+        if let Some((d, _)) = dice(app, a) { how.push(format!("With {a}: {d}")); }
+    }
+    how.push("Wound and situational modifiers aren't added.".into());
+    (v, how.join("\n"))
+}
 /// the ticked actions the character can use, for the side panel
 pub fn common_usable(app: &App) -> Vec<String> { common(&app.ch).into_iter().filter(|n| unusable(app, n).is_none()).collect() }
 pub fn timing(t: char) -> &'static str { if t == 'A' { "Anytime" } else { "Your turn" } }

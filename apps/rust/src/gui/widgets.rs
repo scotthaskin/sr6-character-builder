@@ -120,6 +120,9 @@ pub struct Picker {
     pub sort: Option<(usize, bool)>,
     /// free-form entry (user's request, Dec 2026): one button per label, adding the search text as typed ("as a language", …)
     pub custom: Vec<String>,
+    /// a switch between kinds of row (user's request, Dec 2026: knowledge skills / languages): the column it filters on, the choices
+    /// (the first, "All", shows every row) and the one chosen
+    pub filter: Option<(String, Vec<String>, usize)>,
 }
 
 /// Sort key for a list cell: numbers (also "1,250¥", "12.5") by value before text, text in natural A-Z order
@@ -147,8 +150,18 @@ impl Picker {
             ui.text_s(&mut self.search, "Type part of a name, category or book…", 520.0);
             ui.focus_last();
         });
+        if let Some((_, opts, cur)) = &mut self.filter {
+            let mut pick = None;
+            ui.horizontal(|ui| {
+                ui.label("Show:");
+                for (k, o) in opts.iter().enumerate() { let mut on = *cur == k; if ui.radio(&mut on, true, o) { pick = Some(k); } }
+            });
+            if let Some(k) = pick { *cur = k; self.selected.clear(); }
+        }
+        let flt = self.filter.as_ref().filter(|f| f.2 > 0).map(|f| (f.0.clone(), f.1[f.2].clone()));
         let words: Vec<String> = self.search.to_lowercase().split_whitespace().map(String::from).collect();
         let mut shown: Vec<usize> = (0..self.rows.len()).filter(|&i| {
+            if let Some((col, val)) = &flt { if self.rows[i][col.as_str()].py() != *val { return false; } }
             let hay: String = self.columns.iter().map(|(_, k)| self.rows[i][k.as_str()].py().to_lowercase()).collect::<Vec<_>>().join(" ");
             words.iter().all(|w| hay.contains(w))
         }).collect();

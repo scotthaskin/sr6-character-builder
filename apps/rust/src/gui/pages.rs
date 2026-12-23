@@ -685,6 +685,7 @@ pub(crate) fn skills(app: &mut App, ui: &mut Ui) {
             rows.sort_by(|a, b| sort_key(&a["name"]).partial_cmp(&sort_key(&b["name"])).unwrap_or(std::cmp::Ordering::Equal));
             app.dialogs.push(Dlg::Picker { picker: Picker { title: "Add knowledge and language skills".into(), rows, multi: true, search: String::new(), selected: vec![], sort: None,
                 custom: vec!["as a knowledge skill".into(), "as a language".into()], detail: knowledge_detail,
+                filter: Some(("kind".into(), vec!["All".into(), "Knowledge".into(), "Language".into()], 0)),
                 columns: [("Skill", "name"), ("Kind", "kind")].iter().map(|(a, b)| (a.to_string(), b.to_string())).collect() }, target: PickFor::Knowledge });
         }
         if !career { ui.label(format!("Free {} · used {} · extra Karma {}", num(&r["know_free"]), num(&r["know_used"]), num(&r["know_karma"]))); }
@@ -819,7 +820,7 @@ pub(crate) fn qualities(app: &mut App, ui: &mut Ui) {
         if ui.button(&format!("Add {} quality…", kind.to_lowercase())).clicked() {
             let mut rows: Vec<V> = dt.data["qualities"].l().iter().filter(|q| q["type"].s() == kind).cloned().collect();
             rows.sort_by_key(|q| nat_key(q["name"].s()));          // A-Z
-            app.dialogs.push(Dlg::Picker { picker: Picker { title: format!("Add {} quality", kind.to_lowercase()), rows, multi: false, search: String::new(), selected: vec![], sort: None, custom: vec![],
+            app.dialogs.push(Dlg::Picker { picker: Picker { title: format!("Add {} quality", kind.to_lowercase()), rows, multi: false, search: String::new(), selected: vec![], sort: None, custom: vec![], filter: None,
                 columns: [("Quality", "name"), ("Karma", "karma"), ("Max level", "max"), ("Source", "src"), ("Page", "page")].iter().map(|(a, b)| (a.to_string(), b.to_string())).collect(),
                 detail: quality_detail }, target: PickFor::Quality(key.into()) });
         }
@@ -996,7 +997,7 @@ pub(crate) fn martial_arts(app: &mut App, ui: &mut Ui) {
             let have: Vec<String> = app.ch["martial_arts"].l().iter().map(|m| m["style"].py()).collect();
             let mut rows: Vec<V> = dt.data["martial_arts"].l().iter().filter(|m| !have.contains(&m["name"].py())).cloned().collect();
             rows.sort_by(|a, b| sort_key(&a["name"]).partial_cmp(&sort_key(&b["name"])).unwrap_or(std::cmp::Ordering::Equal));
-            app.dialogs.push(Dlg::Picker { picker: Picker { title: "Add martial art styles".into(), rows, multi: true, search: String::new(), selected: vec![], sort: None, custom: vec![],
+            app.dialogs.push(Dlg::Picker { picker: Picker { title: "Add martial art styles".into(), rows, multi: true, search: String::new(), selected: vec![], sort: None, custom: vec![], filter: None,
                 detail: martial_detail, columns: [("Style", "name"), ("Categories", "categories"), ("Signature technique", "signature"), ("Source", "src")]
                     .iter().map(|(a, b)| (a.to_string(), b.to_string())).collect() }, target: PickFor::MartialArts });
         }
@@ -1227,7 +1228,7 @@ pub(crate) fn magic(app: &mut App, ui: &mut Ui) {
     if u_spells && ui.button("Add spells…").clicked() {
         let have: Vec<String> = app.ch["magic"]["spells"].l().iter().map(|x| x.py()).collect();
         let rows = dt.data["spells"].l().iter().filter(|s| !have.contains(&s["name"].py())).cloned().collect();
-        app.dialogs.push(Dlg::Picker { picker: Picker { title: "Add spells".into(), rows, multi: true, search: String::new(), selected: vec![], sort: None, custom: vec![], detail: spell_detail,
+        app.dialogs.push(Dlg::Picker { picker: Picker { title: "Add spells".into(), rows, multi: true, search: String::new(), selected: vec![], sort: None, custom: vec![], filter: None, detail: spell_detail,
             columns: [("Spell", "name"), ("Category", "category"), ("Type", "type"), ("Range", "range"), ("Duration", "duration"), ("Drain", "drain"), ("Source", "src")]
                 .iter().map(|(a, b)| (a.to_string(), b.to_string())).collect() }, target: PickFor::Spells });
     }
@@ -1286,7 +1287,7 @@ pub(crate) fn magic(app: &mut App, ui: &mut Ui) {
             p
         }).collect();
         rows.sort_by(|a, b| sort_key(&a["name"]).partial_cmp(&sort_key(&b["name"])).unwrap_or(std::cmp::Ordering::Equal));
-        app.dialogs.push(Dlg::Picker { picker: Picker { title: "Add adept powers".into(), rows, multi: true, search: String::new(), selected: vec![], sort: None, custom: vec![],
+        app.dialogs.push(Dlg::Picker { picker: Picker { title: "Add adept powers".into(), rows, multi: true, search: String::new(), selected: vec![], sort: None, custom: vec![], filter: None,
             detail: power_detail, columns: [("Power", "name"), ("PP (per level)", "pp"), ("Max level", "max_shown"), ("Source", "src")].iter().map(|(a, b)| (a.to_string(), b.to_string())).collect() },
             target: PickFor::Powers });
     }
@@ -1314,7 +1315,7 @@ pub(crate) fn magic(app: &mut App, ui: &mut Ui) {
     if u_forms && ui.button("Add complex forms…").clicked() {
         let have: Vec<String> = app.ch["magic"]["forms"].l().iter().map(|x| x.py()).collect();
         let rows = dt.data["forms"].l().iter().filter(|f| !have.contains(&f["name"].py())).cloned().collect();
-        app.dialogs.push(Dlg::Picker { picker: Picker { title: "Add complex forms".into(), rows, multi: true, search: String::new(), selected: vec![], sort: None, custom: vec![], detail: form_detail,
+        app.dialogs.push(Dlg::Picker { picker: Picker { title: "Add complex forms".into(), rows, multi: true, search: String::new(), selected: vec![], sort: None, custom: vec![], filter: None, detail: form_detail,
             columns: [("Complex form", "name"), ("Fade", "fade"), ("Duration", "duration"), ("Source", "src")].iter().map(|(a, b)| (a.to_string(), b.to_string())).collect() },
             target: PickFor::Forms });
     }
@@ -1458,7 +1459,7 @@ fn metamagics(app: &mut App, ui: &mut Ui) {
             .collect();
         let mut rows = rows;
         rows.sort_by(|a, b| sort_key(&a["name"]).partial_cmp(&sort_key(&b["name"])).unwrap_or(std::cmp::Ordering::Equal));
-        app.dialogs.push(Dlg::Picker { picker: Picker { title: "Add metamagic".into(), rows, multi: true, search: String::new(), selected: vec![], sort: None, custom: vec![], detail: metamagic_detail,
+        app.dialogs.push(Dlg::Picker { picker: Picker { title: "Add metamagic".into(), rows, multi: true, search: String::new(), selected: vec![], sort: None, custom: vec![], filter: None, detail: metamagic_detail,
             columns: [("Metamagic", "name"), ("Who may learn it", "who_shown"), ("Source", "src_shown")].iter().map(|(a, b)| (a.to_string(), b.to_string())).collect() },
             target: PickFor::Metamagics });
     }
