@@ -84,7 +84,7 @@ def build(c):
         fx(CR[f"C{r}"], f"=MAX(B{r},{raised('Active skill', f'$A{r}')})", bold=True)
         att = f'IF(OR(Build!$B${sr}="Magic",Build!$B${sr}="Resonance"),"Magic/Resonance",Build!$B${sr})'
         gain = f"IFERROR(INDEX($C${AT0}:$C${AT1},MATCH({att},$A${AT0}:$A${AT1},0))-INDEX($B${AT0}:$B${AT1},MATCH({att},$A${AT0}:$A${AT1},0)),0)"
-        fx(CR[f"D{r}"], f'=IF(C{r}>0,MAX(N(Build!$U${sr}),C{r}+N(Build!$T${sr}))+N(Build!$I${sr})+{gain},Build!$J${sr}+{gain})')
+        fx(CR[f"D{r}"], f'=IF(C{r}>0,MAX(N(Build!$U${sr}),C{r}+MIN(N(Build!$W${sr}),ROUNDUP(1.5*C{r},0)-C{r})+N(Build!$T${sr}))+N(Build!$I${sr})+{gain},Build!$J${sr}+{gain})')
         # running number for the Character Sheet's skill list (rank > 0 at creation or raised in play)
         fx(CR[f"E{r}"], f'=IF(OR(N(Build!$U${sr})>0,C{r}>0),MAX($E${SK0}:E{r-1})+1,"")')
         CR[f"E{r}"].font = F(size=8, color="999999")

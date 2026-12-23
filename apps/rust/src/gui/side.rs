@@ -36,8 +36,13 @@ pub fn ar_shown(app: &App, r: &V, w: &V) -> (String, String) {
         }
         if let Some((_, mk, max)) = mark { if v.ends_with(mk) { v = v.trim_end_matches(mk).to_string(); note = format!(" (maximum range {max} m)"); } }
         if v == "—" || v == "-" || v.is_empty() { how.push(format!("{}: can't reach", RANGES[k])); short.push("—".to_string()); continue; }
+        // adept powers (Enhanced Accuracy, Penetrating Strike, Missile Mastery, Power Throw at most double, Nail Driver)
+        if let Ok(b) = v.parse::<i64>() {
+            let add = w["ar_add"][k].int() + w["pt_ar"].int().min(b);
+            if add > 0 { note = format!("{note} ({b} + {add} adept powers)"); v = (b + add).to_string(); }
+        }
         how.push(format!("{}: {v}{note}", RANGES[k]));
-        short.push(if note.starts_with(" (maximum") { format!("{v}*") } else { v });
+        short.push(if note.contains("(maximum") { format!("{v}*") } else { v });
     }
     while short.last().map(|x| x == "—").unwrap_or(false) { short.pop(); }
     if mark.is_some() { how.push(format!("* only to {} m", mark.unwrap().2)); }
@@ -56,11 +61,11 @@ pub fn show(app: &mut App, ui: &mut Ui) {
         ui.strong("Combat");
         ui.grid(false, |ui| {
             let dice = rules::init_dice(&r);
-            let act = rules::combat_actions_how(dice, "Initiative", rules::gm_on(&app.ch, "six_minor"));
+            let act = rules::combat_actions_how_x(dice, "Initiative", rules::gm_on(&app.ch, "six_minor"), rules::extra_minor(&app.ch));
             for (label, key) in [("Initiative", "Initiative"), ("Defense Rating", "Defense Rating (Body + armor)"), ("Soak vs Physical", "Damage Resistance vs Physical (soak)"),
                                  ("Soak vs Stun", "Damage Resistance vs Stun (soak)"), ("Unarmed Attack Rating", "Attack Rating, unarmed")] {
                 ui.label(label).tip(&how(key)); ui.strong(num(&d[key])).tip(&how(key)); ui.end_row();
-                if key == "Initiative" { ui.label("Actions").tip(&act); ui.strong(rules::combat_actions(dice, rules::gm_on(&app.ch, "six_minor"))).tip(&act); ui.end_row(); }
+                if key == "Initiative" { ui.label("Actions").tip(&act); ui.strong(rules::combat_actions_x(dice, rules::gm_on(&app.ch, "six_minor"), rules::extra_minor(&app.ch))).tip(&act); ui.end_row(); }
             }
         });
     });

@@ -3317,3 +3317,81 @@ fn actions_page_and_common_actions() {
     assert!(t.contains(&v) && how.contains("Athletics"), "{v} {how}");
     assert!(crate::gui::actions::dice(&app, "Attack").unwrap().1.contains("Unarmed"));
 }
+
+/// Improved Ability (Core p.158) boosts the skill in its Detail by its level, up to 1.5 x the rank (rounded up), with at least one rank;
+/// every adept power has its page (user's request, Dec 2026)
+#[test]
+fn improved_ability_boosts_the_skill() {
+    setup();
+    let mut app = App::new(None);
+    app.ch = rules::new_character();
+    app.ch.set("magic_type", "Adept");
+    app.ch["skills"]["Firearms"].set("pts", 4);
+    app.ch["skills"]["Close Combat"].set("pts", 1);
+    app.ch["magic"].set("powers", crate::l![crate::d! {"name" => "Improved Ability (Combat skill)", "detail" => "Firearms", "level" => 3},
+        crate::d! {"name" => "Improved Ability (Combat skill)", "detail" => "Close Combat", "level" => 2},
+        crate::d! {"name" => "Improved Ability (Other skill)", "detail" => "Athletics", "level" => 1}]);
+    app.after_change();
+    let sk = &app.r["skills"];
+    assert_eq!((sk["Firearms"]["ia_boost"].int(), sk["Firearms"]["eff_rank"].int()), (2, 6), "4 x 1.5 = 6: +2 of the 3 levels");
+    assert_eq!(sk["Close Combat"]["eff_rank"].int(), 2, "1 x 1.5 rounded up = 2");
+    assert_eq!(sk["Firearms"]["pool"].int(), 6 + sk["Firearms"]["attr"].int());
+    assert!(sk["Firearms"]["augmented_by"].s().contains("Improved Ability +2"));
+    assert_eq!(sk["Athletics"]["ia_boost"].int(), 0);
+    assert_eq!(app.r["powers"][2]["status"].s(), "Needs a rank in the skill");
+    assert!(rules::data().power.d().unwrap().values().all(|p| p["page"].int() > 0), "every power has its page");
+}
+
+/// adept powers applied as the books have them (user's request, Dec 2026): attribute powers at most 1.5 x the attribute, Improved
+/// Reflexes not with other boosts, prerequisites, Mystic Armor, Penetrating Strike, Lie Detector, Sustenance, Multitasking, Pain
+/// Resistance, Combat Sense / Side Step, weapon powers
+#[test]
+fn adept_powers_applied() {
+    setup();
+    let mut app = App::new(None);
+    app.ch = rules::new_character();
+    app.ch.set("magic_type", "Adept");
+    app.ch.set("metatype", "Human");
+    app.ch["attributes"]["Agility"].set("pts", 1);           // Agility 2
+    let pw = |n: &str, d: &str, l: i64| crate::d! {"name" => n, "detail" => d, "level" => l};
+    app.ch["magic"].set("powers", crate::l![pw("Improved Physical Attribute", "Agility", 3), pw("Elemental Strike (Element)", "Fire", 0),
+        pw("Mystic Armor", "", 2), pw("Penetrating Strike", "", 1), pw("Lie Detector", "", 2), pw("Sustenance", "", 0), pw("Multitasking", "", 0),
+        pw("Pain Resistance", "", 2), pw("Combat Sense", "", 1), pw("Side Step", "", 1), pw("Enhanced Accuracy", "", 0), pw("Critical Strike", "", 1),
+        pw("Multi-Targeting", "", 1), pw("Kinesics Mastery", "", 1)]);
+    app.ch.set("lifestyle", "Squatter (5 LP)"); app.ch.set("months", 2);
+    app.ch.set("gear", crate::l![crate::d! {"name" => "Combat/survival knife", "qty" => 1}]);
+    app.after_change();
+    let r = app.r.clone();
+    assert_eq!(r["attrs"]["Agility"]["augmented"].int(), 3, "Agility 2: at most 3 (1.5 x 2)");
+    let st = |i: usize| r["powers"][i]["status"].py();
+    assert_eq!(st(1), "Needs Killing Hands");
+    assert_eq!(st(12), "Needs Improved Reflexes");
+    assert_eq!(st(13), "Needs Kinesics");
+    let d = &r["derived"];
+    let body = r["attrs"]["Body"]["augmented"].int();
+    assert_eq!(d["Defense Rating (Body + armor)"].int(), body + 2, "Mystic Armor 2");
+    assert!(r["derived_how"]["Defense Rating (Body + armor)"].s().contains("Mystic Armor +2"));
+    assert_eq!(d["Attack Rating, unarmed"].int(), r["attrs"]["Reaction"]["augmented"].int() + r["attrs"]["Strength"]["augmented"].int() + 1);
+    assert_eq!(d["Judge Intentions (WIL+INT)"].int(), r["attrs"]["Willpower"]["augmented"].int() + r["attrs"]["Intuition"]["augmented"].int() + 2);
+    assert_eq!(r["lifestyles"][0]["monthly"].int(), 250, "Sustenance: 500 - 250");
+    assert_eq!(rules::extra_minor(&app.ch), 2);
+    assert_eq!(rules::combat_actions_x(1, false, 2), "1 Major + 4 Minor");
+    assert_eq!(super::condition::wound_modifier(&app.ch, 5, 0).0, 1, "Pain Resistance 2: 5 boxes count as 3");
+    let (block, how) = super::actions::dice(&app, "Block").unwrap();
+    assert!(how.contains("Combat Sense") && how.contains("Side Step"), "{how}");
+    let (avoid, _) = super::actions::dice(&app, "Avoid Incoming").unwrap();
+    assert!(block.parse::<i64>().unwrap() > 0 && avoid.parse::<i64>().unwrap() > 0);
+    let w = &rules::weapon_pools(&app.ch, &r)[0];
+    assert_eq!(w["dv"].s(), "4P", "Critical Strike +1");
+    assert_eq!(super::side::ar_shown(&app, &r, w).0, "11 / 5*", "Enhanced Accuracy +2, Penetrating Strike +1");
+    // Improved Reflexes with wired reflexes; Multi-Targeting above the Improved Reflexes levels; Kinesics present
+    app.ch["magic"].set("powers", crate::l![pw("Improved Reflexes", "", 1), pw("Multi-Targeting", "", 2), pw("Kinesics", "", 0), pw("Kinesics Mastery", "", 1)]);
+    app.ch.set("gear", crate::l![crate::d! {"name" => "Wired reflexes 1", "qty" => 1}]);
+    app.after_change();
+    assert_eq!(app.r["powers"][0]["status"].s(), "Can't be combined with other Initiative or Reaction boosts");
+    assert_eq!(app.r["powers"][1]["status"].s(), "At most 1 levels (your Improved Reflexes)");
+    assert_eq!(app.r["powers"][3]["status"].s(), "OK");
+    // throwing: Power Throw at most double, one level with Missile Mastery
+    assert_eq!(rules::add_dv("2P", 1, 3), "5P");
+    assert_eq!(rules::data().power["Attribute Boost (Attribute)"]["max"].int(), 6);
+}

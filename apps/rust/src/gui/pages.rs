@@ -2445,8 +2445,8 @@ pub(crate) fn summary(app: &mut App, ui: &mut Ui) {
                     ui.end_row();
                     if k == "Initiative" {          // the actions the Initiative dice give (Core p.40; user's request, Dec 2026)
                         let d = rules::init_dice(&r);
-                        let how = rules::combat_actions_how(d, "Initiative", rules::gm_on(&app.ch, "six_minor"));
-                        ui.label("Actions per combat round").tip(&how); ui.strong(rules::combat_actions(d, rules::gm_on(&app.ch, "six_minor"))).tip(&how); ui.end_row();
+                        let how = rules::combat_actions_how_x(d, "Initiative", rules::gm_on(&app.ch, "six_minor"), rules::extra_minor(&app.ch));
+                        ui.label("Actions per combat round").tip(&how); ui.strong(rules::combat_actions_x(d, rules::gm_on(&app.ch, "six_minor"), rules::extra_minor(&app.ch))).tip(&how); ui.end_row();
                     }
                 }
             });

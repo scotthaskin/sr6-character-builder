@@ -128,6 +128,13 @@ pub fn dice(app: &App, name: &str) -> Option<(String, String)> {
         "Intercept" | "Trip" => choice(attacks(true), &format!("{name} (a melee attack):"))?,
         _ => return None,
     };
+    // adept powers: Combat Sense +1 die per level on every defensive test (Core p.156); Side Step +1 per level when effort is put
+    // into Defense with an action (Street Wyrd p.83: Block, Dodge; Hit the Dirt and Full Defense by our reading)
+    let (cs, ss) = (rules::power_level(ch, "Combat Sense"), rules::power_level(ch, "Side Step"));
+    let mut add = 0; let mut parts = vec![];
+    if ["Block", "Dodge", "Hit the Dirt", "Full Defense", "Avoid Incoming"].contains(&name) && cs > 0 { add += cs; parts.push(format!("+{cs} Combat Sense")); }
+    if ["Block", "Dodge", "Hit the Dirt", "Full Defense"].contains(&name) && ss > 0 { add += ss; parts.push(format!("+{ss} Side Step")); }
+    let (v, how) = if add > 0 { let t = v.parse::<i64>().unwrap_or(0) + add; (t.to_string(), format!("{how}\n{} (adept powers) = {t}", parts.join(" "))) } else { (v, how) };
     Some((v, format!("{how}\nWound and situational modifiers aren't added.")))
 }
 /// the ticked actions the character can use, for the side panel

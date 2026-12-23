@@ -162,13 +162,18 @@ pub fn unarmed_pool(ch: &V, r: &V) -> (V, String) {
     let fin = ch["career"]["finished"].truthy();
     let (s, cs) = (&r["skills"]["Close Combat"], &r["career"]["skills"]["Close Combat"]);
     let pool = if fin { cs["pool"].clone() } else { s["pool"].clone() };
-    let rank = if fin { vmax(&s["eff_rank"], &(&cs["current"] + &s["recorder"])) } else { s["eff_rank"].clone() };
+    let rank = if fin { vmax(&s["eff_rank"], &(&cs["current"] + &s["recorder"] + ia_boost(s["ia"].int(), cs["current"].int()))) } else { s["eff_rank"].clone() };
     let mut how = vec![if rank > 0 { format!("Unarmed attack: Close Combat {} + Agility {} = {} dice", fmt_num(&rank), fmt_num(&(&pool - &rank)), fmt_num(&pool)) }
                        else { format!("Unarmed attack: Close Combat untrained, Agility − 1 = {} dice", fmt_num(&pool)) }];
     let specs: Vec<String> = if fin { cs["specs"].l().iter().map(|x| x.py()).collect() } else if s["rank"] > 0 && s["spec"].truthy() { vec![s["spec"].py()] } else { vec![] };
     if specs.iter().any(|x| x == "Unarmed Combat") { how.push(format!("+2 with your Unarmed Combat specialization: {}", fmt_num(&(&pool + 2)))); }
     if fin && cs["expertise"].s() == "Unarmed Combat" { how.push(format!("+3 with your Unarmed Combat expertise: {}", fmt_num(&(&pool + 3)))); }
-    how.push(format!("Attack Rating {} (Reaction + Strength, Core p.105)", fmt_num(&r["derived"]["Attack Rating, unarmed"])));
+    let pen = power_level(ch, "Penetrating Strike");
+    how.push(format!("Attack Rating {} (Reaction + Strength, Core p.105{})", fmt_num(&r["derived"]["Attack Rating, unarmed"]),
+        if pen > 0 { format!("; + {pen} Penetrating Strike, Street Wyrd p.83") } else { String::new() }));
+    let crit = power_level(ch, "Critical Strike");
+    if crit > 0 { how.push(format!("Critical Strike {crit}: +{crit} DV (Core p.156)")); }
+    if power_level(ch, "Killing Hands") > 0 { how.push("Killing Hands: Physical or Stun damage, your choice; magical, so it hits astral forms (Core p.157)".into()); }
     how.push("Wound modifiers and other situational modifiers aren't added.".into());
     (pool, how.join("\n"))
 }
@@ -182,6 +187,58 @@ pub fn weapon_mount(ch: &V, r: &V, i: usize) -> Option<usize> {
 /// a vehicle / drone row's stat with its mods (Body, Armor, Pilot, Sensor: "With mods" wins over the book value)
 pub fn vehicle_stat(r_row: &V, key: &str) -> Option<i64> {
     tok_int(&stat_token(r_row["vstats"].s(), key)).or_else(|| tok_int(&stat_token(data().gear[r_row["name"].s()]["stats"].s(), key)))
+}
+/// the levels of an adept power the character has (a row without a level counts 1; rows of the same name add up)
+pub fn power_level(ch: &V, name: &str) -> i64 {
+    if data().power.get(name).is_none() { return 0; }
+    ch["magic"]["powers"].l().iter().filter(|p| p["name"].s() == name).map(|p| n(&p["level"]).int().max(1)).sum()
+}
+/// boosted value at most 1.5 x the attribute, rounded up (Improved Physical Attribute Core p.157, Improved Mental Attribute
+/// Street Wyrd p.81; rounding up is our reading, as Improved Ability's): the most those powers may add
+pub fn attr_power_cap(rating: i64) -> i64 { if rating <= 0 { 0 } else { (rating + 1) / 2 } }
+/// Improved Ability (Core p.158): the boost from `levels` that counts on a skill of rank `rank`: at most 1.5 x the rank (rounded up),
+/// none without a rank
+pub fn ia_boost(levels: i64, rank: i64) -> i64 { if rank <= 0 { 0 } else { levels.min((rank * 3 + 1) / 2 - rank).max(0) } }
+/// adept powers on a weapon's DV and Attack Rating (user's request, Dec 2026), for the side panel: `dv` / `ar` add as they are,
+/// Power Throw's `pt_dv` / `pt_ar` at most double the base (Street Wyrd p.83; the caller caps them)
+pub struct WeaponPowers { pub dv: i64, pub ar: [i64; 5], pub pt_dv: i64, pub pt_ar: i64, pub lines: Vec<String> }
+pub fn weapon_powers(ch: &V, x: &V, skill: &str, mounted: bool) -> WeaponPowers {
+    let mut w = WeaponPowers { dv: 0, ar: [0; 5], pt_dv: 0, pt_ar: 0, lines: vec![] };
+    if mounted { return w; }          // a weapon on a vehicle isn't wielded
+    let lv = |n: &str| power_level(ch, n);
+    let melee = x["cat"].s() == "Melee" || x["cat"].s() == "Implant Weapon";
+    if lv("Enhanced Accuracy") > 0 { for a in w.ar.iter_mut() { *a += 2; } w.lines.push("Enhanced Accuracy: +2 Attack Rating (Core p.157)".into()); }
+    if melee {
+        let (c, p) = (lv("Critical Strike"), lv("Penetrating Strike"));
+        if c > 0 { w.dv += c; w.lines.push(format!("Critical Strike {c}: +{c} DV (Core p.156)")); }
+        if p > 0 { for a in w.ar.iter_mut() { *a += p; } w.lines.push(format!("Penetrating Strike {p}: +{p} Attack Rating (Street Wyrd p.83)")); }
+    }
+    if x["area"].s() == "Throwing Weapons" {
+        let mm = lv("Missile Mastery") > 0;
+        if mm { w.dv += 1; for a in w.ar.iter_mut() { *a += 1; } w.lines.push("Missile Mastery: +1 DV and +1 Attack Rating (Street Wyrd p.82)".into()); }
+        if lv("Power Throw") > 0 {
+            let re = regex::Regex::new(r"\+(\d+) DV, \+(\d+) AR").unwrap();
+            let (mut d, mut a) = (0, 0);
+            let mut unpicked = false;
+            for p in ch["magic"]["powers"].l().iter().filter(|p| p["name"].s() == "Power Throw") {
+                match re.captures(p["detail"].s()) { Some(m) => { d += m[1].parse::<i64>().unwrap_or(0); a += m[2].parse::<i64>().unwrap_or(0); } None => unpicked = true }
+            }
+            if mm { d = d.min(1); a = a.min(2); }
+            w.pt_dv = d; w.pt_ar = a;
+            w.lines.push(format!("Power Throw: +{d} DV, +{a} Attack Rating, at most double the weapon's own (Street Wyrd p.83){}{}",
+                if mm { "; with Missile Mastery at most +1 DV and +2 AR" } else { "" }, if unpicked { "; pick the split of its levels in Detail" } else { "" }));
+        }
+    }
+    if skill == "Firearms" && lv("Nail Driver") > 0 {
+        w.ar[0] += 2; w.ar[1] += 2;
+        w.lines.push("Nail Driver: +2 Attack Rating and +1 die at Close and Near range (Deadly Arts p.171)".into());
+    }
+    w
+}
+/// a DV string with `add` (and Power Throw's `pt`, at most the base) added to each number before P / S ("3P" + 1 = "4P")
+pub fn add_dv(dv: &str, add: i64, pt: i64) -> String {
+    if add == 0 && pt == 0 { return dv.to_string(); }
+    regex::Regex::new(r"(\d+)([PS])").unwrap().replace_all(dv, |c: &regex::Captures| { let b: i64 = c[1].parse().unwrap_or(0); format!("{}{}", b + add + pt.min(b), &c[2]) }).into_owned()
 }
 /// the weapons for the career side panel's Combat box: {row, name, skill, pool, how} for each weapon row listed there; the pool is the
 /// skill's (career values once creation is finished): rank + linked attribute, untrained attribute − 1 (Core p.92)
@@ -197,7 +254,7 @@ pub fn weapon_pools(ch: &V, r: &V) -> Vec<V> {
         let s = &r["skills"][sk];
         let cs = &r["career"]["skills"][sk];
         let pool = if fin { cs["pool"].clone() } else { s["pool"].clone() };
-        let rank = if fin { vmax(&s["eff_rank"], &(&cs["current"] + &s["recorder"])) } else { s["eff_rank"].clone() };
+        let rank = if fin { vmax(&s["eff_rank"], &(&cs["current"] + &s["recorder"] + ia_boost(s["ia"].int(), cs["current"].int()))) } else { s["eff_rank"].clone() };
         let linked = s["linked"].py();
         let mut how = vec![if rank > 0 { format!("{sk} {} + {linked} {} = {} dice", fmt_num(&rank), fmt_num(&(&pool - &rank)), fmt_num(&pool)) }
                            else if s["untrained"].truthy() { format!("{sk} untrained: {linked} − 1 = {} dice", fmt_num(&pool)) }
@@ -206,9 +263,11 @@ pub fn weapon_pools(ch: &V, r: &V) -> Vec<V> {
         let spec = spec.replace("None", "");
         if !spec.is_empty() { how.push(format!("+2 with your specialization ({spec}) when it applies: {}", fmt_num(&(&pool + 2)))); }
         if !expert.is_empty() && expert != "None" { how.push(format!("+3 with your expertise ({expert}) when it applies: {}", fmt_num(&(&pool + 3)))); }
-        let dv = x["dv"].py().replace("None", "");
+        let wp = weapon_powers(ch, x, sk, host.is_some());
+        let dv = add_dv(&x["dv"].py().replace("None", ""), wp.dv, wp.pt_dv);
         let ar = x["ar"].py().replace("None", "");
-        if !dv.is_empty() || !ar.is_empty() { how.push(format!("DV {dv} · Attack Rating {ar}")); }
+        if !dv.is_empty() || !ar.is_empty() { how.push(format!("DV {dv} · Attack Rating {ar}{}", if wp.lines.is_empty() { "" } else { " (book; with the adept powers in the AR column)" })); }
+        how.extend(wp.lines.iter().cloned());
         let mut drone_pool = V::None;
         if let Some(h) = host {
             let hr = &r["gear"][h];
@@ -229,7 +288,8 @@ pub fn weapon_pools(ch: &V, r: &V) -> Vec<V> {
         let label = ch["gear"][i]["label"].py().replace("None", "");
         let mut name = if label.is_empty() { x["name"].py() } else { format!("{} ({label})", x["name"].py()) };
         if let Some(h) = host { name = format!("{name} (on {})", r["gear"][h]["name"].py()); }
-        out.push(d! {"row" => i as i64, "name" => name, "skill" => sk, "pool" => pool, "drone_pool" => drone_pool, "ar" => ar.as_str(), "how" => how.join("\n")});
+        out.push(d! {"row" => i as i64, "name" => name, "skill" => sk, "pool" => pool, "drone_pool" => drone_pool, "ar" => ar.as_str(), "dv" => dv.as_str(),
+            "ar_add" => V::List(wp.ar.iter().map(|&a| V::Int(a)).collect()), "pt_ar" => wp.pt_ar, "how" => how.join("\n")});
     }
     out
 }
@@ -464,7 +524,7 @@ pub const BONE_DENSITY: &str = "Bone density augmentation";
 fn soak_parts(ch: &V, r: &V, pos: &[V], body: V, dermal: bool) -> Soak {
     // the armor part of Defense Rating (less Body), without bone lacing's Defense: lacing isn't armor
     let lacing = pysum(r["gear"].l().iter().filter(|x| x["found"].truthy() && is_lacing(x["name"].s())).map(|x| &x["defense"]));
-    let armor = &(&r["armor_defense"] + if dermal { 1 } else { 0 }) - &lacing;
+    let armor = &(&(&r["armor_defense"] + if dermal { 1 } else { 0 }) - &lacing) + power_level(ch, "Mystic Armor");
     let use_armor = gm_on(ch, "soak_armor") && armor > 0;
     let (mut bones, mut bone_lines) = (V::Int(0), vec![]);
     for x in r["gear"].l().iter().filter(|x| x["found"].truthy()) {
@@ -1607,10 +1667,14 @@ fn derived_how(r: &V, a: &V, neg: &[V], meta: &V, bt: &V, dermal: bool, defectiv
         else if has(&DR_BY_RATING, nm) && x["rating"].truthy() { lines.push(format!("{nm} +{} (its Rating)", fmt_num(&x["rating"]))); }
     }
     if dermal { lines.push("Dermal Deposits +1".into()); }
+    let plv = |name: &str| -> i64 { r["powers"].l().iter().filter(|p| p["found"].truthy() && p["name"].s() == name).map(|p| n(&p["level"]).int().max(1)).sum() };
+    if plv("Mystic Armor") > 0 { lines.push(format!("Mystic Armor +{} (adept power, Core p.157)", plv("Mystic Armor"))); }
     out.set("Defense Rating (Body + armor)", format!("Body + armor (Core p.67)\n{}\n= {}", lines.join("\n"), fmt_num(&dd["Defense Rating (Body + armor)"])));
     for (k, a1, a2) in [("Attack Rating, unarmed", "Reaction", "Strength"), ("Composure (WIL+CHA)", "Willpower", "Charisma"),
                         ("Judge Intentions (WIL+INT)", "Willpower", "Intuition"), ("Memory (LOG+INT)", "Logic", "Intuition"), ("Lift/Carry (BOD+WIL)", "Body", "Willpower")] {
-        out.set(k, format!("{a1} + {a2} (Core p.67)\n{} + {} = {}", at(a1), at(a2), fmt_num(&dd[k])));
+        let extra = match k { "Attack Rating, unarmed" if plv("Penetrating Strike") > 0 => format!(" + {} Penetrating Strike (Street Wyrd p.83)", plv("Penetrating Strike")),
+            "Judge Intentions (WIL+INT)" if plv("Lie Detector") > 0 => format!(" + {} Lie Detector (Smooth Operations p.111)", plv("Lie Detector")), _ => String::new() };
+        out.set(k, format!("{a1} + {a2} (Core p.67)\n{} + {}{extra} = {}", at(a1), at(a2), fmt_num(&dd[k])));
     }
     let bt_meta = if meta.is_none() { V::Int(0) } else { meta["built_tough"].clone() };
     let alt = r["alt_monitors"].truthy();          // game master's optional rule: 6 + Body / 6 + Willpower
@@ -1949,7 +2013,9 @@ pub fn compute(ch0: &V) -> V {
         }
         if is_pm {
             let aug = pysum(rows.iter().filter(|g| g["found"].truthy() && g["bonus_attr"].truthy() && g["bonus_attr"].s().contains(a.as_str())).map(|g| &g["bonus"]))
-                + pysum(powers.iter().filter(|p| p["battr"].s() == a).map(|p| &p["bonus"]));
+                + pysum(powers.iter().filter(|p| p["battr"].s() == a && p["name"].s() == "Improved Reflexes").map(|p| &p["bonus"]))
+                // Improved Physical / Mental Attribute: at most 1.5 x the attribute (Core p.157, Street Wyrd p.81)
+                + vmin(&pysum(powers.iter().filter(|p| p["battr"].s() == a && p["name"].s() != "Improved Reflexes").map(|p| &p["bonus"])), &V::Int(attr_power_cap(row["rating"].int())));
             row.set("aug", aug);
             row.set("other", n(&x["other"]));
             let augm = vmin(&(&row["rating"] + &row["aug"] + &row["other"]), &(&row["rating"] + 4));
@@ -2014,6 +2080,9 @@ pub fn compute(ch0: &V) -> V {
             hardwire.set(&c, vmax(&cur, &n(&it["rating"])));
         }
     }
+    // Improved Ability (adept power, Core p.158): levels bought for each skill (its Detail), user's request Dec 2026
+    let ia_levels = |nm: &str| -> i64 { powers.iter().filter(|p| p["name"].s().starts_with("Improved Ability") && p["detail"].py().trim().eq_ignore_ascii_case(nm))
+        .map(|p| n(&p["level"]).int().max(1)).sum() };
     let mut sk = V::dict();
     for s in dt.skills.l() {
         let nm = s["name"].s();
@@ -2027,7 +2096,11 @@ pub fn compute(ch0: &V) -> V {
         row.set("attr", if linked == "Magic" || linked == "Resonance" { r["magic_after_essence"].clone() } else if aa.has(linked) { av(linked) } else { V::Int(0) });
         row.set("hardwire", hardwire.get_or(nm, V::Int(0)));
         row.set("recorder", if recorders[nm].truthy() && has(&PHYSICAL, linked) { 1 } else { 0 });
-        let eff = vmax(&(&row["rank"] + &row["recorder"]), &row["hardwire"]);
+        // the boost counts up to 1.5 x the rank (rounded up), and only with at least one rank
+        row.set("ia", ia_levels(nm));
+        let iab = ia_boost(row["ia"].int(), row["rank"].int());
+        row.set("ia_boost", iab);
+        let eff = vmax(&(&row["rank"] + &row["recorder"] + iab), &row["hardwire"]);
         row.set("eff_rank", eff.clone());
         let pool = if eff > 0 { &eff + &row["attr"] } else if s["untrained"].truthy() { vmax(&V::Int(0), &(&row["attr"] - 1)) } else { V::Int(0) };
         row.set("pool", pool.clone());
@@ -2043,6 +2116,7 @@ pub fn compute(ch0: &V) -> V {
         if row["incompetent"].truthy() { aug.push("Incompetent".into()); }
         if row["hardwire"] > 0 { aug.push(format!("Hardwire {}", row["hardwire"].py())); }
         if row["recorder"] > 0 { aug.push("Reflex rec. +1".into()); }
+        if row["ia_boost"] > 0 { aug.push(format!("Improved Ability +{}", row["ia_boost"].py())); }
         row.set("augmented_by", aug.join(", "));
         sk.set(nm, row);
     }
@@ -2277,12 +2351,28 @@ pub fn compute(ch0: &V) -> V {
         else if pb && pb_pp > mag_nat { "PP bought > Magic" } else if pb && pb_picks > (&ns + &nf) { "More CP picks than spells/forms chosen" } else { "OK" };
     r.set("magic_status", magic_status(&pp_allowed));
     let keys: Vec<(String, String)> = powers.iter().map(|p| (p["name"].py().to_lowercase(), p["detail"].py().to_lowercase())).collect();
+    // ware boosting Initiative or Reaction (wired reflexes, synaptic booster, move-by-wire, ...)
+    let boosts = r["gear"].l().iter().any(|x| x["found"].truthy() && (x["init"].truthy() || (x["bonus_attr"].s().contains("Reaction") && x["bonus"] > 0)));
     for (k, p) in powers.iter_mut().enumerate() {
         let st = if !p["found"].truthy() { "Not in list".to_string() }
             else if vmax(&V::Int(1), &p["level"]) > n(&p["max"]) { format!("Max level {}", p["max"].py()) }
             else if dt.power[p["name"].s()]["battr"].s() == "DETAIL" && !dt.attrs.contains(&p["detail"].py()) { "Pick the attribute in Detail".into() }
             // a single-level power taken again with the same detail adds nothing (user's request, Dec 2026): the later rows
-            else if n(&p["max"]) == 1 && keys[..k].contains(&keys[k]) { "Already taken: a second one adds nothing".into() } else { "OK".into() };
+            else if n(&p["max"]) == 1 && keys[..k].contains(&keys[k]) { "Already taken: a second one adds nothing".into() }
+            // Improved Ability (Core p.158): a skill in Detail, with at least one rank (at creation; ranks only grow in play)
+            else if p["name"].s().starts_with("Improved Ability") && p["detail"].py().trim().is_empty() { "Pick the skill in Detail".into() }
+            else if p["name"].s().starts_with("Improved Ability") && !ch["career"]["finished"].truthy()
+                && dt.skills.l().iter().any(|s| s["name"].s().eq_ignore_ascii_case(p["detail"].py().trim()) && !(sk[s["name"].s()]["rank"] > 0)) { "Needs a rank in the skill".into() }
+            // Improved Reflexes can't be combined with other Initiative or Reaction boosts (Core p.157)
+            else if p["name"].s() == "Improved Reflexes" && boosts { "Can't be combined with other Initiative or Reaction boosts".into() }
+            // prerequisites: Killing Hands (Street Wyrd p.80, Deus ex Arcana p.168), Kinesics (Street Wyrd p.81)
+            else if (p["name"].s() == "Elemental Strike (Element)" || p["name"].s() == "Toxic Strike") && power_level(&ch, "Killing Hands") == 0 { "Needs Killing Hands".into() }
+            else if p["name"].s() == "Kinesics Mastery" && power_level(&ch, "Kinesics") == 0 { "Needs Kinesics".into() }
+            // Multi-Targeting: no more levels than Improved Reflexes (Deadly Arts p.171)
+            else if p["name"].s() == "Multi-Targeting" && power_level(&ch, "Improved Reflexes") == 0 { "Needs Improved Reflexes".into() }
+            else if p["name"].s() == "Multi-Targeting" && power_level(&ch, "Multi-Targeting") > power_level(&ch, "Improved Reflexes") {
+                format!("At most {} levels (your Improved Reflexes)", power_level(&ch, "Improved Reflexes")) }
+            else { "OK".into() };
         p.set("status", st);
     }
     r.set("powers", V::List(powers.clone()));
@@ -2343,7 +2433,9 @@ pub fn compute(ch0: &V) -> V {
     let mut lrows = V::list();
     let in_use = lifestyle_in_use(&lifestyles(&ch));
     for (li, l) in lifestyles(&ch).into_iter().enumerate() {
-        let monthly = dt.lifestyle.get_or(l["name"].s(), V::Int(0));
+        let mut monthly = dt.lifestyle.get_or(l["name"].s(), V::Int(0));
+        // Sustenance: the lifestyle costs 250¥ a month less (Street Wyrd p.83); the lifestyle in use
+        if li == in_use && power_level(&ch, "Sustenance") > 0 { monthly = vmax(&V::Int(0), &(&monthly - 250)); }
         let total = &monthly * n(&l["months"]);
         life = &life + &total;
         lrows.push(d! {"name" => l["name"].clone(), "months" => n(&l["months"]), "location" => l["location"].clone(), "monthly" => monthly, "total" => total, "in_use" => li == in_use});
@@ -2371,10 +2463,13 @@ pub fn compute(ch0: &V) -> V {
     let alt_mon = gm_on(&ch, "alt_monitors");
     let dd = d! {
         "Initiative" => format!("{} + {}D6", (av("Reaction") + av("Intuition")).py(), (V::Int(1) + &r["gear_init"] + &r["power_init"]).py()),
-        "Defense Rating (Body + armor)" => av("Body") + &r["armor_defense"] + if dermal { 1 } else { 0 },
-        "Attack Rating, unarmed" => av("Reaction") + av("Strength"),
+        // Mystic Armor: +1 Armor per level, cumulative with worn armor (Core p.157)
+        "Defense Rating (Body + armor)" => av("Body") + &r["armor_defense"] + if dermal { 1 } else { 0 } + power_level(&ch, "Mystic Armor"),
+        // Penetrating Strike: +1 Attack Rating per level with Close Combat attacks (Street Wyrd p.83)
+        "Attack Rating, unarmed" => av("Reaction") + av("Strength") + power_level(&ch, "Penetrating Strike"),
         "Composure (WIL+CHA)" => av("Willpower") + av("Charisma"),
-        "Judge Intentions (WIL+INT)" => av("Willpower") + av("Intuition"),
+        // Lie Detector: +1 per level on Judge Intentions tests (Smooth Operations p.111)
+        "Judge Intentions (WIL+INT)" => av("Willpower") + av("Intuition") + power_level(&ch, "Lie Detector"),
         "Memory (LOG+INT)" => av("Logic") + av("Intuition"),
         "Lift/Carry (BOD+WIL)" => av("Body") + av("Willpower"),
         // game master's optional rule (alternative condition monitors): 6 + Body / 6 + Willpower
@@ -2813,7 +2908,7 @@ fn career(ch: &V, r: &V) -> V {
         let linked = s["linked"].s();
         let att = if linked == "Magic" || linked == "Resonance" { "Magic/Resonance" } else { linked };
         let gain = if cur_a.has(att) { &cur_a[att]["current"] - &cur_a[att]["creation"] } else { V::Int(0) };
-        let pool = if c > 0 { vmax(&sn["eff_rank"], &(&c + &sn["recorder"])) + &sn["attr"] + &gain } else { &sn["pool"] + &gain };
+        let pool = if c > 0 { vmax(&sn["eff_rank"], &(&c + &sn["recorder"] + ia_boost(sn["ia"].int(), c.int()))) + &sn["attr"] + &gain } else { &sn["pool"] + &gain };
         let mut specs: Vec<String> = if sn["spec"].truthy() && sn["rank"] > 0 { vec![sn["spec"].py()] } else { vec![] };
         let mut expert = String::new();
         for (x, e) in rows.iter().zip(klog.iter()) {
@@ -3002,20 +3097,26 @@ pub fn example_character() -> V {
 /// actions per combat round: 1 Major + 1 Minor + 1 Minor per Initiative die (Core p.40); a turn starts with at most 5 Minor Actions
 /// (Core p.107), 6 with the optional rule Up to six Minor Actions (Companion p.151; `six` = the rule is on)
 pub fn minor_cap(six: bool) -> i64 { if six { 6 } else { 5 } }
-pub fn combat_actions(dice: i64, six: bool) -> String {
-    let (got, cap) = (1 + dice, minor_cap(six));
+pub fn combat_actions(dice: i64, six: bool) -> String { combat_actions_x(dice, six, 0) }
+/// with `extra` Minor Actions from elsewhere (Multitasking +2, Deadly Arts p.171; still within the cap, our reading)
+pub fn combat_actions_x(dice: i64, six: bool, extra: i64) -> String {
+    let (got, cap) = (1 + dice + extra, minor_cap(six));
     if got > cap { format!("1 Major + {cap} Minor (+1 before your turn)") } else { format!("1 Major + {got} Minor") }
 }
 /// the hover text for combat_actions(): how it was worked out
-pub fn combat_actions_how(dice: i64, what: &str, six: bool) -> String {
-    let (got, cap) = (1 + dice, minor_cap(six));
+pub fn combat_actions_how(dice: i64, what: &str, six: bool) -> String { combat_actions_how_x(dice, what, six, 0) }
+pub fn combat_actions_how_x(dice: i64, what: &str, six: bool, extra: i64) -> String {
+    let (got, cap) = (1 + dice + extra, minor_cap(six));
     let capped = if got > cap { format!("\nA turn starts with at most {cap} Minor Actions (Core p.107): the {}th is gained at the start of the round \
         and lost unless used before your turn (an anytime action).", got) } else { String::new() };
     let rule = if six { "\nOptional rule Up to six Minor Actions (Companion p.151): the cap is 6." } else { "" };
-    format!("Actions per combat round (Core p.40): 1 Major + 1 Minor, plus 1 Minor per Initiative die\n{what}: {dice}D6 = 1 Major + 1 + {dice} = {got} Minor{capped}{rule}\n\
+    let mt = if extra > 0 { format!(" + {extra} Multitasking (Deadly Arts p.171)") } else { String::new() };
+    format!("Actions per combat round (Core p.40): 1 Major + 1 Minor, plus 1 Minor per Initiative die\n{what}: {dice}D6 = 1 Major + 1 + {dice}{mt} = {got} Minor{capped}{rule}\n\
              A Major Action can be used as a Minor one; 4 Minor Actions can be used as a Major one.")
 }
 /// the character's physical Initiative dice: 1D6 plus ware / adept powers, never more than 5D6
+/// Minor Actions the character gets besides the Initiative dice: Multitasking +2 (Deadly Arts p.171)
+pub fn extra_minor(ch: &V) -> i64 { if power_level(ch, "Multitasking") > 0 { 2 } else { 0 } }
 pub fn init_dice(r: &V) -> i64 { (1 + n(&r["gear_init"]).int() + n(&r["power_init"]).int()).min(5) }
 /// the lifestyle in use (user's request, Dec 2026: marked on the Lifestyle page, row field "current"; none marked: the first). It sets
 /// the healing modifier

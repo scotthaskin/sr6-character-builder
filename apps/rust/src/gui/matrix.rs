@@ -95,7 +95,8 @@ pub fn attr(ch: &V, r: &V, a: &str) -> i64 {
 /// skill + attribute (Core p.92: untrained, the attribute - 1; Cracking can't be used untrained); None = can't
 pub fn pool(ch: &V, r: &V, skill: &str, a: &str) -> Option<i64> {
     let fin = ch["career"]["finished"].truthy();
-    let rank = if fin { r["career"]["skills"][skill]["current"].int().max(r["skills"][skill]["hardwire"].int()) } else { r["skills"][skill]["eff_rank"].int() };
+    let (cur, sr) = (r["career"]["skills"][skill]["current"].int(), &r["skills"][skill]);
+    let rank = if fin { (cur + sr["recorder"].int() + rules::ia_boost(sr["ia"].int(), cur)).max(sr["eff_rank"].int()) } else { sr["eff_rank"].int() };
     let av = attr(ch, r, a);
     if rank > 0 { Some(rank + av) } else if rules::data().skill[skill]["untrained"].truthy() { Some((av - 1).max(0)) } else { None }
 }
@@ -146,8 +147,8 @@ pub fn page(app: &mut App, ui: &mut Ui) {
                          if jack > 0 { format!(" (cyberjack +{jack}D6 in VR)") } else { String::new() }));
         // the actions each Initiative mode gives (Core p.40: 1 Major + 1 Minor, plus 1 Minor per die; user's request, Dec 2026)
         let (cold, hot) = ((2 + jack).min(5), (3 + jack).min(5));
-        ui.label(format!("Actions per combat round: AR {} · VR cold sim {} · VR hot sim {}", rules::combat_actions(1, rules::gm_on(&app.ch, "six_minor")), rules::combat_actions(cold, rules::gm_on(&app.ch, "six_minor")), rules::combat_actions(hot, rules::gm_on(&app.ch, "six_minor"))))
-            .tip(&format!("{}\n{}\n{}", rules::combat_actions_how(1, "AR", rules::gm_on(&app.ch, "six_minor")), rules::combat_actions_how(cold, "VR cold sim", rules::gm_on(&app.ch, "six_minor")), rules::combat_actions_how(hot, "VR hot sim", rules::gm_on(&app.ch, "six_minor"))));
+        ui.label(format!("Actions per combat round: AR {} · VR cold sim {} · VR hot sim {}", rules::combat_actions_x(1, rules::gm_on(&app.ch, "six_minor"), rules::extra_minor(&app.ch)), rules::combat_actions_x(cold, rules::gm_on(&app.ch, "six_minor"), rules::extra_minor(&app.ch)), rules::combat_actions_x(hot, rules::gm_on(&app.ch, "six_minor"), rules::extra_minor(&app.ch))))
+            .tip(&format!("{}\n{}\n{}", rules::combat_actions_how_x(1, "AR", rules::gm_on(&app.ch, "six_minor"), rules::extra_minor(&app.ch)), rules::combat_actions_how_x(cold, "VR cold sim", rules::gm_on(&app.ch, "six_minor"), rules::extra_minor(&app.ch)), rules::combat_actions_how_x(hot, "VR hot sim", rules::gm_on(&app.ch, "six_minor"), rules::extra_minor(&app.ch))));
         if dr > 0 { ui.label(format!("Device Rating {dr}")); }
     });
     // ---- the character's actions

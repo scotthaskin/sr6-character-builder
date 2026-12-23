@@ -37,6 +37,108 @@ for n_, e_ in zip(_SINQ, ["As the SINner quality (Core p.78).",
 QUALITIES.sort(key=lambda q: (q[1] != "Positive", q[0].lower()))
 SPELLS = [s_ + ("Core (HK)",) for s_ in SPELLS] + [x for x in DS.load_spells_supp() if x[0] not in {y[0] for y in SPELLS}]
 ADEPT_POWERS = [p + ("Core (HK)",) for p in ADEPT_POWERS] + DS.load_powers_supp()
+# printed page of each adept power's entry in its book (user's request, Dec 2026: checked against the PDFs; the powers had none,
+# so the public copy couldn't find their text in the user's PDF): Core p.156-158, Street Wyrd p.77-84, Deadly Arts p.170-172,
+# Smooth Operations p.111-112, Deus ex Arcana p.168
+POWER_PAGE = {
+    "Adrenaline Boost": 156,
+    "Astral Perception": 156,
+    "Attribute Boost (Attribute)": 156,
+    "Combat Sense": 156,
+    "Critical Strike": 156,
+    "Danger Sense": 156,
+    "Direction Sense": 156,
+    "Enhanced Accuracy": 157,
+    "Enhanced Perception": 157,
+    "Improved Ability (Combat skill)": 157,
+    "Improved Ability (Other skill)": 157,
+    "Improved Physical Attribute": 157,
+    "Improved Reflexes": 157,
+    "Improved Sense": 157,
+    "Killing Hands": 157,
+    "Kinesics": 157,
+    "Mystic Armor": 157,
+    "Pain Resistance": 157,
+    "Rapid Healing": 158,
+    "Spell Resistance": 158,
+    "Traceless Walk": 158,
+    "Vocal Control": 158,
+    "Wall Running": 158,
+    "Aid Sorcery": 77,
+    "Air Dance": 77,
+    "Animal Empathy": 77,
+    "Attribute Boost: Mental": 77,
+    "Berserk": 77,
+    "Blind Fighting": 78,
+    "Cloak": 78,
+    "Commanding Voice": 78,
+    "Cool Resolve": 78,
+    "Cosmetic Control": 78,
+    "Countermagic": 79,
+    "Dash": 79,
+    "Distance Grasp": 79,
+    "Distance Strike": 79,
+    "Elemental Missile (Element) (Weapon)": 79,
+    "Elemental Strike (Element)": 80,
+    "Elemental Weapon (Element)": 80,
+    "Empathic Healing": 80,
+    "Empathic Sense": 80,
+    "Enthralling Performance": 80,
+    "Improved Mental Attribute": 81,
+    "Iron Will": 81,
+    "Kinesics Mastery": 81,
+    "Linguistics": 81,
+    "Living Focus": 81,
+    "Maneuver": 82,
+    "Missile Mastery": 82,
+    "Missile Parry": 82,
+    "Momentum": 82,
+    "Nerve Strike": 82,
+    "Nimble Fingers": 82,
+    "Pain Relief": 83,
+    "Penetrating Strike": 83,
+    "Power Throw": 83,
+    "Quick Draw": 83,
+    "Quick Strike": 83,
+    "Side Step": 83,
+    "Spell Shroud": 83,
+    "Sustenance": 83,
+    "Three-Dimensional Memory": 84,
+    "Counterstrike": 79,
+    "Freefall": 81,
+    "Great Leap": 81,
+    "Bloodhound": 170,
+    "Command Presence": 170,
+    "Fortitude": 170,
+    "Hip Shooter": 170,
+    "Knife Fighter": 170,
+    "Long Gunner": 171,
+    "Motion Sense": 171,
+    "Multi-Targeting": 171,
+    "Multitasking": 171,
+    "Nail Driver": 171,
+    "Radar Sense (Astral)": 172,
+    "Radar Sense (Mundane)": 172,
+    "Starlight Sight": 172,
+    "Stillness": 172,
+    "Authoritative Tone": 111,
+    "Calming Voice": 111,
+    "Charismatic Endurance": 111,
+    "Facial Sculpt": 111,
+    "Lie Detector": 111,
+    "Pheromone Control": 111,
+    "Sharp Tongue": 111,
+    "Ventriloquism": 112,
+    "Plague Cloud": 168,
+    "Toxic Strike": 168,
+}
+assert set(POWER_PAGE) == {p[0] for p in ADEPT_POWERS}, set(POWER_PAGE) ^ {p[0] for p in ADEPT_POWERS}
+ADEPT_POWERS = [p + (POWER_PAGE[p[0]],) for p in ADEPT_POWERS]
+# Attribute Boost (Attribute): ranks up to 6 (Core p.156; the Mental version states no maximum)
+ADEPT_POWERS = [(p[0], p[1], 6) + tuple(p[3:]) if p[0] == "Attribute Boost (Attribute)" else p for p in ADEPT_POWERS]
+# levels of an adept power on the Magic tab (a row without a level counts 1: PP total / PP per level)
+PWL = lambda n_: f'SUMPRODUCT((Magic!$A$45:$A$59="{n_}")*IFERROR(Magic!$E$45:$E$59/Magic!$D$45:$D$59,0))'
+
 COMPLEX_FORMS = [c + ("Core (HK)",) for c in COMPLEX_FORMS] + DS.load_forms_supp()
 GEAR = [(g_[0], g_[2] if g_[1] == "Cyberware" and g_[2] in ("Cyberlimb", "Implant Weapon") else g_[1]) + g_[2:] + ("Core (HK)",) for g_ in GEAR]
 GEAR += DS.load_gear_supp([g_[0] for g_ in GEAR])
@@ -1157,7 +1259,7 @@ SP_N = f"Spells!$A$4:$A${3+len(SPELLS)}"
 SP_T = f"Spells!$A$4:$H${3+len(SPELLS)}"
 
 # Adept powers
-table(AP, ["Power", "PP per level", "Max level", "Bonus attribute", "Bonus per level", "Init dice per level", "Source"], ADEPT_POWERS,
+table(AP, ["Power", "PP per level", "Max level", "Bonus attribute", "Bonus per level", "Init dice per level", "Source", "Page"], ADEPT_POWERS,
       {"A": 36, "B": 13, "C": 10, "D": 16, "E": 15, "F": 17, "G": 14},
       src_note + " Adept powers p.157-158. Bonus attribute DETAIL = the attribute typed in the Detail column on the Magic tab.")
 AP_N = f"AdeptPowers!$A$4:$A${3+len(ADEPT_POWERS)}"
@@ -1449,7 +1551,9 @@ for i, a in enumerate(names):
     inp(B[f"H{r}"])
     fx(B[f"I{r}"], f"=B{r}+N(F{r})+N(G{r})+N(H{r})", bold=True)
     if a in ATTRS:
-        fx(B[f"J{r}"], f'='+"+".join(f'SUMIF({q(n)}!$N${f}:$N${l},"*"&$A{r}&"*",{q(n)}!$O${f}:$O${l})' for n, f, l, t in ITEM_TABS)+f'+SUMIF(Magic!$F$45:$F$59,$A{r},Magic!$G$45:$G$59)')
+        fx(B[f"J{r}"], f'='+"+".join(f'SUMIF({q(n)}!$N${f}:$N${l},"*"&$A{r}&"*",{q(n)}!$O${f}:$O${l})' for n, f, l, t in ITEM_TABS)+f'+SUMIFS(Magic!$G$45:$G$59,Magic!$F$45:$F$59,$A{r},Magic!$A$45:$A$59,"Improved Reflexes")'
+           # Improved Physical / Mental Attribute: at most 1.5 x the attribute, rounded up (Core p.157, Street Wyrd p.81)
+           f'+MIN(SUMIFS(Magic!$G$45:$G$59,Magic!$F$45:$F$59,$A{r},Magic!$A$45:$A$59,"<>Improved Reflexes"),MAX(0,ROUNDUP(1.5*I{r},0)-I{r}))')
         inp(B[f"K{r}"])
         fx(B[f"L{r}"], f"=MIN(I{r}+J{r}+N(K{r}),I{r}+4)", bold=True)
     else:
@@ -1496,7 +1600,7 @@ header(B, S0 + 1, 1, ["Skill", "Linked attribute", "Untrained?", "Skill pts", "K
 B.cell(row=S0 + 1, column=13).comment = Comment("What modifies this skill: Aptitude (Skill) and Genetic Optimization (skill) (Gear - Ware tab, skill in column W) each raise its max by 1; Incompetent (Skill) bars ranks; and ware on the Gear - Ware tab (column W). Skill hardwires: the skill uses the hardwire "
                                                "rating if higher (no Edge unless wireless, Body Shop p.42). Reflex recorder: +1 to the skill's rating, Physical-linked "
                                                "skills only, one per skill (Core p.293). Dice pool = max(rank + recorder, hardwire) + attribute.", "Builder")
-for _c in "STUV":
+for _c in "STUVWX":
     B.column_dimensions[_c].hidden = True   # helpers: hardwire rating, reflex recorder, effective rank, max rank
 B.row_dimensions[S0 + 1].height = 48
 SK_FIRST = S0 + 2
@@ -1532,14 +1636,19 @@ for i, s in enumerate(SKILLS):
     # best skill hardwire for this skill (Gear - Ware tab, column W picks the skill; Body Shop p.42)
     B[f"S{r}"] = f'=IFERROR(_xlfn.MAXIFS({QWARE}!$B${AF}:$B${ALR},{QWARE}!$A${AF}:$A${ALR},"Skill hardwires",{QWARE}!$W${AF}:$W${ALR},$A{r}),0)'
     B[f"T{r}"] = f'=IF(AND(COUNTIFS({QWARE}!$A${AF}:$A${ALR},"Reflex recorder (Skill)",{QWARE}!$W${AF}:$W${ALR},$A{r})>0,OR(B{r}="Body",B{r}="Agility",B{r}="Reaction",B{r}="Strength")),1,0)'
-    B[f"U{r}"] = f"=MAX(F{r}+T{r},N(S{r}))"          # effective rank (Core p.293 reflex recorder, Body Shop p.42 hardwires)
+    # Improved Ability (adept power, Core p.158): the skill named in its Detail is boosted by its level, up to 1.5 x the rank (rounded up),
+    # and only with at least one rank (user's request, Dec 2026). W = the levels bought for this skill (Magic tab: E / D = the level)
+    B[f"W{r}"] = (f'=SUMPRODUCT((LEFT(Magic!$A$45:$A$59,16)="Improved Ability")*(UPPER(TRIM(Magic!$B$45:$B$59))=UPPER($A{r}))'
+                  f'*IFERROR(Magic!$E$45:$E$59/Magic!$D$45:$D$59,0))')
+    B[f"X{r}"] = f"=IF(F{r}>0,MIN(W{r},ROUNDUP(1.5*F{r},0)-F{r}),0)"          # the boost that counts
+    B[f"U{r}"] = f"=MAX(F{r}+X{r}+T{r},N(S{r}))"          # effective rank (Core p.293 reflex recorder, Body Shop p.42 hardwires)
     INC = f'COUNTIFS($A${NF}:$A${NL},"Incompetent*",$B${NF}:$B${NL},$A{r})>0'          # Incompetent (Skill): no ranks (Core p.76)
     APT_ = f'COUNTIFS($A${PF}:$A${PL},"Aptitude*",$B${PF}:$B${PL},$A{r})>0'
     GOS_ = f'COUNTIFS({QWARE}!$A${AF}:$A${ALR},"{GO_SKILL}",{QWARE}!$W${AF}:$W${ALR},$A{r})>0'
     # starting max rank: 6, +1 with Aptitude (Skill) (Core p.71), +1 with Genetic Optimization (skill) (Body Shop p.95)
     B[f"V{r}"] = f'=6+IF({APT_},1,0)+IF({GOS_},1,0)'
     MX = f"V{r}"
-    fx(B[f"M{r}"], f'=_xlfn.TEXTJOIN(", ",TRUE,IF({APT_},"Aptitude (+1 max)",""),IF({GOS_},"Gen. optimization (+1 max)",""),IF({INC},"Incompetent",""),IF(N(S{r})>0,"Hardwire "&S{r},""),IF(T{r}>0,"Reflex rec. +1",""))', center=False)
+    fx(B[f"M{r}"], f'=_xlfn.TEXTJOIN(", ",TRUE,IF({APT_},"Aptitude (+1 max)",""),IF({GOS_},"Gen. optimization (+1 max)",""),IF({INC},"Incompetent",""),IF(N(S{r})>0,"Hardwire "&S{r},""),IF(T{r}>0,"Reflex rec. +1",""),IF(X{r}>0,"Improved Ability +"&X{r},""))', center=False)
     req = f"INDEX(Skills!$E$4:$E$22,MATCH($A{r},Skills!$A$4:$A$22,0))"
     fx(B[f"N{r}"], (f'=IF(AND(F{r}>0,{INC}),"Incompetent: can\'t have ranks",IF(F{r}>{MX},"Above max rank",IF(AND(F{r}>={MX},SUMPRODUCT(--($F${SK_FIRST}:$F${SK_FIRST+len(SKILLS)-1}>=$V${SK_FIRST}:$V${SK_FIRST+len(SKILLS)-1}))>1),"Only one skill at max (p.65)",IF(AND(G{r}<>"",H{r}=""),"Choose how spec is paid",IF(AND(G{r}<>"",F{r}=0),"Spec needs a rank",'
                     f'IF(AND(F{r}>0,{req}="MAG",ISNA(MATCH({MTYPE},{{"Full Magician","Aspected Magician","Mystic Adept"}},0))),"Needs a magician",'
@@ -1876,10 +1985,11 @@ srow(27, "Initiative", f'=({AV("Reaction")}+{AV("Intuition")})&" + "&(1+{tabs_su
 # Dermal Deposits (racial or bought): +1 natural armor (Core p.71)
 _dd = (f'IF(OR(ISNUMBER(SEARCH("Dermal Deposits",IFERROR(INDEX(Metatypes!$L$4:$L${3+NMT},MATCH($B$8,{MT_A},0)),""))),'
        f'COUNTIF($A${PF}:$A${PL},"Dermal Deposits")>0),1,0)')
-srow(28, "Defense Rating (Body + armor)", f"={AV('Body')}+" + tabs_sum("Q") + "+" + _dd)
-srow(29, "Attack Rating, unarmed", f"={AV('Reaction')}+{AV('Strength')}")
+# Mystic Armor +1 per level (Core p.157); Penetrating Strike +1 AR per level in close combat (Street Wyrd p.83)
+srow(28, "Defense Rating (Body + armor)", f"={AV('Body')}+" + tabs_sum("Q") + "+" + _dd + "+" + PWL("Mystic Armor"))
+srow(29, "Attack Rating, unarmed", f"={AV('Reaction')}+{AV('Strength')}+{PWL('Penetrating Strike')}")
 srow(30, "Composure (WIL+CHA)", f"={AV('Willpower')}+{AV('Charisma')}")
-srow(31, "Judge Intentions (WIL+INT)", f"={AV('Willpower')}+{AV('Intuition')}")
+srow(31, "Judge Intentions (WIL+INT)", f"={AV('Willpower')}+{AV('Intuition')}+{PWL('Lie Detector')}")     # Lie Detector, Smooth Operations p.111
 srow(32, "Memory (LOG+INT)", f"={AV('Logic')}+{AV('Intuition')}")
 srow(33, "Lift/Carry (BOD+WIL)", f"={AV('Body')}+{AV('Willpower')}")
 # game master's optional rule (alternative condition monitors): 6 + Body / 6 + Willpower
@@ -1897,7 +2007,7 @@ _wa = lambda n_: f"COUNTIF('Gear - Ware'!$A${AF}:$A${ALR},\"{n_}\")"
 _bones = ("+".join(f"{b_}*{_wa(n_)}" for n_, b_ in SOAK_LACING)
           + f"+SUMIF('Gear - Ware'!$A${AF}:$A${ALR},\"{SOAK_DENSITY}\",'Gear - Ware'!$B${AF}:$B${ALR})")
 # the armor part of Defense Rating (less Body), without bone lacing's Defense: lacing isn't armor
-_armor_dr = tabs_sum("Q") + "+" + _dd + f"-SUMIFS('Gear - Ware'!$Q${AF}:$Q${ALR},'Gear - Ware'!$CP${AF}:$CP${ALR},\"lacing\")"
+_armor_dr = tabs_sum("Q") + "+" + _dd + f"-SUMIFS('Gear - Ware'!$Q${AF}:$Q${ALR},'Gear - Ware'!$CP${AF}:$CP${ALR},\"lacing\")+" + PWL("Mystic Armor")
 _soak = f"IF(AND({GM_ON('soak_armor')},({_armor_dr})>0),{_armor_dr},{AV('Body')})+IF(COUNTIF($A${PF}:$A${PL},\"Stone Bones\")>0,1,0)"
 srow(38, "Damage Resistance vs Physical (soak)", f"={_soak}+{_bones}")
 srow(39, "Damage Resistance vs Stun (soak)", f"={_soak}")
@@ -2021,6 +2131,7 @@ for r in range(21, 41):
 dv_list(M, "A21:A40", "=" + LR["Spells A-Z"])
 
 section(M, 43, 1, "ADEPT POWERS", 9)
+_mw = lambda n_: PWL(n_).replace("Magic!", "")
 header(M, 44, 1, ["Power", "Detail (skill / attribute)", "Level", "PP per level", "PP total", "Bonus attribute", "Bonus", "Init dice", "Status"])
 for r in range(45, 60):
     inp(M[f"A{r}"], center=False); inp(M[f"B{r}"], center=False); inp(M[f"C{r}"])
@@ -2035,7 +2146,17 @@ for r in range(45, 60):
     dup = "FALSE" if r == 45 else f'AND(INDEX({AP_T},{idx},3)=1,SUMPRODUCT(($A$45:$A${r-1}=A{r})*($B$45:$B${r-1}=B{r}))>0)'
     fx(M[f"I{r}"], f'=IF(A{r}="","",IF(ISNA({idx}),"Not in list",IF(MAX(1,N(C{r}))>INDEX({AP_T},{idx},3),"Max level "&INDEX({AP_T},{idx},3),'
                    f'IF(AND(INDEX({AP_T},{idx},4)="DETAIL",ISNA(MATCH(B{r},{LR["Attribute"]},0))),"Pick the attribute in Detail",'
-                   f'IF({dup},"Already taken: a second one adds nothing","OK")))))')
+                   f'IF({dup},"Already taken: a second one adds nothing",'
+                   # Improved Ability (Core p.158): a skill in Detail, with at least one rank (at creation; ranks only grow in play)
+                   f'IF(AND(LEFT(A{r},16)="Improved Ability",TRIM(B{r})=""),"Pick the skill in Detail",'
+                   f'IF(AND(LEFT(A{r},16)="Improved Ability",Career!$B$4<>"Yes",IFERROR(INDEX(Build!$F${SK_FIRST}:$F${SK_FIRST+len(SKILLS)-1},MATCH(TRIM(B{r}),Build!$A${SK_FIRST}:$A${SK_FIRST+len(SKILLS)-1},0))=0,FALSE)),"Needs a rank in the skill",'
+                   # Improved Reflexes doesn't combine with other Initiative / Reaction boosts (Core p.157): ware with init dice or a Reaction bonus
+                   f'IF(AND(A{r}="Improved Reflexes",SUM(\'Gear - Ware\'!$P${AF}:$P${ALR})+SUMIFS(\'Gear - Ware\'!$O${AF}:$O${ALR},\'Gear - Ware\'!$N${AF}:$N${ALR},"*Reaction*")>0),"Can\'t be combined with other Initiative or Reaction boosts",'
+                   # prerequisites (Street Wyrd p.80-81, Deus ex Arcana p.168); Multi-Targeting at most the Improved Reflexes levels (Deadly Arts p.171)
+                   f'IF(AND(OR(A{r}="Elemental Strike (Element)",A{r}="Toxic Strike"),{_mw("Killing Hands")}=0),"Needs Killing Hands",'
+                   f'IF(AND(A{r}="Kinesics Mastery",{_mw("Kinesics")}=0),"Needs Kinesics",'
+                   f'IF(AND(A{r}="Multi-Targeting",{_mw("Improved Reflexes")}=0),"Needs Improved Reflexes",'
+                   f'IF(AND(A{r}="Multi-Targeting",{_mw("Multi-Targeting")}>{_mw("Improved Reflexes")}),"At most "&{_mw("Improved Reflexes")}&" levels (your Improved Reflexes)","OK"))))))))))))')
 status_fmt(M, "I45:I59")
 dv_list(M, "A45:A59", "=" + LR["Adept powers A-Z"])
 dv_list(M, "B45:B59", "=" + LR["Attribute"].replace("$J$4", "$J$4"), prompt="For Improved Physical Attribute pick the attribute; otherwise type the skill/sense.")
@@ -2090,7 +2211,7 @@ link(G["C4"], "=Build!$Q$16+Build!$Q$17", '#,##0"¥"')
 label(G["A5"], "Lifestyle", True); inp(G["C5"]); dv_list(G, "C5", "=" + LR["Lifestyle"])
 label(G["A6"], "Months prepaid", True); inp(G["C6"])
 label(G["A7"], "Lifestyle cost", True)
-fx(G["C7"], f'=IFERROR(VLOOKUP(C5,{LIFE_T},2,FALSE),0)*N(C6)', '#,##0"¥"')
+fx(G["C7"], f'=MAX(0,IFERROR(VLOOKUP(C5,{LIFE_T},2,FALSE),0)-IF(COUNTIF(Magic!$A$45:$A$59,"Sustenance")>0,250,0))*N(C6)', '#,##0"¥"')     # Sustenance: 250¥ a month less, Street Wyrd p.83
 label(G["A8"], "Nuyen remaining", True)
 link(G["C8"], "=Build!$Q$20", '#,##0"¥"', bold=True)
 # GAME MASTER'S RULINGS (user's request, Dec 2026): optional rules, one row each (Yes / No, blank = No), with their explanation;

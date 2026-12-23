@@ -16,10 +16,14 @@ pub fn boxes(dmg: i64, max: i64) -> String {
 /// compensator ignores its Rating in boxes, spread to help most (Core p.293); High Pain Tolerance reduces it by 1 (Core p.72),
 /// Low Pain Tolerance doubles it (Core p.78), an active pain editor ignores it (Core p.294). -> (penalty, how)
 pub fn wound_modifier(ch: &V, phys: i64, stun: i64) -> (i64, String) {
+    // Pain Resistance: the modifiers start one box later per level on each monitor (Core p.157)
+    let pr = rules::power_level(ch, "Pain Resistance");
+    let (phys, stun) = ((phys - pr).max(0), (stun - pr).max(0));
     let comp: i64 = ch["gear"].l().iter().filter(|g| g["name"].s() == "Damage compensator").map(|g| n(&g["rating"]).int()).max().unwrap_or(0);
     let rows = (0..=comp).map(|k| (phys - k).max(0) / 3 + (stun - (comp - k)).max(0) / 3).min().unwrap_or(0);
     let has_q = |q: &str| ch["positive"].l().iter().chain(ch["negative"].l()).any(|x| x["name"].s() == q);
     let mut how = vec![format!("{rows} full row{} of 3", if rows == 1 { "" } else { "s" })];
+    if pr > 0 { how.push(format!("Pain Resistance {pr}: the first {pr} box{} of each monitor don't count", if pr == 1 { "" } else { "es" })); }
     if comp > 0 { how.push(format!("damage compensator ignores {comp} box{}", if comp == 1 { "" } else { "es" })); }
     let mut pen = rows;
     if has_q("High Pain Tolerance") && pen > 0 { pen -= 1; how.push("High Pain Tolerance -1".into()); }
@@ -116,7 +120,7 @@ pub fn page(app: &mut App, ui: &mut Ui) {
         let d = rules::init_dice(&r);
         ui.horizontal(|ui| {
             ui.strong("Actions per combat round:");
-            ui.strong(rules::combat_actions(d, rules::gm_on(&app.ch, "six_minor"))).tip(&rules::combat_actions_how(d, "Initiative", rules::gm_on(&app.ch, "six_minor")));
+            ui.strong(rules::combat_actions_x(d, rules::gm_on(&app.ch, "six_minor"), rules::extra_minor(&app.ch))).tip(&rules::combat_actions_how_x(d, "Initiative", rules::gm_on(&app.ch, "six_minor"), rules::extra_minor(&app.ch)));
             ui.hint(&format!("({d}D6 Initiative; 4 Minor can be used as 1 Major)"));
         });
         let editor = app.ch["condition"]["pain_editor"].truthy();

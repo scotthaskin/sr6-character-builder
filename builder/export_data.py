@@ -82,7 +82,7 @@ data = {
     "skills": [{"name": s[0], "linked": s[1], "secondary": s[2], "untrained": s[3] == "Yes", "req": s[4], "specs": s[5]} for s in g["SKILLS"]],
     "qualities": [dict(zip(["name", "type", "karma", "max", "note", "src", "page", "effect"], q)) for q in g["QUALITIES"]],
     "spells": [dict(zip(["name", "category", "subtype", "type", "range", "duration", "drain", "damage", "src"], s)) for s in g["SPELLS"]],
-    "powers": [dict(zip(["name", "pp", "max", "battr", "bonus", "init", "src"], p)) for p in g["ADEPT_POWERS"]],
+    "powers": [dict(zip(["name", "pp", "max", "battr", "bonus", "init", "src", "page"], p)) for p in g["ADEPT_POWERS"]],
     "forms": [dict(zip(["name", "fade", "duration", "src"], c)) for c in g["COMPLEX_FORMS"]],
     "martial_arts": [dict(zip(["name", "categories", "signature", "src"], m)) for m in g["DS"].MARTIAL_ARTS],
     "ma_style_karma": g["DS"].MA_STYLE_KARMA, "ma_tech_karma": g["DS"].MA_TECH_KARMA,
@@ -139,6 +139,7 @@ if os.path.exists(_ITEM_PAGES):
     _pg = json.load(open(_ITEM_PAGES, encoding="utf-8"))
     for _k in ("spells", "powers", "forms", "martial_arts"):
         for _x in data[_k]:
+            if _x.get("page"): continue          # a page checked by hand wins (adept powers: build.py POWER_PAGE, Dec 2026)
             _x["page"] = _pg.get(_k, {}).get(_x["name"], "")
 # the book's heading for items whose name in our data differs from it ("Cyberlimb: Foot (obvious)" -> "Cyberlimbs"),
 # found with apps/rust/src/bin/find_aliases.rs and reviewed by hand (builder/item_aliases.json; names and pages only):
