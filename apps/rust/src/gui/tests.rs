@@ -1432,7 +1432,7 @@ fn fit_to_a_stack_and_merge() {
     click(&mut app, "Add selected item");
     click(&mut app, "Split one off");
     let names: Vec<String> = app.ch["gear"].l().iter().map(|x| format!("{} x{}", x["name"].py(), x["qty"].py())).collect();
-    assert_eq!(names, ["Ares Predator VI x2", "Silencer/suppressor x", "Ares Predator VI x1", "Silencer/suppressor x", "Laser sight x"]);
+    assert_eq!(names, ["Ares Predator VI x2", "Silencer/suppressor x1", "Ares Predator VI x1", "Silencer/suppressor x1", "Laser sight x1"]);
     let total = app.r["gear_cost"].clone();
     // rows that differ (the laser sight) can't be merged; take it off and they're identical again
     let ui = app.page_pass(None);
@@ -1441,7 +1441,7 @@ fn fit_to_a_stack_and_merge() {
     let id = find(&mut app, "⇱");
     app.event(Ev::Click(id)); app.view();
     let names: Vec<String> = app.ch["gear"].l().iter().map(|x| format!("{} x{}", x["name"].py(), x["qty"].py())).collect();
-    assert_eq!(names, ["Ares Predator VI x3", "Silencer/suppressor x"], "merged back, with one silencer row");
+    assert_eq!(names, ["Ares Predator VI x3", "Silencer/suppressor x1"], "merged back, with one silencer row");
     assert!(app.r["gear_cost"] < total, "the laser sight is gone");
     // split, then merge: the same rows and the same total
     let before = app.ch["gear"].clone();
@@ -3407,4 +3407,43 @@ fn adept_powers_applied() {
     assert_eq!(dt, app.r["attrs"]["Reaction"]["augmented"].int() + app.r["attrs"]["Intuition"]["augmented"].int());
     assert!(how.contains("With Block"));
     assert_eq!(rules::data().power["Attribute Boost (Attribute)"]["max"].int(), 6);
+}
+
+/// a quantity is never shown empty (user's request, Dec 2026): a row with no quantity shows 1, and a new row stores 1
+#[test]
+fn quantity_shows_one() {
+    setup();
+    let mut app = App::new(None);
+    app.ch = rules::new_character();
+    app.ch.set("gear", crate::l![crate::d! {"name" => "Ares Predator VI", "rating" => "", "qty" => "", "grade" => ""}]);
+    app.after_change();
+    app.page = 6;
+    let ui = app.page_pass(None);
+    let q = ui.cells().iter().filter(|c| c.kind == ui::K_SPIN).map(|c| (c.value.clone(), c.lo)).collect::<Vec<_>>();
+    assert!(q.iter().any(|(v, lo)| v == "1" && *lo == 1), "{q:?}");
+    assert!(!q.iter().any(|(v, _)| v.is_empty()), "no empty quantity: {q:?}");
+}
+
+/// ammunition bought in packs of 10 counted down one round at a time (user's request, Dec 2026)
+#[test]
+fn ammunition_rounds_left() {
+    setup();
+    let mut app = App::new(None);
+    app.ch = rules::new_character();
+    let ammo = "Ammo: Heavy Pistol/SMG, Regular (10 rounds)";
+    app.ch.set("gear", crate::l![crate::d! {"name" => ammo, "rating" => "", "qty" => 3, "grade" => ""}]);
+    app.after_change();
+    assert_eq!(rules::rounds_per_pack(ammo), Some(10));
+    assert_eq!(rules::rounds_left(&app.ch["gear"][0]), Some((30, 30)), "blank = every round");
+    app.page = 6;
+    click(&mut app, "−1");
+    assert_eq!(rules::rounds_left(&app.ch["gear"][0]), Some((29, 30)));
+    super::pages::set_gear_num(&mut app, 0, "qty", 4);
+    assert_eq!(rules::rounds_left(&app.ch["gear"][0]), Some((39, 40)), "a pack bought adds 10");
+    super::pages::set_gear_num(&mut app, 0, "qty", 1);
+    assert_eq!(rules::rounds_left(&app.ch["gear"][0]), Some((9, 10)), "3 full packs gone: the 9 loose rounds stay");
+    app.after_change();
+    app.ch["gear"][0].set("rounds", 7); app.after_change();
+    assert!(crate::sheet::html_sheet(&app.ch, &app.r, "t").contains("7 of 10 rounds left"));
+    assert_eq!(rules::rounds_per_pack("Ares Predator VI"), None);
 }

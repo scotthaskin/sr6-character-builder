@@ -210,7 +210,7 @@ pub fn show(app: &mut App, ui: &mut Ui, d: &mut V, career: bool) -> Done {
         let why = if !named { "Give the design a name" } else if rep.is_err() { "Choose a chassis, powertrain and console" }
                   else if !problems.is_empty() { "Fix the problems listed first" } else if !afford { "Not enough nuyen" } else { "Add the vehicle to your gear" };
         if ui.button_e(can, "Buy").tip(why).clicked() {
-            let mut row = d! {"name" => rules::DESIGNED, "rating" => "", "qty" => "", "grade" => "", "capacity" => false, "contents" => "",
+            let mut row = d! {"name" => rules::DESIGNED, "rating" => "", "qty" => 1, "grade" => "", "capacity" => false, "contents" => "",
                               "label" => des.name.as_str(), "in_play" => career, "design" => to_v(&des)};
             if career { row.set("paid", V::Int(total)); app.preconfirmed = true; }
             app.ch["gear"].push(row);

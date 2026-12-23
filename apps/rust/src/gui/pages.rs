@@ -1800,6 +1800,9 @@ pub(crate) fn gear(app: &mut App, ui: &mut Ui) {
             let mount_t = weap_t && !vehicles.is_empty();
             if mount_t { ui.strong("Mounted on"); }
             if wrist_t { ui.strong("Deployed"); }
+            // a table holding ammunition: rounds left, to count them down one at a time (user's request, Dec 2026)
+            let ammo_t = (0..app.ch["gear"].len()).any(|k| grp[k] == gi && shown[k] && rules::rounds_per_pack(app.ch["gear"][k]["name"].s()).is_some());
+            if ammo_t { ui.strong("Rounds left"); }
             for h in ["Skill / contents", "Status", "Avail", "Total", "Essence", "Unit cost", "DV", "AR", "Condition", "Bought in play", "Area", "Book / page", "Notes", ""] { ui.strong(h); }
             ui.end_row();
             for i in 0..app.ch["gear"].len() {
@@ -1814,14 +1817,16 @@ pub(crate) fn gear(app: &mut App, ui: &mut Ui) {
                 if ui.selectable(app.st.o_sel == Some(i), &label, on.is_none()).tip(&g["stats"].py()).reveal(jump).clicked() { app.st.o_sel = Some(i); app.st.g_sel = None; }
                 let lim = if career && i < r["gear"].len() { rules::career_gear_limits(&app.ch, &r, i) } else { V::None };
                 let num_box = |ui: &mut Ui, app: &mut App, key: &str, lo: i64, hi: i64| {
-                    let stored = ival(&app.ch["gear"][i][key]);
+                    // a quantity is never shown empty: blank means 1 (user's request, Dec 2026)
+                    let qty = key == "qty";
+                    let stored = if qty { ival(&app.ch["gear"][i][key]).max(1) } else { ival(&app.ch["gear"][i][key]) };
                     if lim.is_dict() {          // career mode: only up, as far as the nuyen balance allows; creation gear locked
                         let l_ = &lim[key];
                         let top = if l_[1] > l_[0] || stored != 0 { l_[1].int() } else { stored };
-                        if let Some(v) = int_value_b(ui, stored, stored, top.max(stored), l_[2].s(), true) { set_gear_num(app, i, key, v); }
+                        if let Some(v) = int_value_b(ui, stored, stored, top.max(stored), l_[2].s(), !qty) { set_gear_num(app, i, key, v); }
                     } else {
-                        let stored = ival(&app.ch["gear"][i][key]);       // the item's own range: a value outside it goes back in on the next edit
-                        if let Some(v) = ui.spin_w(stored, lo, hi, true, 84.0) { set_gear_num(app, i, key, v); }
+                        // the item's own range: a value outside it goes back in on the next edit
+                        if let Some(v) = ui.spin_w(stored, lo, hi, !qty, 84.0) { set_gear_num(app, i, key, v); }
                     }
                 };
                 if g.is_dict() && (g["rmax"].truthy() || n(&x["rating"]).truthy()) {
@@ -1831,7 +1836,7 @@ pub(crate) fn gear(app: &mut App, ui: &mut Ui) {
                     num_box(ui, app, "rating", if hi > 0 { lo.min(hi) } else { 0 }, hi);
                 } else { ui.label(""); }
                 if (rules::is_sided(&nm) || rules::is_single(&nm) || rules::is_qty_one(&nm)) && !(n(&x["qty"]) > 1) { ui.label(""); }          // an arm / leg (a side), a pair of eyes / ears, an item had once: no quantity
-                else { num_box(ui, app, "qty", 0, 999); }
+                else { num_box(ui, app, "qty", 1, 999); }
                 let ware = g.is_dict() && rules::WARE_CATS.contains(&g["cat"].s());
                 if (ware && nm != rules::CUSTOM_FIT) || x["grade"].truthy() { combo(ui, ("grade", i), &mut app.ch["gear"][i]["grade"], &grades, 100.0); } else { ui.label(""); }
                 let in_host = g.is_dict() && rules::is_cap_item(&g) && !rules::is_armor_mod(&g) && !rules::is_sensor_mod(&g) && x["contents"].truthy();
@@ -1896,6 +1901,12 @@ pub(crate) fn gear(app: &mut App, ui: &mut Ui) {
                         }
                         ui.tip_last("The vehicle or drone this weapon is mounted on: fired with Engineering + Logic (Core p.200), a drone's autopilot \
                                      uses its Targeting autosoft + Sensor (Core p.201). Fit a weapon mount to the vehicle too.");
+                    }
+                }
+                if ammo_t {
+                    match rules::rounds_left(&x) {
+                        None => { ui.label(""); }
+                        Some((left, max)) => { rounds_box(ui, app, i, left, max); }
                     }
                 }
                 if wrist_t {
@@ -2017,8 +2028,26 @@ pub(crate) fn gear(app: &mut App, ui: &mut Ui) {
 }
 use std::collections::BTreeMap;
 
-fn set_gear_num(app: &mut App, i: usize, key: &str, v: i64) {
+/// the rounds left of an ammunition row: a number box (its arrows count one at a time) and a −1 button (user's request, Dec 2026)
+pub(super) fn rounds_box(ui: &mut Ui, app: &mut App, i: usize, left: i64, max: i64) {
+    let tip = format!("Rounds left of {max} ({} packs of {}). Count them down as you fire; buying more packs adds theirs.",
+                      max / rules::rounds_per_pack(app.ch["gear"][i]["name"].s()).unwrap_or(10), rules::rounds_per_pack(app.ch["gear"][i]["name"].s()).unwrap_or(10));
+    ui.horizontal(|ui| {
+        if let Some(v) = ui.spin_w(left, 0, max, false, 70.0) { app.ch["gear"][i].set("rounds", v); }
+        ui.tip_last(&tip);
+        if ui.button_e(left > 0, "−1").tip("One round used").clicked() { app.ch["gear"][i].set("rounds", left - 1); }
+    });
+}
+pub(super) fn set_gear_num(app: &mut App, i: usize, key: &str, v: i64) {
     let it = app.ch["gear"][i].clone();
+    // more packs bought: their rounds are added; fewer: the rounds left can't be more than they hold
+    if key == "qty" && !it["rounds"].blank() {
+        if let Some((left, _)) = rules::rounds_left(&it) {
+            let per = rules::rounds_per_pack(it["name"].s()).unwrap_or(0);
+            let (old, new) = (qty_of(&it), v.max(1));
+            app.ch["gear"][i].set("rounds", (left + (new - old) * per).clamp(0, new * per));
+        }
+    }
     if app.career() && it["in_play"].truthy() && !it["paid"].blank() && i < app.r["gear"].len() {
         let old = if n(&it[key]).truthy() { n(&it[key]) } else { V::Int(if key == "qty" { 1 } else { 0 }) };
         let new = if v != 0 { V::Int(v) } else { V::Int(if key == "qty" { 1 } else { 0 }) };
@@ -2066,7 +2095,7 @@ fn add_to(app: &mut App, name: &str, sel: Option<usize>) {
     let g = rules::data().gear[name.as_str()].clone();
     if app.career() {          // career mode: what was paid (default: the book price, on every item of a stack it's fitted to)
         let mut tmp = app.ch.clone();
-        tmp["gear"].push(d! {"name" => name.as_str(), "rating" => start_rating(app, &g), "qty" => "", "in_play" => true});
+        tmp["gear"].push(d! {"name" => name.as_str(), "rating" => start_rating(app, &g), "qty" => 1, "in_play" => true});
         let mut row = tmp["gear"].len() - 1;
         if let Some(h) = sel { row = rules::attach_accessory(&mut tmp, row, h); }
         let book = rules::compute(&tmp)["gear"][row]["total"].clone();
@@ -2087,7 +2116,7 @@ fn start_rating(app: &App, g: &V) -> V {
 
 fn buy(app: &mut App, name: &str, host: Option<usize>, paid: Option<i64>) {
     let g = rules::data().gear[name].clone();
-    let mut it = d! {"name" => name, "rating" => start_rating(app, &g), "qty" => "", "grade" => "", "capacity" => false,
+    let mut it = d! {"name" => name, "rating" => start_rating(app, &g), "qty" => 1, "grade" => "", "capacity" => false,
                      "contents" => "", "label" => "", "in_play" => app.career()};          // career mode: bought in play
     if let Some(p) = paid { it.set("paid", p); }
     app.ch["gear"].push(it);
@@ -2141,8 +2170,15 @@ pub fn split_one(ch: &mut V, i: usize) -> (usize, usize) {
     let q = ival(&ch["gear"][i]["qty"]);
     if q < 2 { return (i, 0); }
     let mut one = ch["gear"][i].clone();
+    // ammunition: the pack taken off is a full one while there are enough rounds
+    let rounds = if ch["gear"][i]["rounds"].blank() { None } else { rules::rounds_left(&ch["gear"][i]) };
     one.set("qty", 1);
     ch["gear"][i].set("qty", q - 1);
+    if let Some((left, _)) = rounds {
+        let per = rules::rounds_per_pack(ch["gear"][i]["name"].s()).unwrap_or(0);
+        let take = left.min(per);
+        one.set("rounds", take); ch["gear"][i].set("rounds", left - take);
+    }
     let share = take_share(&mut ch["gear"][i], q);
     if !share.is_none() { one.set("paid", share); }
     let on = rules::mounted_on(ch);
@@ -2187,7 +2223,11 @@ pub fn merge_rows(ch: &mut V, j: usize) -> Option<usize> {
     let add_paid = |dst: &mut V, src: &V| { if !src["paid"].blank() { let s = if dst["paid"].blank() { n(&src["paid"]) } else { n(&dst["paid"]) + n(&src["paid"]) }; dst.set("paid", s); } };
     let src = ch["gear"][j].clone();
     let qi = qty_of(&ch["gear"][i]) + qty_of(&src);
+    // ammunition: the rounds left of both stacks
+    let rounds = match (rules::rounds_left(&ch["gear"][i]), rules::rounds_left(&src)) {
+        (Some((a, _)), Some((b, _))) if !ch["gear"][i]["rounds"].blank() || !src["rounds"].blank() => Some(a + b), _ => None };
     ch["gear"][i].set("qty", qi);
+    if let Some(t) = rounds { ch["gear"][i].set("rounds", t); }
     add_paid(&mut ch["gear"][i], &src);
     // j's accessories: each matches one of i's (same key apart from the host); their payments join it
     let mine: Vec<usize> = on.iter().filter(|(_, &h)| h == i).map(|(&a, _)| a).collect();

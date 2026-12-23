@@ -51,6 +51,13 @@ fn table(headers: &[&str], rows: &[Vec<String>], widths: &[&str]) -> String {
 }
 fn small(v: &V) -> String { format!("<span class='small'>{}</span>", escv(v)) }
 
+/// the quantity cell of gear row i: an ammunition row adds its rounds left (user's request, Dec 2026)
+fn qty_cell(ch: &V, i: usize, x: &V) -> String {
+    match crate::rules::rounds_left(&ch["gear"][i]) {
+        Some((left, max)) if left < max => format!("{} <span class='small'>({left} of {max} rounds left)</span>", num(&x["qty"])),
+        _ => num(&x["qty"]),
+    }
+}
 pub fn html_sheet(ch: &V, r: &V, version: &str) -> String {
     let dt = rules::data();
     let c = &r["career"];
@@ -168,7 +175,7 @@ pub fn html_sheet(ch: &V, r: &V, version: &str) -> String {
         let mut rows = vec![];
         for (wi, x) in g.iter().enumerate() {
             if !in_list(x, &gw) { continue; }
-            rows.push(vec![format!("<b>{}</b>{}", escv(&x["name"]), if x["worn"].truthy() { "" } else { " <span class='small'>(not in use)</span>" }), escv(&x["cat"]), num(&x["qty"]), escv(&x["dv"]), escv(&x["ar"]), small(&x["notes"]), small(&x["page"])]);
+            rows.push(vec![format!("<b>{}</b>{}", escv(&x["name"]), if x["worn"].truthy() { "" } else { " <span class='small'>(not in use)</span>" }), escv(&x["cat"]), qty_cell(ch, wi, x), escv(&x["dv"]), escv(&x["ar"]), small(&x["notes"]), small(&x["page"])]);
             for acc in fitted.iter().filter(|acc| acc["on"] == wi as i64) {          // its accessories, indented under it
                 rows.push(vec![format!("&nbsp;&nbsp;&nbsp;↳ {}", escv(&acc["name"])), "Accessory".into(), num(&acc["qty"]), String::new(), String::new(), small(&acc["notes"]), small(&acc["page"])]);
             }
@@ -198,7 +205,7 @@ pub fn html_sheet(ch: &V, r: &V, version: &str) -> String {
         let mut rows = vec![];
         for &i in &other {
             let x = &g[i];
-            rows.push(vec![format!("<b>{}</b>", escv(&x["name"])), if x["rating"].truthy() { num(&x["rating"]) } else { String::new() }, num(&x["qty"]), small(&x["notes"]), small(&x["page"])]);
+            rows.push(vec![format!("<b>{}</b>", escv(&x["name"])), if x["rating"].truthy() { num(&x["rating"]) } else { String::new() }, qty_cell(ch, i, x), small(&x["notes"]), small(&x["page"])]);
             for &m in mods.iter().filter(|&&m| g[m]["on"] == i as i64) {          // a vehicle's / drone's mods, indented under it
                 let y = &g[m];
                 rows.push(vec![format!("&nbsp;&nbsp;&nbsp;↳ {}", escv(&y["name"])), if y["rating"].truthy() { num(&y["rating"]) } else { String::new() }, num(&y["qty"]), small(&y["notes"]), small(&y["page"])]);

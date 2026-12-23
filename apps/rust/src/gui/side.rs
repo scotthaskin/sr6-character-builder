@@ -89,6 +89,17 @@ pub fn show(app: &mut App, ui: &mut Ui) {
                     let (ar, ar_how) = ar_shown(app, &r, w);
                     ui.label(w["name"].py()).tip(&how); ui.strong(v).tip(&how); ui.label(ar).tip(&ar_how); ui.end_row();
                 }
+                // ammunition: rounds left, counted down one at a time (user's request, Dec 2026)
+                for i in 0..app.ch["gear"].len() {
+                    let x = app.ch["gear"][i].clone();
+                    if let Some((left, max)) = rules::rounds_left(&x) {
+                        let nm = x["name"].py().trim_start_matches("Ammo:").trim().to_string();
+                        ui.label(&nm).tip(&format!("{} rounds left of {max}", left));
+                        super::pages::rounds_box(ui, app, i, left, max);
+                        ui.label("");
+                        ui.end_row();
+                    }
+                }
             });
         });
     }

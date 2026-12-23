@@ -34,10 +34,10 @@ fn row(name: &str, rating: V, qty: V, contents: &str, label: &str, in_play: bool
 /// the gear rows a design becomes: the vehicle first, then its mods fitted to it
 pub fn rows(d: &V, in_play: bool) -> Vec<V> {
     let base = d["base"].py();
-    let mut out = vec![row(&base, V::from(""), V::from(""), "", d["name"].s().trim(), in_play)];
+    let mut out = vec![row(&base, V::from(""), V::Int(1), "", d["name"].s().trim(), in_play)];
     for m in d["mods"].l() {
         let r = if m["rating"].int() > 0 { V::Int(m["rating"].int()) } else { V::from("") };
-        let q = if m["qty"].int() > 1 { V::Int(m["qty"].int()) } else { V::from("") };
+        let q = V::Int(m["qty"].int().max(1));
         out.push(row(m["name"].s(), r, q, &base, "", in_play));
     }
     out

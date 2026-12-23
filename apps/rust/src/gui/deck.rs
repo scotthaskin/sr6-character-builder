@@ -347,7 +347,7 @@ fn save(app: &mut App, d: &V) {
 fn buy(app: &mut App, d: &V, s: &Summary, pay_nuyen: f64, karma: i64, career: bool) {
     let n = d["name"].py();
     for (i, (name, r, q)) in s.rows.iter().enumerate() {
-        let mut it = d! {"name" => name.as_str(), "rating" => if *r > 0 { V::Int(*r) } else { V::from("") }, "qty" => if *q > 1 { V::Int(*q) } else { V::from("") },
+        let mut it = d! {"name" => name.as_str(), "rating" => if *r > 0 { V::Int(*r) } else { V::from("") }, "qty" => V::Int((*q).max(1)),
                          "grade" => "", "capacity" => false, "contents" => "", "label" => n.as_str(), "in_play" => career};
         if career { it.set("paid", if i == 0 { V::Int(pay_nuyen.round() as i64) } else { V::Int(0) }); }          // the whole nuyen price on the core
         app.ch["gear"].push(it);

@@ -240,6 +240,18 @@ pub fn add_dv(dv: &str, add: i64, pt: i64) -> String {
     if add == 0 && pt == 0 { return dv.to_string(); }
     regex::Regex::new(r"(\d+)([PS])").unwrap().replace_all(dv, |c: &regex::Captures| { let b: i64 = c[1].parse().unwrap_or(0); format!("{}{}", b + add + pt.min(b), &c[2]) }).into_owned()
 }
+/// rounds in one pack of ammunition (user's request, Dec 2026): the "Ammo: … (10 rounds)" / "(10)" items, bought by the pack
+pub fn rounds_per_pack(name: &str) -> Option<i64> {
+    if !name.starts_with("Ammo:") { return None; }
+    regex::Regex::new(r"\((\d+)( rounds)?\)\s*$").unwrap().captures(name).and_then(|c| c[1].parse().ok())
+}
+/// an ammunition row's rounds left and the most it can hold (packs x rounds per pack): row field `rounds`, blank = all of them
+/// (app only: the spreadsheet doesn't track it)
+pub fn rounds_left(x: &V) -> Option<(i64, i64)> {
+    let per = rounds_per_pack(x["name"].s())?;
+    let max = n(&x["qty"]).int().max(1) * per;
+    Some((if x["rounds"].blank() { max } else { n(&x["rounds"]).int().clamp(0, max) }, max))
+}
 /// the weapons for the career side panel's Combat box: {row, name, skill, pool, how} for each weapon row listed there; the pool is the
 /// skill's (career values once creation is finished): rank + linked attribute, untrained attribute − 1 (Core p.92)
 pub fn weapon_pools(ch: &V, r: &V) -> Vec<V> {
