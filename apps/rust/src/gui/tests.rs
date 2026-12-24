@@ -3929,4 +3929,16 @@ fn generate_page_makes_a_character() {
     assert!(ui.cells().iter().any(|c| c.text == "Must include"));
     app.event(Ev::Click(undo)); app.view();
     assert_eq!(app.ch.to_json(None), before.to_json(None), "Undo generation puts the character back");
+    // Reset to defaults (asks first): options, Must include, archetype and seed back to the defaults; the character stays
+    super::generate::opts(&mut app).set("focus", "Generalist");
+    super::generate::opts(&mut app)["force"].push(d! {"kind" => "Skill", "name" => "Piloting", "rating" => 3, "qty" => 1, "on" => "", "detail" => ""});
+    let ch = app.ch.to_json(None);
+    let reset = shown(&mut app).cells().iter().find(|c| c.text == "Reset to defaults").map(|c| c.id).expect("reset button");
+    app.event(Ev::Click(reset)); app.view();
+    assert!(matches!(app.dialogs.last(), Some(super::Dlg::Ask { .. })), "asks first");
+    app.dialogs.clear();
+    super::generate::reset(&mut app);
+    assert_eq!(app.settings.gen.to_json(None), super::gen::default_opts().to_json(None));
+    assert_eq!(app.st.gen_arch, None);
+    assert_eq!(app.ch.to_json(None), ch, "the character isn't changed");
 }

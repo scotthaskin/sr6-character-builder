@@ -90,8 +90,24 @@ fn run_opts(app: &mut App) -> V {
     o
 }
 
+/// every choice back to its default (user's request, Dec 2026): the options, the Must include table, the archetype (Any) and the
+/// seed (blank); the open character and the last report / Undo generation are left alone
+pub fn reset(app: &mut App) {
+    app.settings.gen = super::gen::default_opts();
+    app.st.gen_arch = None;
+    app.settings.save();
+    app.msg("Generator choices reset to their defaults");
+}
+
 pub fn page(app: &mut App, ui: &mut Ui) {
-    ui.heading("Generate Character");
+    ui.horizontal(|ui| {
+        ui.heading("Generate Character");
+        if ui.button("Reset to defaults").tip("Every choice on this page back to its default: the options, the Must include table, the archetype (Any) and the seed. The open character isn't changed.").clicked() {
+            app.dialogs.push(Dlg::Ask { title: "Reset the generator".into(),
+                text: "Put every choice on the Generate Character page back to its default? The options, the Must include table, the archetype and the seed are reset; the open character isn't changed.".into(),
+                buttons: vec![("Reset".into(), Act::ResetGenerator), ("Cancel".into(), Act::Nothing)] });
+        }
+    });
     ui.colored("Experimental (Interface > Experimental features): still being worked on; check the character it makes.", 0x9a6700, false);
     ui.hint("Makes a random character that's legal and fits its archetype: priorities, attributes, skills, qualities, contacts, magic \
              and gear, checked with the same rules as the other pages. Gear is made usable: programs and agents run on a deck, commlink \
