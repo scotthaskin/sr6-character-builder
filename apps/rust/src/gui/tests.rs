@@ -3942,3 +3942,55 @@ fn generate_page_makes_a_character() {
     assert_eq!(app.st.gen_arch, None);
     assert_eq!(app.ch.to_json(None), ch, "the character isn't changed");
 }
+
+#[test]
+fn generate_heavy_augmentation_and_ware_kinds() {
+    // Heavy: ware for the archetype's work down to about Essence 1, the money spent (at most 5,000¥ left), still legal for every
+    // archetype; the archetype's own ware isn't dropped for clashing extras; ware kinds left out aren't bought
+    setup();
+    let base = rules::new_character();
+    let arches = super::gen::archetypes();
+    for ai in 0..arches.len() {
+        let mut o = super::gen::default_opts(); o.set("arch", ai as i64); o.set("aug", "Heavy");
+        let out = super::gen::generate(&base, &o, 3);
+        assert!(out.problems.is_empty(), "{}: {:?}", arches[ai]["name"].py(), out.problems);
+    }
+    let mut o = super::gen::default_opts(); o.set("arch", 6); o.set("aug", "Heavy");          // Street Samurai
+    let out = super::gen::generate(&base, &o, 1);
+    let r = rules::compute(&out.ch);
+    assert!(r["essence"].num() < 2.0, "Essence {}", r["essence"].py());
+    assert!(r["nuyen"]["remaining"].num() <= 5000.0);
+    for nm in ["Wired reflexes 1", "Dermal plating", "Muscle replacement"] { assert!(out.ch["gear"].l().iter().any(|g| g["name"].s() == nm), "{nm} kept"); }
+    o.set("ware_off", crate::l!["Bioware"]);
+    let out = super::gen::generate(&base, &o, 1);
+    assert!(out.problems.is_empty(), "{:?}", out.problems);
+    assert!(!out.ch["gear"].l().iter().any(|g| rules::data().gear[g["name"].s()]["cat"].s() == "Bioware"), "no bioware");
+    assert!(out.ch["gear"].l().iter().any(|g| rules::data().gear[g["name"].s()]["cat"].s() == "Cyberware"), "cyberware still");
+}
+
+#[test]
+fn generate_archetype_and_concept_in_sync() {
+    setup();
+    let mut app = App::new(None);
+    app.settings.experimental = true;
+    app.page = super::GENERATE_PAGE;
+    super::generate::set_arch(&mut app, Some(3));
+    assert_eq!(app.ch["concept"].s(), "Decker", "choosing the archetype fills in the concept");
+    app.ch.set("concept", "face");
+    shown(&mut app);
+    assert_eq!(app.st.gen_arch, Some(4), "typing an archetype's name as the concept chooses it");
+    app.ch.set("concept", "Retired wageslave");
+    shown(&mut app);
+    assert_eq!(app.st.gen_arch, None, "any other concept: Any");
+    super::generate::set_arch(&mut app, None);
+    assert_eq!(app.ch["concept"].s(), "");
+    // generating with Any: the concept and the archetype match afterwards
+    super::generate::opts(&mut app).set("seed", "9");
+    super::generate::generate_one(&mut app);
+    shown(&mut app);
+    let a = app.st.gen_arch.expect("an archetype");
+    assert_eq!(app.ch["concept"].s(), super::generate::ARCHETYPES[a].0);
+}
+
+
+

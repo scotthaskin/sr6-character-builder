@@ -82,12 +82,20 @@ fn seed_of(o: &V) -> u64 {
     if t.is_empty() || o["seed"].blank() { return new_seed(); }
     t.parse::<u64>().unwrap_or_else(|_| t.bytes().fold(1469598103934665603u64, |h, b| (h ^ b as u64).wrapping_mul(1099511628211)))
 }
-/// the options with the page's archetype in them
+/// the options with the page's archetype in them; the concept always follows the archetype (they're kept in sync)
 fn run_opts(app: &mut App) -> V {
     let arch = app.st.gen_arch.map(|i| i as i64).unwrap_or(-1);
     let mut o = opts(app).clone();
     o.set("arch", arch);
+    o["keep"].set("concept", false);
     o
+}
+/// the archetype whose name is the concept (case and spaces ignored), if any
+pub fn arch_of(concept: &str) -> Option<usize> { ARCHETYPES.iter().position(|a| a.0.eq_ignore_ascii_case(concept.trim())) }
+/// the archetype chosen: the concept becomes its name ("Any": the concept is cleared), so the two stay in sync
+pub fn set_arch(app: &mut App, a: Option<usize>) {
+    app.st.gen_arch = a;
+    app.ch.set("concept", a.map(|i| ARCHETYPES[i].0).unwrap_or(""));
 }
 
 /// every choice back to its default (user's request, Dec 2026): the options, the Must include table, the archetype (Any) and the
@@ -112,6 +120,8 @@ pub fn page(app: &mut App, ui: &mut Ui) {
     ui.hint("Makes a random character that's legal and fits its archetype: priorities, attributes, skills, qualities, contacts, magic \
              and gear, checked with the same rules as the other pages. Gear is made usable: programs and agents run on a deck, commlink \
              or RCC with room for them, accessories and eye mods are fitted, ammunition fits a weapon the character has.");
+    // the archetype follows the concept (typed here, on the Identity page or picked at random) and the other way round
+    app.st.gen_arch = arch_of(app.ch["concept"].s());
     let mut labels: Vec<String> = vec!["Any (random)".into()];
     labels.extend((0..ARCHETYPES.len()).map(label));
     ui.group(|ui| {
@@ -119,27 +129,29 @@ pub fn page(app: &mut App, ui: &mut Ui) {
         ui.horizontal(|ui| {
             let cur = app.st.gen_arch.map(label).unwrap_or_else(|| labels[0].clone());
             if let Some(x) = ui.dropdown(&cur, std::rc::Rc::new(labels.clone()), 340.0, false) {
-                app.st.gen_arch = labels.iter().position(|l| *l == x).and_then(|p| p.checked_sub(1));
+                let a = labels.iter().position(|l| *l == x).and_then(|p| p.checked_sub(1));
+                set_arch(app, a);
             }
-            if ui.button("Random").tip("Pick an archetype at random").clicked() { app.st.gen_arch = Some(random_below(ARCHETYPES.len())); }
+            if ui.button("Random").tip("Pick an archetype at random").clicked() { set_arch(app, Some(random_below(ARCHETYPES.len()))); }
         });
         ui.hint("The first 16 are the books' sample characters (Core Rulebook p.80-90, Smooth Operations p.98-106); the rest are our own. \
-                 \"Any\" picks one each time (one of the kept Magic type's, if it's kept).");
+                 \"Any\" picks one each time (one of the kept Magic type's, if it's kept). The concept / role below is the archetype's name: \
+                 choosing one sets the other, and a concept that isn't an archetype's name means Any.");
     });
     // the character's identity (the same fields and Random buttons as on Identity & Priorities; the creation method is the character's)
     ui.group(|ui| {
         ui.strong("Character");
-        let before: Vec<String> = ["name", "concept", "metatype", "magic_type"].iter().map(|k| app.ch[*k].py()).collect();
+        let fields = ["name", "metatype", "magic_type"];
+        let before: Vec<String> = fields.iter().map(|k| app.ch[*k].py()).collect();
         ui.grid(false, |ui| super::pages::identity_rows(app, ui, true));
-        // a field changed here is kept when generating
-        for (k, key) in ["name", "concept", "metatype", "magic_type"].iter().zip(["name", "concept", "metatype", "magic"]) {
-            let b = &before[["name", "concept", "metatype", "magic_type"].iter().position(|x| x == k).unwrap()];
-            if app.ch[*k].py() != *b && app.ch[*k].truthy() { opts(app)["keep"].set(key, true); }
+        // a field changed here is kept when generating (the concept follows the archetype instead)
+        for (i, key) in ["name", "metatype", "magic"].iter().enumerate() {
+            if app.ch[fields[i]].py() != before[i] && app.ch[fields[i]].truthy() { opts(app)["keep"].set(key, true); }
         }
         ui.horizontal(|ui| {
             ui.label("Keep when generating:");
             let o = opts(app);
-            for (key, lab) in [("name", "Name"), ("concept", "Concept / role"), ("metatype", "Metatype"), ("magic", "Magic / Resonance type")] {
+            for (key, lab) in [("name", "Name"), ("metatype", "Metatype"), ("magic", "Magic / Resonance type")] {
                 check(ui, &mut o["keep"][key], lab);
                 ui.tip_last("Ticked: the character's own (above) is used. Not ticked: one that fits the archetype is picked each time. Changing it above ticks it.");
             }
@@ -170,6 +182,18 @@ pub fn page(app: &mut App, ui: &mut Ui) {
             ui.label("Essence at least"); int(ui, &mut o["ess_floor"], 0, 6, false);
             ui.tip_last("Ware is left out, the most Essence first, until the Essence is at least this"); ui.end_row();
             ui.label(""); check(ui, &mut o["alpha"], "Alphaware allowed (with spare nuyen on More gear)"); ui.end_row();
+            ui.label("Ware kinds allowed");
+            ui.horizontal(|ui| {
+                for (cat, lab) in super::gen::WARE_KINDS {
+                    let mut on = V::Bool(!o["ware_off"].l().iter().any(|x| x.s() == cat));
+                    if check(ui, &mut on, lab) {
+                        let mut off: Vec<V> = o["ware_off"].l().iter().filter(|x| x.s() != cat).cloned().collect();
+                        if !on.truthy() { off.push(V::from(cat)); }
+                        o.set("ware_off", V::List(off));
+                    }
+                }
+            });
+            ui.tip_last("Only these kinds are bought: the archetype's own ware and the extra ware for Heavy. Ware listed under Must include is bought anyway."); ui.end_row();
             ui.label("Weapons"); combo(ui, "gweap", &mut o["weapons"], &strs_of(&super::gen::WEAPON_LEVELS), 160.0);
             ui.tip_last("Light: only the first weapon. Heavy: one more for the character's combat skill."); ui.end_row();
             ui.label("Always include");
