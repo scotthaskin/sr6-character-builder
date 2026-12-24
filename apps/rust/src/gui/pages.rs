@@ -49,6 +49,26 @@ pub fn issues(page: usize, r: &V) -> bool {
 /// the identity rows (name, player, concept, metatype, magic type, creation method), in a grid; drawn on the Identity &
 /// Priorities page and the Generate Character page; the name's Random / Undo on both, the player only on Identity, the
 /// other rows' Random buttons only on the Generate page (user's request, Dec 2026)
+/// Random and Undo beside a name box (the character's, a contact's; user's request, Dec 2026): Random puts in a random runner name
+/// (names.rs) and keeps the one it replaced, the last NAME_HISTORY of them, for Undo, which goes back one each click
+pub fn name_buttons(ui: &mut Ui, v: &mut V, hist: &mut Vec<String>, tip: &str) {
+    if ui.button("Random").tip(tip).clicked() {
+        let cur = v.py();
+        let mut avoid = hist.clone(); avoid.push(cur.clone());
+        hist.push(cur);
+        if hist.len() > NAME_HISTORY { hist.remove(0); }
+        *v = V::from(super::names::random_name(&avoid));
+    }
+    let n = hist.len();
+    let tip = match hist.last() {
+        Some(p) => format!("Back to {} ({n} name{} to go back to)", if p.is_empty() { "no name".to_string() } else { format!("\"{p}\"") }, if n == 1 { "" } else { "s" }),
+        None => "No earlier name to go back to".into(),
+    };
+    if ui.button_e(n > 0, "Undo").tip(&tip).clicked() {
+        if let Some(p) = hist.pop() { *v = V::from(p); }
+    }
+}
+
 pub fn identity_rows(app: &mut App, ui: &mut Ui, generate: bool) {
     let dt = rules::data();
     let manual = app.ch["manual"].truthy();
@@ -58,21 +78,7 @@ pub fn identity_rows(app: &mut App, ui: &mut Ui, generate: bool) {
         // a random runner name (names.rs); the names replaced are kept, the last 10, for Undo; hidden once creation is
         // finished (user's request, Dec 2026)
         if app.career() { return; }
-        if ui.button("Random").tip("A random runner name").clicked() {
-            let cur = app.ch["name"].py();
-            let mut avoid = app.st.name_hist.clone(); avoid.push(cur.clone());
-            app.st.name_hist.push(cur);
-            if app.st.name_hist.len() > NAME_HISTORY { app.st.name_hist.remove(0); }
-            app.ch["name"] = V::from(super::names::random_name(&avoid));
-        }
-        let n = app.st.name_hist.len();
-        let tip = match app.st.name_hist.last() {
-            Some(p) => format!("Back to {} ({n} name{} to go back to)", if p.is_empty() { "no name".to_string() } else { format!("\"{p}\"") }, if n == 1 { "" } else { "s" }),
-            None => "No earlier name to go back to".into(),
-        };
-        if ui.button_e(n > 0, "Undo").tip(&tip).clicked() {
-            if let Some(p) = app.st.name_hist.pop() { app.ch["name"] = V::from(p); }
-        }
+        name_buttons(ui, &mut app.ch["name"], &mut app.st.name_hist, "A random runner name");
     });
     ui.end_row();
     if !generate { ui.label("Player"); text(ui, &mut app.ch["player"], "", 320.0); ui.end_row(); }
@@ -141,10 +147,11 @@ pub fn identity_rows(app: &mut App, ui: &mut Ui, generate: bool) {
     if locked { return; }          // the creation method: hidden once creation is finished (user's request, Dec 2026)
     ui.label("Creation method");
     ui.enabled(!manual, |ui| ui.horizontal(|ui| {
-        combo(ui, "method", &mut app.ch["method"], &strs(&rules::METHODS), 300.0);
+        let methods = app.methods();          // Life Path only with experimental features (user's request, Dec 2026)
+        combo(ui, "method", &mut app.ch["method"], &methods, 300.0);
         if generate && ui.button("Random").tip("A random creation method").clicked() {
-            let c: Vec<&str> = rules::METHODS.iter().copied().filter(|m| *m != app.ch["method"].s()).collect();
-            app.ch["method"] = V::from(c[rb(c.len())]);
+            let c: Vec<&String> = methods.iter().filter(|m| m.as_str() != app.ch["method"].s()).collect();
+            app.ch["method"] = V::from(c[rb(c.len())].as_str());
         }
     }));
     ui.end_row();
@@ -813,7 +820,17 @@ pub(crate) fn qualities(app: &mut App, ui: &mut Ui) {
                 let opts: Vec<String> = if qn.contains("(Attribute)") || qn == "Impaired" { [vec![String::new()], dt.attrs.clone()].concat() }
                     else if qn.contains("(Skill)") { [vec![String::new()], dt.skills.l().iter().map(|s| s["name"].py()).collect()].concat() }
                     else if qn == "Defective Attribute" { strs(&["", "Data Processing", "Firewall"]) } else { vec![] };
-                if opts.is_empty() { text(ui, &mut app.ch[key][i]["detail"], "", 210.0); } else { combo(ui, ("qd", key, i), &mut app.ch[key][i]["detail"], &opts, 200.0); }
+                // only a quality taken for something has a Detail (user's request, Dec 2026; `QUAL_DETAIL` in build.py: what goes there is
+                // the placeholder); the others' box is greyed out, though a stray detail from an older file stays editable so it can be cleared
+                let what = rules::data().data["qual_detail"][qn.as_str()].py();
+                let has_detail = !rules::data().data["qual_detail"][qn.as_str()].is_none();
+                if !opts.is_empty() { combo(ui, ("qd", key, i), &mut app.ch[key][i]["detail"], &opts, 200.0); }
+                else if has_detail { text(ui, &mut app.ch[key][i]["detail"], &what, 210.0); }
+                else {
+                    let stray = app.ch[key][i]["detail"].truthy();
+                    ui.enabled(stray, |ui| { text(ui, &mut app.ch[key][i]["detail"], "", 210.0); });
+                    ui.tip_last(if stray { "This quality isn't taken for anything: the detail can be cleared" } else { "This quality isn't taken for anything, so it has no detail" });
+                }
                 let mx = if d_.is_dict() { d_["max"].int() } else { 1 };
                 let cur = ival(&app.ch[key][i]["level"]);
                 if career && d_.is_dict() && mx > 1 {          // level limited by the Karma (Core p.69), cost in the hover text
@@ -974,43 +991,56 @@ pub(crate) fn contacts(app: &mut App, ui: &mut Ui) {
     let r = app.r.clone();
     let career = app.career();
     ui.heading("Contacts");
-    ui.hint(if career { "Contacts are earned and improved in play. Every contact needs a name, a role, and Connection and Loyalty of at least 1." }
-            else { "Spend all Charisma × 6 contact points at creation (Core p.67): Connection + Loyalty = points, neither rating above Charisma. Every contact needs a name, a role, and Connection and Loyalty of at least 1." });
-    // Life Path (Companion p.31): contacts have types; the modules' contact points pay for them, the rest is Karma
     let lpm = crate::lifepath::is_lp(&app.ch);
+    if !(lpm && !career) { ui.hint(if career { "Contacts are earned and improved in play. Every contact needs a name, a role, and Connection and Loyalty of at least 1." }
+            else { "Spend all Charisma × 6 contact points at creation (Core p.67): Connection + Loyalty = points, neither rating above Charisma. Every contact needs a name, a role, and Connection and Loyalty of at least 1." }); }
+    // Life Path (Companion p.31): contacts have types; the modules' contact points pay for them, the rest is Karma
     if lpm && !career {
         ui.hint("Life Path (Companion p.31): the life modules give the contact points, each module's only for contacts of its types (events: upgrades \
                  of any contact; Coming of Age: its one contact). A new contact costs 2 points (Connection and Loyalty 1), each rating point after \
                  that 1; ratings up to 8, not limited by Charisma. What the points don't cover costs 1 Karma per rating point, only up to Charisma. \
-                 A contact may have two types.");
+                 A contact may have two types. You don't assign the points: the app spends them the best way it can (first where Karma \
+                 can't be used: buying a contact, ratings above Charisma), and \"Paid with\" says where each contact's points came from \
+                 (hover it for each module's share) and the Karma for the rest; the table below shows what each module's points went to.");
         ui.label(format!("Contact points from the modules: {} · unspent {} · Karma on contacts {}", r["lp_contact_supply"].int(), r["lp_contact_unspent"].int(), num(&r["contact_karma"])));
     }
     let types: Vec<String> = crate::lifepath::contact_types();
     let mut del = None;
     ui.grid(true, |ui| {
         // contact points are a creation budget: the Points column isn't shown in play (user's request, Dec 2026)
-        for h in ["Name", "Role", "Type", "Type 2", "Connection", "Loyalty", "Points", "Karma", "Status", ""] {
-            if career && (h == "Points" || h == "Karma") { continue; }
-            if !lpm && (h == "Type" || h == "Type 2" || h == "Karma") { continue; }
+        for h in ["Name", "Role", "Type", "Type 2", "Connection", "Loyalty", "Points", "Karma", "Paid with", "Status", ""] {
+            if career && (h == "Points" || h == "Karma" || h == "Paid with") { continue; }
+            if lpm && h == "Points" { continue; }          // Life Path: Connection + Loyalty, said in the Paid with hover
+            if !lpm && (h == "Type" || h == "Type 2" || h == "Karma" || h == "Paid with") { continue; }
             ui.strong(h);
         }
         ui.end_row();
         for i in 0..app.ch["contacts"].len() {
+            // the name with Random / Undo like the character's (user's request, Dec 2026; each row its own history)
+            ui.horizontal(|ui| {
+                text(ui, &mut app.ch["contacts"][i]["name"], "", if lpm { 150.0 } else { 220.0 });
+                let hist = app.st.contact_name_hist.entry(i).or_default();
+                name_buttons(ui, &mut app.ch["contacts"][i]["name"], hist, "A random name for the contact");
+            });
             let c = &mut app.ch["contacts"][i];
-            text(ui, &mut c["name"], "", 220.0);
-            text(ui, &mut c["role"], "Fixer, Street doc…", 220.0);
+            text(ui, &mut c["role"], "Fixer, Street doc…", if lpm { 140.0 } else { 220.0 });
             if lpm {
                 let mut ts: Vec<V> = c["types"].l().to_vec();
                 while ts.len() < 2 { ts.push(V::from("")); }
                 let before = ts.clone();
                 let opts = [vec![String::new()], types.clone()].concat();
-                for k in 0..2 { combo(ui, ("ctype", i, k), &mut ts[k], &opts, 120.0); }
+                for k in 0..2 { combo(ui, ("ctype", i, k), &mut ts[k], &opts, 110.0); }
                 if ts != before { c.set("types", V::List(ts.into_iter().filter(|x| x.truthy()).collect())); }
             }
             int(ui, &mut c["connection"], 0, 12, false);
             int(ui, &mut c["loyalty"], 0, if lpm { 8 } else { 6 }, false);
             if !career {
-                if lpm { ui.label(num(&r["contacts"][i].get_or("lp_points", V::Int(0)))); ui.label(num(&r["contacts"][i].get_or("lp_karma", V::Int(0)))); }
+                if lpm {
+                    let how = r["contacts"][i]["lp_how"].py();
+                    ui.label(num(&r["contacts"][i].get_or("lp_karma", V::Int(0)))).tip(&how);
+                    // which module's points pay for it, and the Karma for the rest (user's request, Dec 2026)
+                    ui.label(if r["contacts"][i]["lp_paid"].truthy() { r["contacts"][i]["lp_paid"].py() } else { rules::DASH.into() }).tip(&how);
+                }
                 else { ui.label(num(&r["contacts"][i]["points"])); }
             }
             ui.status(r["contacts"][i]["status"].s());
@@ -1018,9 +1048,29 @@ pub(crate) fn contacts(app: &mut App, ui: &mut Ui) {
             ui.end_row();
         }
     });
-    if let Some(i) = del { app.ch["contacts"].lm().remove(i); }
+    if let Some(i) = del { app.ch["contacts"].lm().remove(i); app.st.contact_name_hist.clear(); }          // the rows move: their name histories go
+    // Life Path: each module's contact points, what they're for and how many went to contacts (user's request, Dec 2026)
+    if lpm && !career && !r["lp_contact_sources"].l().is_empty() {
+        ui.group_t("Contact points from the modules", |ui| {
+            ui.grid(true, |ui| {
+                for h in ["Module", "For contacts of type", "Points", "Used", "Left", "Went to"] { ui.strong(h); }
+                ui.end_row();
+                for x in r["lp_contact_sources"].l() {
+                    ui.label(x["module"].py()); ui.label(x["types"].py()); ui.label(num(&x["points"])); ui.label(num(&x["used"]));
+                    if x["left"].int() > 0 { ui.colored(num(&x["left"]), BAD_FG, false); ui.tip_last("Unspent: add or raise a contact of this type"); } else { ui.label(num(&x["left"])); }
+                    // the contacts its points paid for
+                    let m = x["module"].py();
+                    let went: Vec<String> = r["contacts"].l().iter().filter_map(|c| c["lp_from"].l().iter().find(|f| f[0].py() == m)
+                        .map(|f| format!("{} {}", if c["name"].truthy() { c["name"].py() } else { "(no name)".into() }, f[1].py()))).collect();
+                    ui.label(if went.is_empty() { rules::DASH.to_string() } else { went.join(", ") });
+                    ui.end_row();
+                }
+            });
+            ui.hint("Points left over are lost (and fail the Contacts check): add or raise a contact of that module's type. Karma pays only for ratings up to Charisma.");
+        });
+    }
     ui.horizontal(|ui| {
-        if ui.button("Add contact…").clicked() { app.dialogs.push(Dlg::Contact { c: d! {"name" => "", "role" => "", "connection" => 1, "loyalty" => 1} }); }
+        if ui.button("Add contact…").clicked() { app.st.dlg_name_hist.clear(); app.dialogs.push(Dlg::Contact { c: d! {"name" => "", "role" => "", "connection" => 1, "loyalty" => 1} }); }
         if !career && !lpm { ui.label(format!("Points used / available: {} / {}", num(&r["contact_pts"]), num(&r["contact_avail"]))); }
         ui.status(chk(&r, 13));
     });

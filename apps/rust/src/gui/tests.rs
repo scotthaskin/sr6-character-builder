@@ -285,7 +285,7 @@ fn view_is_json_for_the_front_end() {
     app.after_change();
     for p in 0..PAGES.len() {
         app.page = p;
-        let shown = app.page_shown(p) || p >= SHOWN_PAGES;          // the example is Mundane: no Magic & Resonance page
+        let shown = app.page_shown(p);          // the example is Mundane: no Magic & Resonance page; Generate is experimental (off)
         let v = app.view();
         assert_eq!(v["page"], if shown { p } else { 0 });
         assert!(v["blocks"].as_array().is_some_and(|b| !b.is_empty()), "page {p}");
@@ -1767,6 +1767,7 @@ fn generate_page_choices() {
     app.ch = rules::example_character();
     app.ch.set("prime", true);
     app.after_change();
+    app.settings.experimental = true;          // the Generate page is experimental
     app.page = PAGES.len() - 1;
     assert_eq!(PAGES[app.page], "Generate Character");
     let ui = shown(&mut app);
@@ -1859,6 +1860,7 @@ fn random_identity_choices() {
     // no Magic / Resonance type yet: Magic & Resonance and Transhumanism are both listed
     // (not Life Path: its page isn't listed)
     assert!(app.view()["nav"].as_array().unwrap().len() == SHOWN_PAGES - 1 && SHOWN_PAGES == PAGES.len() - 1, "Generate page hidden");
+    app.settings.experimental = true;          // the Generate page is experimental
     app.page = PAGES.len() - 1;
     assert_eq!(randoms(&mut app).len(), 6, "archetype, name, concept, metatype, magic type, method");
     let names: Vec<&str> = super::generate::ARCHETYPES.iter().map(|a| a.0).collect();
@@ -3652,4 +3654,192 @@ fn life_path_on_the_sheet() {
     let r = rules::compute(&ch);
     let html = crate::sheet::html_sheet(&ch, &r, "test");
     assert!(html.contains("<b>Life Path</b>") && html.contains("Organized Crime"), "the modules on the sheet");
+}
+
+/// Life Path's opening modules (user's request, Dec 2026): nationality suggestions with their language (adds the native language),
+/// home-area suggestions (adds its Area Knowledge), notes that qualities and the Coming of Age contact are made on their own pages
+#[test]
+fn life_path_opening_suggestions() {
+    setup();
+    let mut app = App::new(None);
+    app.ch = life_path_example();
+    app.ch["lifepath"].set("nationality", "");
+    app.ch["lifepath"].set("grow_area", "");
+    app.ch["knowledge"] = V::list();
+    app.after_change();
+    app.page = LIFEPATH_PAGE;
+    let ui = shown(&mut app);
+    let nat = ui.cells().into_iter().find(|c| c.kind == ui::K_COMBO && c.opts.iter().any(|o| o == "UCAS (English)")).cloned().expect("nationality suggestions");
+    assert!(ui.cells().iter().any(|c| c.kind == ui::K_COMBO && c.opts.iter().any(|o| o == "Seattle")), "area suggestions");
+    assert!(ui.cells().iter().any(|c| c.text.starts_with("Choose from the qualities on the Qualities page")));
+    assert!(ui.cells().iter().any(|c| c.text.starts_with("Choose one of your contacts (create them on the Contacts page)")));
+    // a suggestion keeps the nation's name; the button adds its language as the native language
+    app.event(Ev::Edit(nat.id, "Tír Tairngire (Sperethiel)".into())); app.view();
+    assert_eq!(app.ch["lifepath"]["nationality"].s(), "Tír Tairngire");
+    click(&mut app, "Add Sperethiel as the native language");
+    assert!(app.ch["knowledge"].l().iter().any(|k| k["name"].s() == "Sperethiel" && k["type"].s() == "Native Language"));
+    // typed text is kept as typed; the area's knowledge skill is added by its button
+    let ui = shown(&mut app);
+    let area = ui.cells().into_iter().find(|c| c.kind == ui::K_COMBO && c.opts.iter().any(|o| o == "Seattle")).cloned().unwrap();
+    app.event(Ev::Edit(area.id, "Redmond Barrens".into())); app.view();
+    click(&mut app, "Add Redmond Barrens Knowledge");
+    assert!(app.ch["knowledge"].l().iter().any(|k| k["name"].s() == "Redmond Barrens Knowledge" && k["type"].s() == "Knowledge"));
+    // with no qualities or contacts yet, the notes say to make them first
+    app.ch["positive"] = V::list(); app.ch["negative"] = V::list(); app.ch["contacts"] = V::list();
+    app.after_change();
+    let ui = shown(&mut app);
+    assert!(ui.cells().iter().any(|c| c.text.starts_with("Add the qualities on the Qualities page first")));
+    assert!(ui.cells().iter().any(|c| c.text.starts_with("Create the contact on the Contacts page first")));
+}
+
+/// only a quality taken for something has a Detail box (user's request, Dec 2026; QUAL_DETAIL): the others are greyed out, a stray detail
+/// from an older file stays editable
+#[test]
+fn quality_detail_only_where_taken() {
+    setup();
+    let mut app = App::new(None);
+    app.ch["positive"] = crate::l![d! {"name" => "Toughness", "detail" => "", "level" => 1, "override" => ""},
+                                   d! {"name" => "Home Ground", "detail" => "", "level" => 1, "override" => ""},
+                                   d! {"name" => "Ambidextrous", "detail" => "old note", "level" => 1, "override" => ""}];
+    app.after_change();
+    app.page = 3;
+    let ui = shown(&mut app);
+    let edits: Vec<&ui::Cell> = ui.cells().into_iter().filter(|c| c.kind == ui::K_EDIT).collect();
+    let home = edits.iter().find(|c| c.text == "neighborhood or host").expect("Home Ground's detail, with what goes there");
+    assert!(home.enabled);
+    let stray = edits.iter().find(|c| c.value == "old note").expect("the stray detail");
+    assert!(stray.enabled, "a stray detail can still be cleared");
+    // A-Z: Ambidextrous, Home Ground, Toughness: Toughness's box is the last one and greyed out
+    let last = edits.iter().filter(|c| c.text.is_empty() && c.value.is_empty()).last().expect("Toughness's box");
+    assert!(!last.enabled, "a quality not taken for anything has no detail");
+    // every quality in the list exists
+    let dt = rules::data();
+    for k in dt.data["qual_detail"].d().unwrap().keys() { assert!(dt.quality.has(k), "{k}"); }
+}
+
+/// Life Path: a pick taking an attribute or skill past its maximum flags every pick that raised it (user's request, Dec 2026)
+#[test]
+fn life_path_picks_past_the_maximum() {
+    setup();
+    let mut ch = life_path_example();
+    assert!(rules::compute(&ch)["lifepath"]["slots"].l().iter().all(|s| s["over"].is_none()), "the book's example is within its limits");
+    // the troll's Agility is already at its maximum 5 (Coming of Age); Ganger and Guide add +1 each
+    ch["lifepath"]["modules"][0]["picks"][0] = crate::l!["Agility"];
+    ch["lifepath"]["modules"][4]["picks"][0] = crate::l!["Agility"];
+    // Firearms is at 6 (Coming of Age 4, Ganger, Organized Crime); the second Ganger takes it to 7
+    ch["lifepath"]["modules"][5]["picks"][1] = crate::l!["Firearms"];
+    let r = rules::compute(&ch);
+    let slots = r["lifepath"]["slots"].l();
+    let flagged = |i: usize, k: i64, what: &str| slots[i]["over"].l().iter().any(|o| o[0].int() == k && o[2].s().starts_with(what));
+    assert!(flagged(0, 0, "Agility 7: above its maximum 5") && flagged(4, 0, "Agility 7"), "{:?}", slots[0]);
+    assert!(flagged(0, 1, "Firearms 7: above its maximum 6") && flagged(1, 1, "Firearms 7") && flagged(5, 1, "Firearms 7"), "{:?}", slots[1]);
+    assert!(slots[0]["status"].s().starts_with("Agility 7"), "the slot's status");
+    let probs: Vec<String> = r["lifepath"]["problems"].l().iter().map(|p| p.py()).collect();
+    assert!(probs.iter().any(|p| p.starts_with("Agility 7: above its maximum 5: change one of the picks that raise it (module 1 (Ganger), module 5 (Guide))")), "{probs:?}");
+    assert_ne!(r["lifepath"]["status"].s(), "OK");
+    // the page shows the flag beside the pick
+    let mut app = App::new(None);
+    app.ch = ch;
+    app.after_change();
+    app.page = LIFEPATH_PAGE;
+    let ui = shown(&mut app);
+    assert!(ui.cells().iter().filter(|c| c.text == "Agility 7: above its maximum 5").count() >= 2);
+}
+
+/// contacts' names have Random / Undo like the character's (user's request, Dec 2026): each row its own history, the Add contact
+/// dialog too (its history goes with the new row)
+#[test]
+fn contact_name_random_and_undo() {
+    setup();
+    let mut app = App::new(None);
+    app.ch["contacts"] = crate::l![d! {"name" => "Mafia Don", "role" => "Fixer", "connection" => 1, "loyalty" => 1}];
+    app.after_change();
+    app.page = 4;
+    let ui = shown(&mut app);
+    let randoms: Vec<i32> = ui.cells().iter().filter(|c| c.text == "Random").map(|c| c.id).collect();
+    assert_eq!(randoms.len(), 1, "one per contact row");
+    app.event(Ev::Click(randoms[0])); app.view();
+    let n1 = app.ch["contacts"][0]["name"].py();
+    assert_ne!(n1, "Mafia Don");
+    assert_eq!(app.st.contact_name_hist[&0], vec!["Mafia Don".to_string()]);
+    assert!(app.st.name_hist.is_empty(), "the character's own history isn't touched");
+    click(&mut app, "Undo");
+    assert_eq!(app.ch["contacts"][0]["name"].s(), "Mafia Don");
+    // the Add contact dialog
+    click(&mut app, "Add contact…");
+    click(&mut app, "Random");
+    let n2 = match app.dialogs.last() { Some(Dlg::Contact { c }) => c["name"].py(), _ => panic!("the dialog") };
+    assert!(!n2.is_empty());
+    let ui = shown(&mut app);
+    let role = ui.cells().into_iter().find(|c| c.kind == ui::K_COMBO && c.opts.iter().any(|o| o == "Fixer")).cloned().unwrap();
+    app.event(Ev::Edit(role.id, "Fixer".into())); app.view();
+    click(&mut app, "Add");
+    assert_eq!(app.ch["contacts"][1]["name"].s(), n2);
+    assert_eq!(app.st.contact_name_hist[&1], vec![String::new()], "Undo on the new row goes back to the blank name");
+}
+
+/// Life Path contacts say how they're paid (user's request, Dec 2026): each module's points and the Karma for the rest, and a table
+/// of every module's points, used and left
+#[test]
+fn life_path_contacts_paid_with() {
+    setup();
+    let mut ch = life_path_example();
+    let r = rules::compute(&ch);
+    let don = &r["contacts"][0];
+    assert!(don["lp_from"].l().iter().any(|x| x[0].s() == "Coming of Age" && x[1].int() == 4), "{:?}", don["lp_from"]);
+    assert_eq!(don["lp_paid"].s(), "10 points from 4 modules");
+    assert!(don["lp_how"].s().contains("Paid with: Coming of Age 4, Ganger (module 1) 2"), "{:?}", don["lp_how"]);
+    assert_eq!(r["contacts"][2]["lp_paid"].s(), "2 points: Military (module 8)");
+    assert!(don["lp_how"].s().starts_with("Connection 5 + Loyalty 5 = 10 points (2 to buy the contact at 1 / 1, 8 to raise the ratings)"));
+    let srcs = r["lp_contact_sources"].l();
+    assert_eq!(srcs.iter().map(|x| x["used"].int()).sum::<i64>(), 26, "every point used");
+    assert!(srcs.iter().any(|x| x["module"].s() == "Ganger (module 1)" && x["types"].s() == "Criminal, Street"));
+    assert!(srcs.iter().any(|x| x["module"].s() == "Coming of Age" && x["types"].s() == "only Mafia Don"));
+    // with Charisma 3 the secretary's Loyalty 2 and Connection 2 are 2 points no module has left: Karma
+    ch["attributes"]["Charisma"].set("karma", 2);
+    ch["contacts"][2].set("connection", 2); ch["contacts"][2].set("loyalty", 2);
+    let r = rules::compute(&ch);
+    assert_eq!(r["contacts"][2]["lp_karma"].int(), 2);
+    assert!(r["contacts"][2]["lp_paid"].s().ends_with("Karma 2"), "{:?}", r["contacts"][2]["lp_paid"]);
+    // the page shows them
+    let mut app = App::new(None);
+    app.ch = ch;
+    app.after_change();
+    app.page = 4;
+    let ui = shown(&mut app);
+    assert!(ui.cells().iter().any(|c| c.text == "Paid with") && ui.cells().iter().any(|c| c.text == "For contacts of type"));
+    assert!(ui.cells().iter().any(|c| c.text.ends_with("Karma 2")));
+}
+
+/// Interface > Experimental features (user's request, Dec 2026; off by default): Life Path and the Generate Character page are
+/// hidden while it's off (a Life Path character keeps its method and page)
+#[test]
+fn experimental_features_menu() {
+    setup();
+    let mut app = App::new(None);
+    assert!(!app.settings.experimental && app.view()["experimental"] == false, "off by default");
+    let methods = |app: &mut App| -> Vec<String> {
+        app.page = 0;
+        let ui = shown(app);
+        ui.cells().into_iter().find(|c| c.kind == ui::K_COMBO && c.opts.iter().any(|o| o == "Sum-to-Ten")).map(|c| c.opts.to_vec()).unwrap()
+    };
+    assert!(!methods(&mut app).contains(&"Life Path".to_string()), "no Life Path while off");
+    let nav = |app: &mut App| -> Vec<String> { app.view()["nav"].as_array().unwrap().iter().map(|n| n["text"].as_str().unwrap().to_string()).collect() };
+    assert!(!nav(&mut app).contains(&"Generate Character".to_string()));
+    app.menu(&format!("page:{GENERATE_PAGE}"));
+    assert_ne!(app.page, GENERATE_PAGE, "can't be opened while off");
+    // on: both are there
+    app.menu("experimental");
+    assert!(app.settings.experimental && app.view()["experimental"] == true);
+    assert!(methods(&mut app).contains(&"Life Path".to_string()));
+    assert_eq!(nav(&mut app).last().unwrap(), "Generate Character", "listed last");
+    app.menu(&format!("page:{GENERATE_PAGE}"));
+    assert_eq!(app.page, GENERATE_PAGE);
+    // off again: back to the first page; a Life Path character keeps Life Path and its page
+    app.menu("experimental");
+    app.view();
+    assert_eq!(app.page, 0);
+    app.ch = life_path_example();
+    app.after_change();
+    assert!(methods(&mut app).contains(&"Life Path".to_string()) && app.page_shown(LIFEPATH_PAGE), "an existing Life Path character stays editable");
 }

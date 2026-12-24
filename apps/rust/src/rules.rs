@@ -1719,7 +1719,7 @@ pub fn compute(ch0: &V) -> V {
     let (pb, stt) = (method == "Point Buy", method == "Sum-to-Ten");
     // Life Path (Sixth World Companion p.31-48; app only): the modules give the starting ratings, nuyen, knowledge picks, contact points
     let lpm = method == crate::lifepath::METHOD;
-    let lpr = if lpm { crate::lifepath::lifepath(&ch) } else { V::None };
+    let mut lpr = if lpm { crate::lifepath::lifepath(&ch) } else { V::None };
     let awakened = !(mtype.is_empty() || mtype == "Mundane");
     let mundane = !awakened;
     let pr = ch["priorities"].clone();
@@ -2180,6 +2180,23 @@ pub fn compute(ch0: &V) -> V {
         sk[nm].set("status", st);
     }
     r.set("skills", sk.clone());
+    // Life Path: an attribute or skill the modules take past its maximum flags every pick that raised it (user's request, Dec 2026);
+    // Magic / Resonance at most 6 (Companion p.31)
+    if lpm {
+        let mut over: Vec<(String, i64, i64)> = vec![];
+        for a in &dt.all_attrs {
+            let row = &aa[a.as_str()];
+            let mut mx = row["eff_max"].int();
+            if a == "Magic/Resonance" { mx = mx.min(6); }
+            let v = lpr["attrs"].get_or(a, V::Int(0)).int();
+            if v > mx && lpr["contrib"].has(a) { over.push((a.clone(), v, mx)); }
+        }
+        for (nm, v) in lpr["skills"].d().map(|d| d.iter().map(|(k, v)| (k.clone(), v.int())).collect::<Vec<_>>()).unwrap_or_default() {
+            let mx = sk[nm.as_str()]["max"].int();
+            if sk.has(&nm) && v > mx { over.push((nm, v, mx)); }
+        }
+        if !over.is_empty() { crate::lifepath::flag_over(&mut lpr, &over); }
+    }
     let nspec = sk.d().unwrap().values().filter(|x| x["spec_paid"].s() == "Points").count() as i64;
     r.set("skill_pts_used", pysum(sk.d().unwrap().values().map(|x| &x["pts"])) + nspec);
     r.set("skill_pts_avail", gives["skills"].clone());
@@ -2295,7 +2312,7 @@ pub fn compute(ch0: &V) -> V {
     let used_c = |c: &V| c["name"].truthy() || c["role"].truthy() || n(&c["connection"]) > 0 || n(&c["loyalty"]) > 0;
     let lp_flow = if lpm {
         let cl: Vec<V> = ch["contacts"].l().iter().filter(|c| used_c(c)).cloned().collect();
-        Some(crate::lifepath::contact_flow(&cl, lpr["sources"].l(), nv("Charisma").int()))
+        Some(crate::lifepath::contact_flow_use(&cl, lpr["sources"].l(), nv("Charisma").int()))
     } else { None };
     let mut lp_j = 0usize;
     let mut contact_karma = V::Int(0);
@@ -2313,9 +2330,28 @@ pub fn compute(ch0: &V) -> V {
             else if vmax(&con, &loy) > nv("Charisma") && !fin && !lpm { "Rating above Charisma" } else { "OK" };
         let mut st = st.to_string();
         let mut row = c.clone();
-        if let Some((fl, _)) = &lp_flow {
+        if let Some((fl, _, fu)) = &lp_flow {
             if used_c(c) {
                 let (cov, karma, prob) = &fl[lp_j];
+                // how it's paid (user's request, Dec 2026): each module's points, then Karma for the rest
+                let srcs = lpr["sources"].l();
+                let from: Vec<V> = fu.per_contact[lp_j].iter().map(|(i, p)| crate::l![crate::lifepath::source_label(&srcs[*i]).as_str(), *p]).collect();
+                let mut parts: Vec<String> = from.iter().map(|x| format!("{} {}", x[0].py(), x[1].py())).collect();
+                if *karma > 0 { parts.push(format!("Karma {karma}")); }
+                let total = (con.int() + loy.int()).max(0);
+                let how = format!("Connection {} + Loyalty {} = {total} points ({} to buy the contact at 1 / 1, {} to raise the ratings). Paid with: {}.",
+                    con.int(), loy.int(), total.min(2), (total - 2).max(0), if parts.is_empty() { "nothing yet".to_string() } else { parts.join(", ") });
+                row.set("lp_from", V::List(from.clone()));
+                // short for the table: the module when there's one, else how many; the hover (lp_how) lists them all
+                let pts_from: i64 = from.iter().map(|x| x[1].int()).sum();
+                let short = match from.len() {
+                    0 => String::new(),
+                    1 => format!("{} points: {}", pts_from, from[0][0].py()),
+                    k => format!("{pts_from} points from {k} modules"),
+                };
+                let short = [short, if *karma > 0 { format!("Karma {karma}") } else { String::new() }].into_iter().filter(|x| !x.is_empty()).collect::<Vec<_>>().join(" · ");
+                row.set("lp_paid", if short.is_empty() { DASH.to_string() } else { short });
+                row.set("lp_how", how);
                 lp_j += 1;
                 if st == "OK" && !fin {
                     if vmax(&con, &loy) > 8 { st = "Rating above 8 (Life Path)".into(); } else if !prob.is_empty() { st = prob.clone(); }
@@ -2334,6 +2370,18 @@ pub fn compute(ch0: &V) -> V {
     r.set("contact_pts", cpts.clone());
     r.set("contact_karma", contact_karma.clone());
     r.set("lp_contact_unspent", lp_flow.as_ref().map(|x| x.1).unwrap_or(0));
+    // each module's contact points: used and left (user's request, Dec 2026)
+    if let Some((_, _, fu)) = &lp_flow {
+        let rows: Vec<V> = lpr["sources"].l().iter().enumerate().map(|(i, src)| {
+            let pts = n(&src["points"]).int();
+            let used = fu.per_source.get(i).copied().unwrap_or(0);
+            let types = if !src["only"].py().is_empty() { format!("only {}", src["only"].py()) }
+                else if src["event"].truthy() { "upgrades only, any type".to_string() }
+                else { src["types"].l().iter().map(|x| x.py()).collect::<Vec<_>>().join(", ") };
+            d! {"module" => crate::lifepath::source_label(src).as_str(), "types" => types.as_str(), "points" => pts, "used" => used, "left" => pts - used}
+        }).collect();
+        r.set("lp_contact_sources", V::List(rows));
+    }
     r.set("lp_contact_supply", if lpm { pysum(lpr["sources"].l().iter().map(|x| &x["points"])) } else { V::Int(0) });
     // game master's optional rule (alternate SIN qualities): Criminal SINner taken at creation gives 3 more contact points
     let crim = gm_on(&ch, "alt_sin") && ch["negative"].l().iter().any(|q| q["name"].s() == gm_data("sin_qualities")[2].s());

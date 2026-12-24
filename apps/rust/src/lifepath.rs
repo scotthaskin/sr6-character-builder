@@ -24,6 +24,10 @@ pub fn lp_data() -> &'static V { &data().data["lifepath"] }
 pub fn module(name: &str) -> Option<&'static V> { lp_data()["modules"].l().iter().find(|m| m["name"].s() == name) }
 pub fn contact_types() -> Vec<String> { lp_data()["contact_types"].l().iter().map(|x| x.py()).collect() }
 pub fn growing_skills() -> Vec<String> { lp_data()["growing_skills"].l().iter().map(|x| x.py()).collect() }
+/// Born This Way's nationality suggestions: (nation, its main language)
+pub fn nationalities() -> Vec<(String, String)> { lp_data()["nationalities"].l().iter().map(|x| (x[0].py(), x[1].py())).collect() }
+/// Growing Up's area suggestions
+pub fn home_areas() -> Vec<String> { lp_data()["home_areas"].l().iter().map(|x| x.py()).collect() }
 pub fn adult_count() -> usize { lp_data()["adult_modules"].int().max(1) as usize }
 
 fn magician(t: &str) -> bool { matches!(t, "Full Magician" | "Aspected Magician" | "Mystic Adept") }
@@ -111,6 +115,14 @@ pub fn lifepath(ch: &V) -> V {
         let k = if a == "Magic" || a == "Resonance" { "Magic/Resonance" } else { a };
         if attrs.has(k) { let v = attrs[k].int() + amt; attrs.set(k, v); }
     };
+    // what raised each attribute / skill (user's request, Dec 2026: every pick taking one past its maximum is flagged): name ->
+    // [{slot, choice, pick}] for module picks, [{opening}] for Coming of Age's second attribute
+    let mut contrib = V::dict();
+    let note = |contrib: &mut V, k: &str, e: V| {
+        let k = if k == "Magic" || k == "Resonance" { "Magic/Resonance" } else { k };
+        if !contrib.has(k) { contrib.set(k, V::list()); }
+        contrib[k].push(e);
+    };
     let mut skills = V::dict();
     let add_skill = |skills: &mut V, s: &str, amt: i64| { let v = skills.get_or(s, V::Int(0)).int() + amt; skills.set(s, v); };
     let mut nuyen: i64 = lp_data()["coming_nuyen"].int();
@@ -138,7 +150,7 @@ pub fn lifepath(ch: &V) -> V {
             attrs.set(&ca, mmax(&ca));
             let c2 = lp["coming_attr2"].py();
             if !ATTRS8.contains(&c2.as_str()) || c2 == ca { problems.push(format!("Coming of Age: {ca}'s maximum is {}: choose another attribute for +1", mmax(&ca))); }
-            else { add_attr(&mut attrs, &c2, 1); }
+            else { add_attr(&mut attrs, &c2, 1); note(&mut contrib, &c2, d! {"opening" => "Coming of Age"}); }
         } else { attrs.set(&ca, base + COMING_BONUS); }
     }
     sources.push(d! {"module" => "Coming of Age", "points" => lp_data()["coming_contact"].clone(), "types" => crate::l!["Any"], "event" => false,
@@ -180,8 +192,9 @@ pub fn lifepath(ch: &V) -> V {
             if picks.len() < cnt { if st.is_empty() { st = format!("Choose {}", choice_label(c)); } }
             else if picks.iter().any(|p| !allowed.contains(p)) { if st.is_empty() { let bad = picks.iter().find(|p| !allowed.contains(p)).unwrap(); st = value_ok(ch, bad).unwrap_or(format!("{bad} isn't one of the choices")); } }
             else if (1..picks.len()).any(|j| picks[..j].contains(&picks[j])) { if st.is_empty() { st = "Each pick must be different".into(); } }
-            for p in picks.iter().take(cnt) {
+            for (j, p) in picks.iter().take(cnt).enumerate() {
                 if !allowed.contains(p) { continue; }
+                if p != "NUYEN" { note(&mut contrib, p, d! {"slot" => i, "choice" => k, "pick" => j}); }
                 if p == "NUYEN" { slot_nuyen += 25000; }
                 else if ATTRS8.contains(&p.as_str()) || p == "Edge" || p == "Magic" || p == "Resonance" { add_attr(&mut attrs, p, amt); }
                 else { add_skill(&mut skills, p, amt); }
@@ -201,7 +214,7 @@ pub fn lifepath(ch: &V) -> V {
         nuyen += slot_nuyen;
         know += n(&md["know"]).int();
         if n(&md["cp"]) > 0 {
-            sources.push(d! {"module" => nm.as_str(), "points" => md["cp"].clone(), "types" => if md["kind"].s() == "event" { crate::l!["Any"] } else { md["ctypes"].clone() },
+            sources.push(d! {"module" => nm.as_str(), "slot" => i + 1, "points" => md["cp"].clone(), "types" => if md["kind"].s() == "event" { crate::l!["Any"] } else { md["ctypes"].clone() },
                              "event" => md["kind"].s() == "event", "only" => ""});
         }
         if !st.is_empty() { problems.push(format!("Module {} ({nm}): {st}", i + 1)); }
@@ -209,9 +222,8 @@ pub fn lifepath(ch: &V) -> V {
     }
     let want = adult_count();
     if mods.len() != want { problems.push(format!("Choose {want} adult modules ({} so far)", mods.len())); }
-    // Magic / Resonance no higher than 6 (p.31)
-    if attrs["Magic/Resonance"].int() > 6 { problems.push("Magic / Resonance at most 6 (Life Path)".into()); }
-    d! {"attrs" => attrs, "skills" => skills, "nuyen" => nuyen, "know" => know, "sources" => V::List(sources), "slots" => V::List(slots),
+    // Magic / Resonance no higher than 6 (p.31) and every other maximum: rules::compute checks them with the maxima (flag_over)
+    d! {"attrs" => attrs, "skills" => skills, "contrib" => contrib, "nuyen" => nuyen, "know" => know, "sources" => V::List(sources), "slots" => V::List(slots),
         "problems" => V::List(problems.iter().map(|p| V::from(p.as_str())).collect()),
         "status" => if problems.is_empty() { "OK".to_string() } else { problems[0].clone() }}
 }
@@ -220,7 +232,16 @@ pub fn lifepath(ch: &V) -> V {
 /// module go to contacts sharing one of its types (events: upgrades only, any type; Coming of Age: its one contact, any type); what
 /// the points don't cover is Karma, 1 per point, and Karma can't raise a rating above Charisma. A max flow finds how much the points
 /// cover. Returns (per contact: (points covered, Karma, problem), unspent points).
+/// what the contact points did (user's request, Dec 2026: explain points vs Karma): per contact the points from each source
+/// (source index, points), and per source the points used
+pub struct FlowUse { pub per_contact: Vec<Vec<(usize, i64)>>, pub per_source: Vec<i64> }
+
 pub fn contact_flow(contacts: &[V], sources: &[V], charisma: i64) -> (Vec<(i64, i64, String)>, i64) {
+    let (out, unspent, _) = contact_flow_use(contacts, sources, charisma);
+    (out, unspent)
+}
+
+pub fn contact_flow_use(contacts: &[V], sources: &[V], charisma: i64) -> (Vec<(i64, i64, String)>, i64, FlowUse) {
     let m = contacts.len();
     let k = sources.len();
     // nodes: 0 = S, 1..=k sources, then each contact's buy and up node, last = T
@@ -283,5 +304,39 @@ pub fn contact_flow(contacts: &[V], sources: &[V], charisma: i64) -> (Vec<(i64, 
             else { String::new() };
         (covered, karma, prob)
     }).collect();
-    (out, supply - used)
+    let per_contact = (0..m).map(|j| (0..k).filter_map(|i| { let p = flow[1 + i][buy(j)].max(0) + flow[1 + i][up(j)].max(0); (p > 0).then_some((i, p)) }).collect()).collect();
+    let per_source = (0..k).map(|i| flow[s][1 + i]).collect();
+    (out, supply - used, FlowUse { per_contact, per_source })
+}
+
+/// a source's label: the module and its place ("Ganger (module 1)"; Coming of Age as it is)
+pub fn source_label(src: &V) -> String {
+    if src["slot"].truthy() { format!("{} (module {})", src["module"].py(), src["slot"].py()) } else { src["module"].py() }
+}
+
+/// attributes and skills the modules take past their maximum (user's request, Dec 2026): `over` = [(name, value, max)]; every pick
+/// that raised one gets `over` = [[choice, pick, message]] on its slot (and the slot's status, if it had none), and a problem names
+/// the modules, so the life path can't be finished until one of them is changed
+pub fn flag_over(lpr: &mut V, over: &[(String, i64, i64)]) {
+    let mut probs: Vec<String> = lpr["problems"].l().iter().map(|p| p.py()).collect();
+    for (nm, val, mx) in over {
+        let what = if nm == "Magic/Resonance" { "Magic / Resonance".to_string() } else { nm.clone() };
+        let msg = format!("{what} {val}: above its maximum {mx}");
+        let mut where_: Vec<String> = vec![];
+        for e in lpr["contrib"][nm.as_str()].l().to_vec() {
+            if e["opening"].truthy() { where_.push(e["opening"].py()); continue; }
+            let i = e["slot"].int() as usize;
+            if i >= lpr["slots"].len() { continue; }
+            let slot = &mut lpr["slots"][i];
+            if !slot.has("over") { slot.set("over", V::list()); }
+            slot["over"].push(crate::l![e["choice"].clone(), e["pick"].clone(), msg.as_str()]);
+            if slot["status"].s() == "OK" { slot.set("status", msg.as_str()); }
+            let lbl = format!("module {} ({})", i + 1, slot["name"].py());
+            if !where_.contains(&lbl) { where_.push(lbl); }
+        }
+        probs.push(format!("{msg}: change one of the picks that raise it ({})", if where_.is_empty() { "none from the modules".to_string() } else { where_.join(", ") }));
+    }
+    let st = probs.first().cloned().unwrap_or("OK".into());
+    lpr.set("problems", V::List(probs.iter().map(|p| V::from(p.as_str())).collect()));
+    lpr.set("status", st.as_str());
 }

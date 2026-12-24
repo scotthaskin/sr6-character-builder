@@ -155,6 +155,7 @@ LIMB_INC = {a_: f"Cyberlimb attribute increase ({a_})" for a_ in ("Strength", "A
 from qty_one import QTY_ONE      # gear whose quantity is always 1 (user's choice, Dec 2026)
 from metamagics import METAMAGICS, METAMAGIC_WHO_MSG          # metamagics learned at initiation (user's request, Dec 2026)
 import lifepath as LP_          # Life Path creation (Sixth World Companion p.31-48; app only, user's request Dec 2026)
+assert all(l in LANGUAGE_SUGGESTIONS for _, l in LP_.NATIONALITIES), "a Life Path nationality's language isn't a language suggestion"
 _lp_ok = set(ATTRS) | {"Edge", "Magic", "Resonance", "NUYEN", "*skill", "*attribute", "*physical", "*mental", "*drain"} | {s_[0] for s_ in SKILLS}
 for m_ in LP_.LIFE_MODULES:
     for c_ in m_["choose"]:
@@ -215,6 +216,32 @@ SHIELD_MAX = f"IF(ISNUMBER('Gear - Summary'!$C${GM0 + 2}),'Gear - Summary'!$C${G
 # use them, removed when the character becomes Mundane. "magician": spellcasting / summoning (Full, Aspected, Mystic Adept);
 # "awakened": any magic type; "emerged": technomancers; "either": Awakened or Emerged. (guess) = the text doesn't say so, but the
 # quality does nothing without it.
+# qualities that are taken for something (user's request, Dec 2026: the app greys out the Detail box of every other quality): name ->
+# what goes in Detail (the box's placeholder), hand-checked from the quality texts; a quality not here has no detail
+QUAL_DETAIL = {
+    # positive
+    "Affinity for Transit (Source)": "form of mass transit", "An Extension of Yourself": "the weapon", "Aptitude (Skill)": "skill",
+    "Arcane Resilience Training (Attribute)": "Logic, Intuition or Charisma", "Attribute Mastery": "attribute",
+    "Broadened Auditory Spectrum": "ultrasonic or infrasonic", "Climate Adaptation": "hot or cold", "Close-Minded Summoner": "spirit types given up",
+    "Contact Network": "the three contacts", "Corporate Bushido": "the code", "Critter Bond: Initial Bond": "the critter",
+    "Critter Bond: Greater Bond": "the critter", "Data Haven Membership": "the data haven", "Distinctive Style": "the look",
+    "Elemental Resistance": "element", "Exceptional (Attribute)": "attribute", "Familiar (Awakened Only)": "the animal",
+    "Focused Ambition": "the goal", "Grease Monkey (Engineering Spec.)": "Engineering specialization", "Group Membership": "the group",
+    "Hacker Combo": "two Matrix actions", "Home Ground": "neighborhood or host", "Honorbound": "the code",
+    "I'm Into It": "transgenic alteration type", "In a Previous Life, I Was a Unicorn": "the animal", "Inherent Program": "cyberprogram",
+    "Long Con Pool": "the mark", "Matrix Attribute Advancement": "Matrix attribute", "Mentor Spirit": "the mentor spirit",
+    "Metagenic (Attribute) Improvement": "attribute", "Signature Maneuver": "the maneuver", "Signature Maneuver Upgrade": "which maneuver",
+    "Social Style": "Edge actions", "Spirit/Sprite Affinity": "spirit or sprite type", "Survival of the Fittest": "the geography",
+    "Vehicle Empathy (Pilot Specialization)": "Piloting specialization",
+    # negative
+    "Achilles’ Heel": "the source", "Addiction (Substance)": "substance", "Allergy": "allergen and severity", "Bad Memories": "the subject",
+    "Binary Mentality": "Electronics or Cracking", "Carrier (Type)": "the strain", "Compulsion (Behavior, 1 to 6)": "the behavior",
+    "Defective Attribute": "Data Processing or Firewall", "Dependents": "who", "Flashbacks": "the event", "Fragmentation": "the effect",
+    "Impaired (Attribute)": "attribute", "Impaired": "attribute", "In Debt": "to whom", "Incompetent (Skill)": "skill", "Mode Lock": "AR, cold or hot sim",
+    "Obsession: Consumed": "the goal", "Pachy (Rhino, Elephant, Hippo)": "rhino, elephant or hippo", "Persnickety Renter": "the device type",
+    "Phobia (Object)": "the object", "Prejudiced (Group)": "the group", "Program Dependency": "cyberprogram", "Social Stress": "the stressor",
+    "Specialist": "skill", "Spirit/Sprite Bane": "spirit or sprite type", "Toxin Susceptibility": "the toxin",
+}
 QUAL_NEEDS = {
     "Arcane Resilience Training (Attribute)": "magician",   # Street Wyrd p.113: magicians' drain
     "Bad Qi": "magician",                                   # Core p.329: magic users sustaining spells (guess)
@@ -1007,6 +1034,7 @@ assert len(_HAND_DEF) == 1, _HAND_DEF
 _HAND_DEF = _HAND_DEF.pop()
 _WRIST_DEF = next(g_[13] for g_ in GEAR if g_[0] == WRIST_SHIELD)
 assert all(any(q_[0] == n_ for q_ in QUALITIES) for n_ in QUAL_NEEDS), [n_ for n_ in QUAL_NEEDS if not any(q_[0] == n_ for q_ in QUALITIES)]
+assert all(any(q_[0] == n_ for q_ in QUALITIES) for n_ in QUAL_DETAIL), [n_ for n_ in QUAL_DETAIL if not any(q_[0] == n_ for q_ in QUALITIES)]
 FONT = "Times New Roman"
 MINSZ = 14
 SCALE = 1.45

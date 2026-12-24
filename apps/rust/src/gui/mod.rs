@@ -37,6 +37,8 @@ pub const WORK_RATE: i64 = 2000;          // Shadowrun Missions Guide v2.4 p.20:
 /// the pages listed in the navigation and the Go menu: the last one (Generate Character, in progress) is hidden for now
 /// (user's request, Dec 2026: hidden, not removed)
 pub const SHOWN_PAGES: usize = 18;          // pages listed (all but the Generate page)
+/// the Generate Character page (index in PAGES): listed only with Interface > Experimental features (user's request, Dec 2026)
+pub const GENERATE_PAGE: usize = 18;
 /// the Magic & Resonance page (index in PAGES); not shown for a Mundane (user's request, Dec 2026)
 pub const MAGIC_PAGE: usize = 5;
 pub const PAGES: [&str; 19] = ["Identity & Priorities", "Attributes", "Skills", "Qualities", "Contacts", "Magic & Resonance",
@@ -131,7 +133,10 @@ pub struct Settings { pub recent: Vec<String>, pub lastdir: String,
                       /// the original interface's career side panel hidden (Interface menu; user's request, Dec 2026; never the Classic one)
                       pub side_hidden: bool,
                       /// the side panel during creation (user's request, Dec 2026: off by default there, on in play; each remembered)
-                      pub side_creation: bool }
+                      pub side_creation: bool,
+                      /// experimental features shown (Interface menu, off by default; user's request, Dec 2026): the Life Path creation
+                      /// method and the Generate Character page
+                      pub experimental: bool }
 fn settings_path() -> std::path::PathBuf {
     if cfg!(target_arch = "wasm32") { return "/local/rust-app.json".into(); }          // the browser's local storage
     let base = std::env::var("APPDATA").or_else(|_| std::env::var("XDG_CONFIG_HOME")).unwrap_or_else(|_| format!("{}/.config", std::env::var("HOME").unwrap_or_default()));
@@ -139,16 +144,17 @@ fn settings_path() -> std::path::PathBuf {
 }
 impl Settings {
     fn load() -> Settings {
+        if cfg!(test) { return Settings::default(); }          // tests don't read the user's settings either
         let v = crate::fsx::read_to_string(&settings_path().to_string_lossy()).ok().and_then(|t| V::parse(&t).ok()).unwrap_or(V::None);
         let strs = |k: &str| v[k].l().iter().map(|x| x.py()).collect::<Vec<String>>();
         Settings { recent: strs("recent"), lastdir: v["lastdir"].s().to_string(), gear_order: strs("gear_order"), gear_closed: strs("gear_closed"),
-                   check_updates: v["check_updates"].is_none() || v["check_updates"].truthy(), classic: v["classic"].truthy(), side_hidden: v["side_hidden"].truthy(), side_creation: v["side_creation"].truthy() }
+                   check_updates: v["check_updates"].is_none() || v["check_updates"].truthy(), classic: v["classic"].truthy(), side_hidden: v["side_hidden"].truthy(), side_creation: v["side_creation"].truthy(), experimental: v["experimental"].truthy() }
     }
     pub(crate) fn save(&self) {
         if cfg!(test) { return; }          // tests don't touch the user's settings
         let p = settings_path();
         let l = |x: &Vec<String>| V::List(x.iter().map(V::from).collect());
-        let v = d! {"recent" => l(&self.recent), "lastdir" => self.lastdir.as_str(), "gear_order" => l(&self.gear_order), "gear_closed" => l(&self.gear_closed), "check_updates" => self.check_updates, "classic" => self.classic, "side_hidden" => self.side_hidden, "side_creation" => self.side_creation};
+        let v = d! {"recent" => l(&self.recent), "lastdir" => self.lastdir.as_str(), "gear_order" => l(&self.gear_order), "gear_closed" => l(&self.gear_closed), "check_updates" => self.check_updates, "classic" => self.classic, "side_hidden" => self.side_hidden, "side_creation" => self.side_creation, "experimental" => self.experimental};
         let _ = crate::fsx::write(&p.to_string_lossy(), v.to_json(Some(1)));
     }
 }
@@ -174,6 +180,9 @@ pub struct PageState {
     pub c_popup: bool, pub c_popup_new: bool,          // classic interface: a context menu is open / was opened in this pass          // magic page: only the overview and limits (the classic interface's Magic tab)
     pub c_msel: Option<(String, usize)>,          // classic Magic tab: the selected spell / power / form ("spells" / "powers" / "forms", index)          // gear page: draw only this row, on its side (the classic interface's detail pane)
     pub name_hist: Vec<String>,          // names the Random button replaced, last one last (at most pages::NAME_HISTORY)
+    /// the same for each contact row (by row; cleared when a row is removed or another character opened) and the Add contact dialog
+    pub contact_name_hist: std::collections::HashMap<usize, Vec<String>>,
+    pub dlg_name_hist: Vec<String>,
 }
 
 /// What the window provides: file dialogs, the clipboard (tests run without one)
@@ -428,7 +437,7 @@ impl App {
         match rules::load(p) {
             Ok(ch) => {
                 self.ch = ch;
-                self.st.name_hist.clear();
+                self.st.name_hist.clear(); self.st.contact_name_hist.clear();
                 self.path = Some(crate::fsx::save_path(p));          // in a browser: Save downloads it again
                 self.dirty = false;
                 self.add_recent(p);
@@ -469,8 +478,8 @@ impl App {
     }
     fn go(&mut self, next: Next) {
         match next {
-            Next::New => { self.st.name_hist.clear(); self.ch = rules::new_character(); self.path = None; self.dirty = false; self.recompute(); self.mark_saved(); }
-            Next::Example => { self.st.name_hist.clear(); self.ch = rules::example_character(); self.path = None; self.dirty = true; self.recompute(); self.reset_history(); }
+            Next::New => { self.st.name_hist.clear(); self.st.contact_name_hist.clear(); self.ch = rules::new_character(); self.path = None; self.dirty = false; self.recompute(); self.mark_saved(); }
+            Next::Example => { self.st.name_hist.clear(); self.st.contact_name_hist.clear(); self.ch = rules::example_character(); self.path = None; self.dirty = true; self.recompute(); self.reset_history(); }
             Next::Open => self.pick_file("Shadowrun 6E character", "sr6", |a, p| a.open_path(&p)),
             Next::OpenPath(p) => self.open_path(&p),
             Next::Quit => { self.allow_close = true; self.quit = true; }
@@ -593,10 +602,15 @@ impl App {
                 let mut done: Option<bool> = None;
                 let career = self.career();
                 ui.title = "Add contact".into();
-                ui.width = 520.0;
+                ui.width = 600.0;          // room for the name's Random / Undo (user's request, Dec 2026)
                 let cha = rules::n(&self.r["attrs"]["Charisma"]["augmented"]).int();
                 ui.grid(false, |ui| {
-                    ui.label("Name"); text(ui, &mut c["name"], "who they are", 300.0); ui.focus_last(); ui.end_row();
+                    ui.label("Name");
+                    ui.horizontal(|ui| {
+                        text(ui, &mut c["name"], "who they are", 240.0); ui.focus_last();
+                        pages::name_buttons(ui, &mut c["name"], &mut self.st.dlg_name_hist, "A random name for the contact");
+                    });
+                    ui.end_row();
                     ui.label("Role"); combo_edit(ui, "crole", &mut c["role"], &[vec![String::new()], pages::CONTACT_ROLES.iter().map(|x| x.to_string()).collect()].concat(), 300.0); ui.end_row();
                     ui.label("Connection"); int(ui, &mut c["connection"], 1, 12, false); ui.end_row();
                     let lpm = crate::lifepath::is_lp(&self.ch);
@@ -628,7 +642,12 @@ impl App {
                 match done {
                     None => keep = Some(Dlg::Contact { c }),
                     Some(false) => {}
-                    Some(true) => { self.ch["contacts"].push(c); }
+                    Some(true) => {          // the names Random replaced go with the new row, for its Undo
+                        let i = self.ch["contacts"].len();
+                        self.ch["contacts"].push(c);
+                        let h = std::mem::take(&mut self.st.dlg_name_hist);
+                        self.st.contact_name_hist.insert(i, h);
+                    }
                 }
             }
             Dlg::SpecName { skill, opts, mut name } => {
@@ -670,6 +689,8 @@ impl App {
                               self.settings.save(); }
             "books" => { let t = crate::books::report(); self.info("Rulebook PDFs", &t); }
             "rebooks" => { crate::books::rescan(); let t = crate::books::report(); self.info("Rulebook PDFs", &t); }
+            // Interface menu: experimental features (user's request, Dec 2026; an app setting, off by default)
+            "experimental" => { self.settings.experimental = !self.settings.experimental; self.settings.save(); }
             "quit" => self.maybe_save_then(Next::Quit),
             "undo" => self.undo(),
             "redo" => self.redo(),
@@ -809,9 +830,15 @@ impl App {
         let mt = self.ch["magic_type"].s();
         NAV_ORDER.contains(&k) && !(k == MAGIC_PAGE && mt == "Mundane") && !(k == TRANSHUMAN_PAGE && !(mt.is_empty() || mt == "Mundane"))
             && !(k == LIFEPATH_PAGE && !crate::lifepath::is_lp(&self.ch))
+            || (k == GENERATE_PAGE && self.settings.experimental)
+    }
+    /// the creation methods offered: Life Path only with experimental features on (user's request, Dec 2026), or when the character
+    /// already uses it (so an older file stays editable)
+    pub fn methods(&self) -> Vec<String> {
+        rules::METHODS.iter().filter(|m| **m != crate::lifepath::METHOD || self.settings.experimental || crate::lifepath::is_lp(&self.ch)).map(|m| m.to_string()).collect()
     }
     pub fn view(&mut self) -> serde_json::Value {
-        if (self.page == MAGIC_PAGE || self.page == TRANSHUMAN_PAGE || self.page == LIFEPATH_PAGE) && !self.page_shown(self.page) { self.page = 0; }          // became Mundane (or opened one) there
+        if (self.page == MAGIC_PAGE || self.page == TRANSHUMAN_PAGE || self.page == LIFEPATH_PAGE || self.page == GENERATE_PAGE) && !self.page_shown(self.page) { self.page = 0; }          // became Mundane (or opened one) there
         use serde_json::json;
         #[cfg(not(target_arch = "wasm32"))]
         self.update_news();
@@ -834,7 +861,7 @@ impl App {
         if self.ch["method"].s() == "Point Buy" { right.push(format!("CP {}/100", num(&r["cp_total"]))); }
         let dash = |v: &V| if v.truthy() { v.py() } else { rules::DASH.to_string() };
         let name = format!("{}  ·  {}  ·  {}", if self.ch["name"].truthy() { self.ch["name"].py() } else { "Unnamed runner".into() }, dash(&self.ch["metatype"]), dash(&self.ch["magic_type"]));
-        let nav: Vec<serde_json::Value> = NAV_ORDER.iter().copied().filter(|&i| self.page_shown(i)).map(|i| json!({"text": PAGES[i], "p": i, "bad": pages::issues(i, r)})).collect();
+        let nav: Vec<serde_json::Value> = NAV_ORDER.iter().copied().chain([GENERATE_PAGE]).filter(|&i| self.page_shown(i)).map(|i| json!({"text": PAGES[i], "p": i, "bad": pages::issues(i, r)})).collect();
         let status_msg = match self.status_at { Some(t) if t.elapsed() < Duration::from_secs(5) => self.status_msg.clone(), _ => String::new() };
         let mut cside = if self.classic { Some(classic::side(self)) } else { None };
         if let Some(sd) = &mut cside { ui::intern_opts(&mut sd.blocks, &mut table, &mut index); }
@@ -846,7 +873,7 @@ impl App {
             "side": side.as_ref().map(|sd| json!(sd.blocks)),
             "dialog": dlg.as_ref().map(|d| json!({"title": d.title, "width": d.width, "blocks": d.blocks, "list": d.lists[1]})),
             "opts": table.iter().map(|o| o.as_ref().clone()).collect::<Vec<_>>(),
-            "recent": self.settings.recent, "canUndo": self.can_undo(), "sideShown": self.side_shown(), "checkUpdates": self.settings.check_updates, "canRedo": self.can_redo(),
+            "recent": self.settings.recent, "canUndo": self.can_undo(), "sideShown": self.side_shown(), "checkUpdates": self.settings.check_updates, "canRedo": self.can_redo(), "experimental": self.settings.experimental,
             "pending": self.pending(), "commitMs": COMMIT_DELAY.as_millis() as u64,
         })
     }

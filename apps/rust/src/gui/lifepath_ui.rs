@@ -8,6 +8,7 @@ use super::widgets::*;
 use crate::lifepath as lp;
 use crate::rules::{self, n};
 use std::rc::Rc;
+use crate::d;
 
 fn ensure(app: &mut App) {
     if !app.ch["lifepath"].is_dict() {
@@ -34,6 +35,9 @@ fn quality_slots(app: &mut App, ui: &mut Ui, key: &str) {
     ui.horizontal(|ui| {
         ui.label("Qualities");
         for k in 0..2 { pick(ui, &mut new[k], &qs, 220.0); }
+        // the qualities are bought on the Qualities page; here they're only named (user's request, Dec 2026)
+        ui.hint(if qs.is_empty() { "Add the qualities on the Qualities page first, then choose them here." }
+                else { "Choose from the qualities on the Qualities page (add them there first)." });
     });
     let new: Vec<V> = new.into_iter().filter(|x| x.truthy()).collect();
     if new != cur { app.ch["lifepath"].set(key, V::List(new)); }
@@ -47,6 +51,7 @@ pub fn page(app: &mut App, ui: &mut Ui) {
     let lr = r["lifepath"].clone();
     let career = app.career();
     ui.heading("Life Path");
+    ui.colored("Experimental (Interface > Experimental features): still being worked on; check the result against the book.", 0x9a6700, false);
     ui.hint("Sixth World Companion p.31-48: build the character from their life. The three opening modules set the metatype, \
              the first skills and the best attribute; then choose eight adult modules (one may be taken twice). The modules give the \
              starting attributes and skills, the nuyen, the knowledge skills and the contact points; afterwards spend the 50 Karma \
@@ -69,7 +74,27 @@ pub fn page(app: &mut App, ui: &mut Ui) {
                              if mt.is_empty() { "Mundane / Awakened / Emerged not chosen" } else { &mt }));
             ui.hint("Attributes start at 1, or 2 where the metatype's maximum is above 6; full magicians, mystic adepts and adepts get Magic 1, \
                      aspected magicians Magic 2, technomancers Resonance 1; a mundane gets +1 Edge. The native language goes on the Skills page.");
-            ui.horizontal(|ui| { ui.label("Nationality"); text(ui, &mut app.ch["lifepath"]["nationality"], "nation of birth", 200.0); });
+            // nationality: suggestions with each nation's language, or any text (user's request, Dec 2026)
+            let nats = lp::nationalities();
+            let opts: Vec<String> = [vec![String::new()], nats.iter().map(|(n, l)| format!("{n} ({l})")).collect()].concat();
+            ui.horizontal(|ui| {
+                ui.label("Nationality");
+                let mut v = app.ch["lifepath"]["nationality"].clone();
+                if combo_edit(ui, "lp_nat", &mut v, &opts, 300.0) {
+                    let t = v.py();
+                    // a suggestion picked: keep the nation's name, its language is shown beside it
+                    let nm = nats.iter().find(|(n, l)| t == format!("{n} ({l})")).map(|(n, _)| n.clone()).unwrap_or(t);
+                    app.ch["lifepath"].set("nationality", nm.as_str());
+                }
+                let nat = app.ch["lifepath"]["nationality"].py();
+                if let Some((_, lang)) = nats.iter().find(|(n, _)| n.eq_ignore_ascii_case(&nat)) {
+                    let has = app.ch["knowledge"].l().iter().any(|k| k["type"].s() == "Native Language");
+                    if has { ui.muted(format!("Language: {lang}")); }
+                    else if ui.button(&format!("Add {lang} as the native language")).tip("Adds it to the knowledge skills on the Skills page (free: the native language)").clicked() {
+                        app.ch["knowledge"].push(d! {"name" => lang.as_str(), "type" => "Native Language", "notes" => ""});
+                    }
+                }
+            });
             quality_slots(app, ui, "born_q");
         });
 
@@ -82,7 +107,20 @@ pub fn page(app: &mut App, ui: &mut Ui) {
             let before = cur.clone();
             ui.horizontal(|ui| { ui.label("Skills"); for k in 0..4 { pick(ui, &mut cur[k], &gs, 150.0); } });
             if cur != before { app.ch["lifepath"].set("grow_skills", V::List(cur)); }
-            ui.horizontal(|ui| { ui.label("Grew up in"); text(ui, &mut app.ch["lifepath"]["grow_area"], "area (its Area Knowledge)", 240.0); });
+            // the area: suggestions or any text (user's request, Dec 2026); its Area Knowledge is a free knowledge skill on the Skills page
+            let areas = [vec![String::new()], lp::home_areas()].concat();
+            ui.horizontal(|ui| {
+                ui.label("Grew up in"); combo_edit(ui, "lp_area", &mut app.ch["lifepath"]["grow_area"], &areas, 240.0);
+                let area = app.ch["lifepath"]["grow_area"].py();
+                if !area.trim().is_empty() {
+                    let kn = format!("{} Knowledge", area.trim());
+                    let has = app.ch["knowledge"].l().iter().any(|k| k["name"].py().eq_ignore_ascii_case(&kn));
+                    if has { ui.muted(format!("{kn} is on the Skills page")); }
+                    else if ui.button(&format!("Add {kn}")).tip("Adds it to the knowledge skills on the Skills page (one of the free knowledge picks)").clicked() {
+                        app.ch["knowledge"].push(d! {"name" => kn.as_str(), "type" => "Knowledge", "notes" => ""});
+                    }
+                }
+            });
             quality_slots(app, ui, "grow_q");
         });
 
@@ -104,8 +142,14 @@ pub fn page(app: &mut App, ui: &mut Ui) {
                 if !ca.is_empty() && base + lp::COMING_BONUS > mx {
                     ui.label(format!("{ca}'s maximum is {mx}: +1 to")); pick(ui, &mut app.ch["lifepath"]["coming_attr2"], &attrs, 200.0); ui.end_row();
                 }
-                ui.label("Their contact (4 points)"); pick(ui, &mut app.ch["lifepath"]["coming_contact"], &contacts, 200.0);
-                ui.tip_last("The contact you've known the longest: add them on the Contacts page first");
+                ui.label("Their contact (4 points)");
+                ui.horizontal(|ui| {
+                    pick(ui, &mut app.ch["lifepath"]["coming_contact"], &contacts, 200.0);
+                    ui.tip_last("The contact you've known the longest: add them on the Contacts page first");
+                    // the contact is made on the Contacts page; here it's only named (user's request, Dec 2026)
+                    ui.hint(if contacts.is_empty() { "Create the contact on the Contacts page first, then choose them here." }
+                            else { "Choose one of your contacts (create them on the Contacts page)." });
+                });
                 ui.end_row();
             });
             quality_slots(app, ui, "coming_q");
@@ -179,6 +223,8 @@ pub fn page(app: &mut App, ui: &mut Ui) {
                                 let shown = if cur[j].s() == "NUYEN" { V::from("25,000¥") } else { cur[j].clone() };
                                 let mut v = shown.clone();
                                 if pick(ui, &mut v, &labels, 190.0) { cur[j] = if v.s() == "25,000¥" { V::from("NUYEN") } else { v }; }
+                                // a pick taking an attribute / skill past its maximum (user's request, Dec 2026)
+                                if let Some(o) = slot["over"].l().iter().find(|o| o[0].int() == k as i64 && o[1].int() == j as i64) { ui.status(o[2].s()); }
                             }
                         });
                         picks[k] = V::List(cur);

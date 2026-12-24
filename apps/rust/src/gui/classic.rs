@@ -93,8 +93,15 @@ fn contacts(app: &mut App, ui: &mut Ui) {
                 let title = if app.ch["contacts"][i]["name"].truthy() { app.ch["contacts"][i]["name"].py() } else { "New contact".into() };
                 ui.group_t(&title, |ui| {
                     ui.grid(false, |ui| {
+                        ui.label("Name"); text(ui, &mut app.ch["contacts"][i]["name"], "", 220.0); ui.end_row();
+                        // Random / Undo like the character name's (user's request, Dec 2026), on their own line: the cards are narrow
+                        ui.label("");
+                        ui.horizontal(|ui| {
+                            let hist = app.st.contact_name_hist.entry(i).or_default();
+                            pages::name_buttons(ui, &mut app.ch["contacts"][i]["name"], hist, "A random name for the contact");
+                        });
+                        ui.end_row();
                         let c = &mut app.ch["contacts"][i];
-                        ui.label("Name"); text(ui, &mut c["name"], "", 220.0); ui.end_row();
                         ui.label("Role"); text(ui, &mut c["role"], "Fixer, Street doc…", 220.0); ui.end_row();
                         ui.label("Connection"); int(ui, &mut c["connection"], 0, 12, false); ui.end_row();
                         ui.label("Loyalty"); int(ui, &mut c["loyalty"], 0, 6, false); ui.end_row();
@@ -106,7 +113,7 @@ fn contacts(app: &mut App, ui: &mut Ui) {
             });
         });
     }
-    if let Some(i) = del { app.ch["contacts"].lm().remove(i); }
+    if let Some(i) = del { app.ch["contacts"].lm().remove(i); app.st.contact_name_hist.clear(); }
     ui.separator();
     app.st.part = 1;
     pages::contacts(app, ui);          // martial arts

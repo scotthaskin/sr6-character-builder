@@ -43,6 +43,7 @@ pub fn random_below(n: usize) -> usize {
 
 pub fn page(app: &mut App, ui: &mut Ui) {
     ui.heading("Generate Character");
+    ui.colored("Experimental (Interface > Experimental features): in progress, nothing is generated yet.", 0x9a6700, false);
     ui.hint("Makes a random character that's legal and fits its archetype.");
     let labels: Vec<String> = (0..ARCHETYPES.len()).map(label).collect();
     ui.group(|ui| {

@@ -22,7 +22,7 @@ export interface Dialog { title: string; width: number; blocks: Block[]; list: R
 export interface View {
   title: string; name: string; right: string[]; legal: boolean; status: string; msg: string;
   nav: { text: string; p: number; bad: boolean }[]; page: number; blocks: Block[]; side: Block[] | null; list: Row[]; dialog: Dialog | null;
-  opts: string[][]; recent: string[]; canUndo: boolean; canRedo: boolean; sideShown?: boolean; pending: boolean; commitMs: number; checkUpdates?: boolean;
+  opts: string[][]; recent: string[]; canUndo: boolean; canRedo: boolean; sideShown?: boolean; experimental?: boolean; pending: boolean; commitMs: number; checkUpdates?: boolean;
   classic?: Classic | null;
 }
 /** the classic program's extras (Rust: classic::view_extra) */

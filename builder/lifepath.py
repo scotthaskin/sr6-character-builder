@@ -19,6 +19,22 @@ GROWING_SKILLS = ["Athletics", "Close Combat", "Con", "Electronics", "Influence"
 COMING_NUYEN, COMING_CONTACT = 25000, 4          # p.32: Coming of Age's resources and its one contact's points (any type)
 ADULT_MODULES = 8          # p.32: exactly eight, one of them may be taken twice
 
+# Born This Way's nationality (user's request, Dec 2026): suggestions only (any text is accepted), the nations of the Sixth World with
+# the language most of their people speak (our choice, from the setting; each language is one of data.LANGUAGE_SUGGESTIONS)
+NATIONALITIES = [
+    ("Algonkian-Manitou Council", "English"), ("Allied German States", "German"), ("Amazonia", "Portuguese"), ("Australia", "English"),
+    ("Aztlan", "Spanish"), ("California Free State", "English"), ("Caribbean League", "Spanish"), ("Confederation of American States", "English"),
+    ("Egypt", "Arabic"), ("France", "French"), ("Hong Kong Free Enterprise Enclave", "Cantonese"), ("India", "Hindi"), ("Italy", "Italian"),
+    ("Japanese Imperial State", "Japanese"), ("Korea", "Korean"), ("Pueblo Corporate Council", "English"), ("Québec", "French"),
+    ("Russia", "Russian"), ("Salish-Shidhe Council", "English"), ("Sioux Nation", "English"), ("Spain", "Spanish"),
+    ("Tír na nÓg", "English"), ("Tír Tairngire", "Sperethiel"), ("Trans-Polar Aleut Nation", "English"), ("Tsimshian Nation", "English"),
+    ("UCAS", "English"), ("United Kingdom", "English"), ("Ute Nation", "English"), ("Wuhan", "Mandarin"), ("Canton Confederation", "Cantonese"),
+]
+# Growing Up's area (user's request, Dec 2026): suggestions only, sprawls and regions a runner may have grown up in (our choice)
+HOME_AREAS = ["Atlanta", "Bangkok", "Berlin", "Boston", "Cairo", "Chicago", "Denver", "Detroit", "Hamburg", "Hong Kong", "Johannesburg",
+              "Lagos", "London", "Los Angeles", "Manhattan", "Mexico City", "Moscow", "Mumbai", "New Orleans", "Paris", "Rio de Janeiro",
+              "San Francisco", "Seattle", "Shanghai", "Singapore", "Sydney", "Tokyo", "Toronto", "Vladivostok", "Washington FDC"]
+
 LIFE_MODULES = [
     {"name": "Academy Training", "kind": "choice", "req": "", "page": 33, "choose": [[1, 1, ["Agility", "Body", "Reaction"]], [1, 1, ["Intuition", "Strength", "Willpower"]], [1, 1, ["Athletics", "Close Combat", "Piloting"]], [1, 1, ["Exotic Weapons", "Firearms", "Perception"]]], "nuyen": 0, "cp": 2, "ctypes": ["Corporate", "Government"], "know": 1, "ksugg": ["Law Enforcement Corps", "Security Systems", "Small Unit Tactics"]},
     {"name": "Activist", "kind": "choice", "req": "", "page": 33, "choose": [[1, 1, ["Charisma", "Intuition"]], [1, 1, ["Willpower", "Edge"]], [1, 1, ["Con", "Influence"]]], "nuyen": 25000, "cp": 2, "ctypes": ["Media", "Street"], "know": 1, "ksugg": [], "lang": True, "langonly": True, "flavor": ["Political", "Social", "Corporate", "Environmental", "Magic/Metatype"]},
