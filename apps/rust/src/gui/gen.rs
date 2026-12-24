@@ -1,0 +1,1040 @@
+//! Character generation (user's request, Dec 2026): a random character that's legal and fits its archetype, made the way a
+//! player would: pick the identity, priorities, attributes, skills, qualities, contacts, magic and gear, then check everything
+//! with the rules engine (rules::compute) and repair what doesn't pass. No rules of its own: whatever the engine flags is fixed
+//! or reported. The archetype templates are gen_archetypes.json (our own builds; the books' sample characters supply only the
+//! concept and the metatype). Options and things that must be included: `default_opts()`.
+//!
+//! Gear is made usable: every program, agent, skillsoft, weapon accessory, vehicle mod, commlink hack and Capacity item goes
+//! onto a host it can run on (the engine's own host rules: rules::is_host_for), within the host's program slots / Capacity;
+//! when there's no such host one is bought (an agent on a commlink also gets the Agent Box it needs); what still can't be used
+//! is left out, or, when it must be included, reported.
+use crate::rules::{self, data, n};
+use crate::value::*;
+use crate::{d, l};
+
+static ARCH_JSON: &str = include_str!("gen_archetypes.json");
+/// the archetype templates (gen_archetypes.json), in the order of generate::ARCHETYPES
+pub fn archetypes() -> &'static V {
+    static A: std::sync::OnceLock<V> = std::sync::OnceLock::new();
+    A.get_or_init(|| V::parse(ARCH_JSON).expect("gen_archetypes.json"))
+}
+
+/// a small seeded random generator (splitmix64), so a seed gives the same character again
+pub struct Rng(u64);
+impl Rng {
+    pub fn new(seed: u64) -> Rng { Rng(seed ^ 0x5DEE_CE66_D1CE_4E5B) }
+    pub fn next(&mut self) -> u64 {
+        self.0 = self.0.wrapping_add(0x9E37_79B9_7F4A_7C15);
+        let mut z = self.0;
+        z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+        z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+        z ^ (z >> 31)
+    }
+    pub fn below(&mut self, n: usize) -> usize { (self.next() % n.max(1) as u64) as usize }
+    pub fn chance(&mut self, pct: u64) -> bool { self.next() % 100 < pct }
+    pub fn shuffle<T>(&mut self, v: &mut [T]) { for i in (1..v.len()).rev() { let j = self.below(i + 1); v.swap(i, j); } }
+}
+
+/// the choices on the Generate Character page (saved in the app settings, so they stay from one run to the next)
+pub fn default_opts() -> V {
+    d! {"arch" => -1, "keep" => d!{"name" => false, "concept" => false, "metatype" => false, "magic" => false},
+        "focus" => "Specialist", "karma" => "Skills", "nuyen" => "Lifestyle months", "life" => "Fits the archetype", "months" => 6, "convert" => true,
+        "aug" => "Normal", "ess_floor" => 0, "alpha" => false, "weapons" => "Normal",
+        "sin" => true, "commlink" => true, "medkit" => true, "no_illegal" => false, "no_license" => false,
+        "quals" => "Few", "negative" => true, "contacts" => 3, "spread" => "Even",
+        "books_off" => V::list(), "seed" => "", "batch" => 5, "force" => V::list()}
+}
+pub const FOCUS: [&str; 3] = ["Specialist", "Balanced", "Generalist"];
+pub const KARMA_USE: [&str; 4] = ["Skills", "Attributes", "Skills and attributes", "Positive quality, then skills"];
+pub const NUYEN_USE: [&str; 3] = ["Lifestyle months", "More gear", "Better lifestyle"];
+pub const LIFE_LEVELS: [&str; 7] = ["Fits the archetype", "Street", "Squatter", "Low", "Middle", "High", "Luxury"];
+pub const AUG_LEVELS: [&str; 4] = ["None", "Light", "Normal", "Heavy"];
+pub const WEAPON_LEVELS: [&str; 3] = ["Light", "Normal", "Heavy"];
+pub const QUAL_LEVELS: [&str; 3] = ["None", "Few", "Several"];
+pub const SPREADS: [&str; 3] = ["Few strong", "Even", "Many weak"];
+/// what can be forced into the character (the "Must include" table)
+pub const FORCE_KINDS: [&str; 8] = ["Gear", "Quality", "Skill", "Spell", "Adept power", "Complex form", "Martial art", "Contact"];
+
+/// the result of one generation
+pub struct GenOut { pub ch: V, pub notes: Vec<String>, pub problems: Vec<String> }
+
+/// a text field, "" when it's missing (V::py() would give "None")
+fn txt(v: &V) -> String { if v.is_str() { v.s().to_string() } else if v.blank() { String::new() } else { v.py() } }
+fn strs(v: &V) -> Vec<String> { v.l().iter().map(|x| x.py()).collect() }
+fn qty1(x: &V) -> i64 { if x["qty"].blank() { 1 } else { n(&x["qty"]).int() } }
+fn gear_data(name: &str) -> &'static V { &data().gear[name] }
+fn avail_of(name: &str, rating: i64) -> i64 { let g = gear_data(name); n(&g["avail"]).int() + n(&g["avail_r"]).int() * rating }
+fn cost_of(name: &str, rating: i64) -> f64 { let g = gear_data(name); n(&g["cost"]).num() + n(&g["cost_r"]).num() * rating as f64 }
+fn row(name: &str, rating: i64, qty: i64) -> V {
+    d! {"name" => name, "rating" => if rating > 0 { V::Int(rating) } else { V::from("") }, "qty" => if qty > 1 { V::Int(qty) } else { V::from("") },
+        "grade" => "", "capacity" => false, "contents" => "", "in_play" => false}
+}
+fn status_ok(st: &V) -> bool { let t = st.s(); t.is_empty() || t == "OK" || t == "—" || t.starts_with("OK") }
+fn bad_checks(r: &V) -> Vec<String> { r["checks"].l().iter().filter(|c| c[1].s() != "OK").map(|c| format!("{}: {}", c[0].py(), c[1].py())).collect() }
+
+/// what the options allow of an item (books, legality, Availability at creation)
+struct Allow { books_off: Vec<String>, no_illegal: bool, no_license: bool }
+impl Allow {
+    fn ok(&self, name: &str, rating: i64) -> bool {
+        let g = gear_data(name);
+        if !g.is_dict() { return false; }
+        if self.books_off.contains(&g["src"].py()) { return false; }
+        let legal = g["legal"].s();
+        if self.no_illegal && legal == "I" { return false; }
+        if self.no_license && legal == "L" { return false; }
+        avail_of(name, rating) <= 6
+    }
+}
+
+/// the hosts a forced item may be asked to go on ("On" in the Must include table), by its accessory kind
+pub fn host_choices(name: &str) -> Vec<String> {
+    let mut out = vec!["Any".to_string()];
+    match rules::acc_kind(name).as_deref() {
+        Some(rules::AGENT) => out.extend(["Commlink", "Cyberdeck"].map(String::from)),
+        Some(rules::PROGRAM) => out.extend(["Cyberdeck", "RCC", "Vehicle or drone"].map(String::from)),
+        Some(rules::SKILLSOFT) => out.push("Skilljack".into()),
+        Some(rules::COMM_MOD) => out.push("Commlink".into()),
+        Some("Weapon Accessory") => out.extend(["Pistol", "Rifle", "Submachine gun", "Shotgun", "Melee weapon"].map(String::from)),
+        Some("Vehicle Mod") => out.extend(["Vehicle", "Drone"].map(String::from)),
+        Some(rules::CAPACITY) | Some(rules::SENSOR_CAP) | Some(rules::ARMOR_CAP) => {
+            let mut hs: Vec<String> = data().data["gear"].l().iter().filter(|g| rules::is_host_for(&row(name, 0, 1), &row(g["name"].s(), 0, 1))
+                && rules::cap_fits(name, g["name"].s())).map(|g| g["name"].py()).collect();
+            hs.sort(); hs.dedup(); out.extend(hs);
+        }
+        _ => {}
+    }
+    out
+}
+/// a host row matches the "On" choice (a kind word or an item name)
+fn host_matches(want: &str, host: &V) -> bool {
+    if want.is_empty() || want == "Any" { return true; }
+    let nm = host["name"].s();
+    let g = gear_data(nm);
+    let (cat, area) = (g["cat"].s(), g["area"].s());
+    match want {
+        "Commlink" => cat == "Commlink",
+        "Cyberdeck" => cat == "Cyberdeck",
+        "RCC" => nm.starts_with("RCC: "),
+        "Vehicle or drone" => cat == "Vehicle" || cat == "Drone",
+        "Vehicle" => cat == "Vehicle",
+        "Drone" => cat == "Drone",
+        "Skilljack" => nm == "Skilljack",
+        "Pistol" => area.contains("Pistol"),
+        "Rifle" => area.contains("Rifle"),
+        "Submachine gun" => area.contains("Submachine"),
+        "Shotgun" => area.contains("Shotgun"),
+        "Melee weapon" => cat == "Melee",
+        _ => nm == want,
+    }
+}
+
+/// the generation state: the character being made and the rows' roles
+struct Gen<'a> {
+    ch: V,
+    o: &'a V,
+    a: &'a V,
+    rng: Rng,
+    allow: Allow,
+    notes: Vec<String>,
+    problems: Vec<String>,
+    /// an aspected magician's one magician skill
+    aspect: String,
+    /// letters to raise Resources by (the gear didn't fit)
+    res_up: usize,
+}
+
+/// make a character: up to six tries with different random choices; the first legal one, else the one with fewest problems
+pub fn generate(base: &V, o: &V, seed: u64) -> GenOut {
+    let mut best: Option<GenOut> = None;
+    for t in 0..6u64 {
+        let out = attempt(base, o, seed.wrapping_add(t.wrapping_mul(1_000_003)));
+        if out.problems.is_empty() { return out; }
+        if best.as_ref().map(|b| out.problems.len() < b.problems.len()).unwrap_or(true) { best = Some(out); }
+    }
+    best.unwrap()
+}
+
+fn attempt(base: &V, o: &V, seed: u64) -> GenOut {
+    let mut rng = Rng::new(seed);
+    let arches = archetypes();
+    let keep = &o["keep"];
+    let base_mt = base["magic_type"].py();
+    // the archetype: chosen, or random (one of the kept Magic type's when it's kept)
+    let ai = {
+        let k = o["arch"].int();
+        if k >= 0 && (k as usize) < arches.len() { k as usize } else {
+            let pool: Vec<usize> = (0..arches.len()).filter(|&i| !(keep["magic"].truthy() && !base_mt.is_empty()) || arches[i]["magic"].s() == base_mt).collect();
+            let pool = if pool.is_empty() { (0..arches.len()).collect() } else { pool };
+            pool[rng.below(pool.len())]
+        }
+    };
+    let a = &arches[ai];
+    let allow = Allow { books_off: strs(&o["books_off"]), no_illegal: o["no_illegal"].truthy(), no_license: o["no_license"].truthy() };
+    // when the gear costs more than the Resources priority gives, start again with a better letter for Resources (up to two)
+    let rng_state = rng.0;
+    let mut g = Gen { ch: rules::new_character(), o, a, rng, allow, notes: vec![], problems: vec![], aspect: String::new(), res_up: 0 };
+    for up in 0..3 {
+        g = Gen { ch: rules::new_character(), o, a, rng: Rng(rng_state), allow: Allow { books_off: g.allow.books_off.clone(), no_illegal: g.allow.no_illegal, no_license: g.allow.no_license },
+                  notes: vec![], problems: vec![], aspect: String::new(), res_up: up };
+        g.identity(base);
+        g.priorities();
+        g.attributes();
+        g.skills();
+        g.knowledge();
+        g.qualities();
+        g.contacts();
+        g.magic();
+        g.martial();
+        g.gear();
+        let r = g.compute();
+        if n(&r["nuyen"]["remaining"]).num() >= 0.0 || g.ch["priorities"]["resources"].s() == "A" || up == 2 { break; }
+    }
+    g.spend();
+    let r = rules::compute(&g.ch);
+    for c in bad_checks(&r) { if !g.problems.contains(&c) { g.problems.push(c); } }
+    // the generator's own marks off the rows
+    for it in g.ch["gear"].lm() { for k in ["_forced", "_opt", "_host", "_on", "_fill"] { it.remove_key(k); } }
+    for key in ["positive", "negative", "martial_arts"] { for it in g.ch[key].lm() { it.remove_key("_forced"); } }
+    GenOut { ch: g.ch, notes: g.notes, problems: g.problems }
+}
+
+impl<'a> Gen<'a> {
+    fn compute(&self) -> V { rules::compute(&self.ch) }
+    fn magic_type(&self) -> String { self.ch["magic_type"].py() }
+    fn forced(&self, kind: &str) -> Vec<V> { self.o["force"].l().iter().filter(|f| f["kind"].s() == kind && f["name"].truthy()).cloned().collect() }
+
+    // ------------------------------------------------------------------ identity
+    fn identity(&mut self, base: &V) {
+        let keep = &self.o["keep"];
+        // the open character's table settings: generated under them
+        for k in ["player", "prime", "prime_karma", "missions", "missions_skip", "shield_max", "gm_rules", "gm_all", "gm_all_book", "gm_all_house", "soak_armor"] {
+            if base.has(k) { self.ch.set(k, base[k].clone()); }
+        }
+        let method = base["method"].py();
+        let method = if method == "Sum-to-Ten" { method } else {
+            if !method.is_empty() && method != "Priority" { self.notes.push(format!("{method} isn't generated yet: the character uses Priority.")); }
+            "Priority".into()
+        };
+        self.ch.set("method", method);
+        let mt = if keep["magic"].truthy() && base["magic_type"].truthy() { base["magic_type"].py() } else { self.a["magic"].py() };
+        self.ch.set("magic_type", mt.as_str());
+        let meta = if keep["metatype"].truthy() && base["metatype"].truthy() { base["metatype"].py() } else {
+            let m = strs(&self.a["meta"]);
+            // the first (the archetype's own) about half the time, the others share the rest
+            if m.len() == 1 || self.rng.chance(50) { m[0].clone() } else { m[1 + self.rng.below(m.len() - 1)].clone() }
+        };
+        self.ch.set("metatype", meta.as_str());
+        let name = if keep["name"].truthy() && base["name"].truthy() { base["name"].py() } else {
+            let rng = &mut self.rng;
+            super::names::random_name_with(&mut |k| rng.below(k), &[])
+        };
+        self.ch.set("name", name.as_str());
+        let concept = if keep["concept"].truthy() && base["concept"].truthy() { base["concept"].py() } else { self.a["name"].py() };
+        self.ch.set("concept", concept.as_str());
+    }
+
+    // ------------------------------------------------------------------ priorities
+    /// the letters: Magic / Resonance from the archetype (E for a Mundane), Resources the lowest that pays for the gear,
+    /// the rest in the archetype's order; a human never gets more than D for the metatype (the points would be lost)
+    fn priorities(&mut self) {
+        let mt = self.magic_type();
+        let tp = &self.a["prio"];
+        let mut left: Vec<char> = vec!['A', 'B', 'C', 'D', 'E'];
+        let mut p: Vec<(String, char)> = vec![];
+        let magic = if mt == "Mundane" { 'E' } else {
+            let t = tp["magic"].s().chars().next().unwrap_or('A');
+            if t == 'E' { 'B' } else { t }
+        };
+        left.retain(|c| *c != magic);
+        p.push(("magic".into(), magic));
+        // the gear the archetype needs, priced roughly, and a month of its lifestyle
+        let need = self.kit_estimate() + 2000.0;
+        let pr = &data().data["priority"];
+        let res_of = |c: char| pr.l().iter().find(|x| x["letter"].s() == c.to_string()).map(|x| n(&x["resources"]).num()).unwrap_or(0.0);
+        let mut res = *left.last().unwrap();
+        for c in left.iter().rev() { if res_of(*c) >= need { res = *c; break; } res = *c; }
+        // raised after a try whose gear didn't fit
+        for _ in 0..self.res_up { if let Some(b) = left.iter().rev().find(|c| **c < res) { res = *b; } }
+        // with "More gear" spending, one letter more when there's one to spare
+        left.retain(|c| *c != res);
+        p.push(("resources".into(), res));
+        let mut rest: Vec<String> = ["attributes", "skills", "metatype"].iter().map(|x| x.to_string()).collect();
+        rest.sort_by_key(|k| tp[k.as_str()].s().to_string());
+        for (k, c) in rest.iter().zip(left.iter()) { p.push((k.clone(), *c)); }
+        let get = |p: &Vec<(String, char)>, k: &str| p.iter().find(|x| x.0 == k).map(|x| x.1).unwrap();
+        // a human's metatype letter: at most D (only Edge takes adjustment points), swapped with the worse of attributes / skills
+        if self.ch["metatype"].s() == "Human" && get(&p, "metatype") < 'D' {
+            let worst = ["attributes", "skills", "resources"].iter().copied().max_by_key(|k| get(&p, k)).unwrap_or("attributes");
+            if get(&p, worst) > get(&p, "metatype") {
+                let (m, w) = (get(&p, "metatype"), get(&p, worst));
+                for x in p.iter_mut() { if x.0 == "metatype" { x.1 = w; } else if x.0 == worst { x.1 = m; } }
+            }
+        }
+        let mut pd = V::dict();
+        for (k, c) in p { pd.set(&k, c.to_string()); }
+        self.ch.set("priorities", pd);
+    }
+    /// the rough price of the archetype's gear and the forced gear
+    fn kit_estimate(&self) -> f64 {
+        let mut t = 0.0;
+        for e in self.a["gear"].l() {
+            let nm = if e["n"].is_list() { e["n"][0].py() } else { e["n"].py() };
+            if !gear_data(&nm).is_dict() { continue; }
+            let q = if e["fill"].truthy() { 2 } else if e["q"].is_num() { e["q"].int() } else { 1 };
+            t += cost_of(&nm, n(&e["r"]).int()) * q as f64;
+        }
+        for f in self.forced("Gear") { if gear_data(f["name"].s()).is_dict() { t += cost_of(f["name"].s(), n(&f["rating"]).int()) * qty1(&f) as f64; } }
+        if self.o["sin"].truthy() { t += 2500.0 * 2.0; }
+        match self.o["aug"].s() { "None" => t *= 0.8, "Heavy" => t *= 1.3, _ => {} }
+        t
+    }
+
+    // ------------------------------------------------------------------ attributes
+    fn attributes(&mut self) {
+        let r = self.compute();
+        let at = r["attrs"].clone();
+        let tgt = self.a["attrs"].clone();
+        let order: Vec<String> = tgt.keys().into_iter().chain(data().attrs.iter().filter(|x| !tgt.has(x)).cloned()).collect();
+        let ma = "Magic/Resonance";
+        let mt = self.magic_type();
+        let awakened = mt != "Mundane";
+        let base = |a: &str| n(&at[a]["base"]).int();
+        let mmax = |a: &str| n(&at[a]["meta_max"]).int();
+        let rating = |ch: &V, a: &str| base(a) + n(&ch["attributes"][a]["adj"]).int() + n(&ch["attributes"][a]["pts"]).int();
+        // adjustment points: Magic / Resonance up to 6 first for the Awakened and technomancers, then Edge to the archetype's
+        // level, then attributes whose metatype maximum is above 6, then Edge
+        let mut adj = n(&r["adj_avail"]).int();
+        let want_edge = n(&self.a["edge"]).int().max(2);
+        let elig: Vec<String> = order.iter().filter(|a| mmax(a) > 6).cloned().collect();
+        while adj > 0 {
+            if awakened && at.has(ma) && rating(&self.ch, ma) < 6.min(mmax(ma)) { self.inc("attributes", ma, "adj"); adj -= 1; continue; }
+            if rating(&self.ch, "Edge") < want_edge.min(mmax("Edge")) { self.inc("attributes", "Edge", "adj"); adj -= 1; continue; }
+            let c: Vec<&String> = elig.iter().filter(|a| rating(&self.ch, a) < n(&tgt[a.as_str()]).int().min(mmax(a) - 1)).collect();
+            let c = if c.is_empty() { elig.iter().filter(|a| rating(&self.ch, a) < mmax(a) - 1).collect() } else { c };
+            if let Some(x) = c.first() { let x = x.to_string(); self.inc("attributes", &x, "adj"); adj -= 1; continue; }
+            if rating(&self.ch, "Edge") < mmax("Edge") - 1 { self.inc("attributes", "Edge", "adj"); adj -= 1; continue; }
+            if awakened && at.has(ma) && rating(&self.ch, ma) < 6 { self.inc("attributes", ma, "adj"); adj -= 1; continue; }
+            break;
+        }
+        // attribute points toward the targets (one attribute may reach its maximum), the rest where it helps most
+        let mut pts = n(&r["attr_pts_avail"]).int();
+        let mut at_max = 0;
+        while pts > 0 {
+            let cap = |a: &str, at_max: i64| if at_max == 0 && a == order[0] { mmax(a) } else { mmax(a) - 1 };
+            let short: Vec<(i64, i64, String)> = tgt.keys().into_iter().filter(|a| rating(&self.ch, a) < n(&tgt[a.as_str()]).int().min(cap(a, at_max)))
+                .map(|a| (n(&tgt[a.as_str()]).int() - rating(&self.ch, &a), -(order.iter().position(|x| *x == a).unwrap() as i64), a)).collect();
+            let pick = if let Some(x) = short.iter().max() { x.2.clone() } else {
+                match order.iter().filter(|a| rating(&self.ch, a) < cap(a, at_max)).min_by_key(|a| (rating(&self.ch, a) - n(&tgt.get_or(a, V::Int(2))).int(), order.iter().position(|x| x == *a))) {
+                    Some(x) => x.clone(), None => break }
+            };
+            self.inc("attributes", &pick, "pts"); pts -= 1;
+            if rating(&self.ch, &pick) == mmax(&pick) { at_max += 1; }
+        }
+    }
+    fn inc(&mut self, sect: &str, k: &str, f: &str) { let v = n(&self.ch[sect][k][f]).int(); self.ch[sect][k].set(f, v + 1); }
+
+    // ------------------------------------------------------------------ skills
+    fn skill_ok(&self, nm: &str) -> bool {
+        let mt = self.magic_type();
+        match data().skill[nm]["req"].s() {
+            "MAG" => ["Full Magician", "Aspected Magician", "Mystic Adept"].contains(&mt.as_str()),
+            "AST" => ["Full Magician", "Aspected Magician"].contains(&mt.as_str()),
+            "RES" => mt == "Technomancer",
+            _ => true,
+        }
+    }
+    /// the skills to raise and how high: the archetype's (only those the Magic type can have; an aspected magician's one
+    /// magician skill), what the focus asks for, the forced minimums
+    fn skill_targets(&mut self) -> Vec<(String, i64)> {
+        let mt = self.magic_type();
+        let mut sk: Vec<(String, i64)> = self.a["skills"].l().iter().map(|x| (x[0].py(), x[1].int())).collect();
+        // a Magic type the archetype doesn't have: its key skills first
+        if mt != self.a["magic"].s() {
+            let add: &[(&str, i64)] = match mt.as_str() {
+                "Full Magician" | "Mystic Adept" => &[("Sorcery", 5), ("Astral", 3), ("Conjuring", 3)],
+                "Aspected Magician" => &[("Sorcery", 5), ("Astral", 3)],
+                "Technomancer" => &[("Tasking", 5), ("Electronics", 4), ("Cracking", 3)],
+                _ => &[],
+            };
+            for (k, v) in add.iter().rev() { if !sk.iter().any(|x| x.0 == *k) { sk.insert(0, (k.to_string(), *v)); } }
+        }
+        if mt == "Aspected Magician" {
+            let asp = strs(&self.a["magic_data"]["aspect"]);
+            let asp = if asp.is_empty() { vec!["Sorcery".to_string()] } else { asp };
+            let one = asp[self.rng.below(asp.len())].clone();
+            if !sk.iter().any(|x| x.0 == one) { sk.insert(0, (one.clone(), 6)); }
+            sk.retain(|x| !rules::ASPECT_SKILLS.contains(&x.0.as_str()) || x.0 == one);
+            self.aspect = one;
+        }
+        sk.retain(|x| self.skill_ok(&x.0));
+        match self.o["focus"].s() {
+            "Balanced" => { for x in sk.iter_mut() { x.1 = x.1.min(5); } }
+            "Generalist" => {
+                for x in sk.iter_mut() { x.1 = x.1.min(4); }
+                for extra in ["Perception", "Athletics", "Stealth", "Influence", "Electronics", "Firearms", "Close Combat", "Biotech"] {
+                    if sk.len() >= 10 { break; }
+                    if !sk.iter().any(|x| x.0 == extra) && self.skill_ok(extra) { sk.push((extra.into(), 3)); }
+                }
+            }
+            _ => {}
+        }
+        for f in self.forced("Skill") {
+            let (nm, r) = (f["name"].py(), n(&f["rating"]).int().max(1));
+            if !data().skill[nm.as_str()].is_dict() { self.problems.push(format!("Must include: no skill named {nm}")); continue; }
+            sk.retain(|x| x.0 != nm);
+            sk.insert(0, (nm, r));
+        }
+        sk
+    }
+    fn skills(&mut self) {
+        let sk = self.skill_targets();
+        let r = self.compute();
+        let mut pts = n(&r["skill_pts_avail"]).int();
+        let mut rank: Vec<(String, i64, i64)> = sk.iter().map(|(s_, t)| (s_.clone(), *t, 0)).collect();
+        let mut six = false;
+        while pts > 0 {
+            let short = rank.iter().enumerate().filter(|(_, x)| x.2 < x.1 && (x.2 < 5 || !six)).max_by_key(|(i, x)| (x.1 - x.2, -(*i as i64))).map(|(i, _)| i);
+            let i = match short.or_else(|| rank.iter().enumerate().filter(|(_, x)| x.2 < 5).min_by_key(|(i, x)| (x.2, *i)).map(|(i, _)| i)) {
+                Some(i) => i,
+                None => {          // every skill at its cap: another one
+                    let more = ["Perception", "Athletics", "Stealth", "Firearms", "Influence", "Electronics", "Close Combat", "Con", "Biotech", "Piloting", "Outdoors", "Engineering"]
+                        .iter().find(|x| !rank.iter().any(|r| r.0 == **x) && self.skill_ok(x));
+                    match more { Some(m) => { rank.push((m.to_string(), 2, 0)); continue; } None => break }
+                }
+            };
+            rank[i].2 += 1; pts -= 1;
+            if rank[i].2 == 6 { six = true; }
+        }
+        for (nm, _, v) in &rank { if *v > 0 { self.ch["skills"][nm.as_str()].set("pts", *v); } }
+        let specs = self.a["specs"].clone();
+        for k in specs.keys() {
+            if rank.iter().any(|x| x.0 == k && x.2 > 0) { self.ch["skills"][k.as_str()].update(&d! {"spec" => specs[k.as_str()].clone(), "spec_paid" => "Karma"}); }
+        }
+    }
+
+    // ------------------------------------------------------------------ knowledge
+    fn knowledge(&mut self) {
+        let langs = strs(&self.a["langs"]);
+        let mut kn: Vec<V> = vec![d! {"name" => "English", "type" => "Native Language", "notes" => ""}];
+        let mut want = strs(&self.a["know"]);
+        let k = 1.min(want.len());
+        self.rng.shuffle(&mut want[k..]);
+        for k in want { kn.push(d! {"name" => k.as_str(), "type" => if langs.contains(&k) { "Language" } else { "Knowledge" }, "notes" => ""}); }
+        self.ch.set("knowledge", V::List(kn));
+        let free = n(&self.compute()["know_free"]).int();
+        while n(&self.compute()["know_used"]).int() > free && self.ch["knowledge"].len() > 1 { self.ch["knowledge"].lm().pop(); }
+        let pads = ["Seattle Area Knowledge", "Street Gangs", "Corporate Politics", "Bars and Clubs", "Sports", "Shadowrunner Haunts", "Law Enforcement", "Smuggling Routes"];
+        while n(&self.compute()["know_used"]).int() < free {
+            let have: Vec<String> = self.ch["knowledge"].l().iter().map(|k| k["name"].py()).collect();
+            let Some(p) = pads.iter().find(|x| !have.contains(&x.to_string())) else { break };
+            self.ch["knowledge"].push(d! {"name" => *p, "type" => "Knowledge", "notes" => ""});
+        }
+    }
+
+    // ------------------------------------------------------------------ qualities
+    fn qualities(&mut self) {
+        let (np, nn) = match self.o["quals"].s() { "None" => (0, 0), "Several" => (2, 2), _ => (1, 1) };
+        let nn = if self.o["negative"].truthy() { nn } else { 0 };
+        let mt = self.magic_type();
+        let det = self.a["detail"].clone();
+        let lv = self.a["levels"].clone();
+        let usable = |nm: &str| -> bool {
+            let q = &data().quality[nm];
+            q.is_dict() && rules::qual_needs_unmet(nm, &mt).is_none()
+                && (det.has(nm) || !data().data["qual_detail"].has(nm))          // one taken for something: only with a detail
+        };
+        for (key, cnt, pool, generic) in [("positive", np, "pos", vec!["High Pain Tolerance", "Guts", "Toughness", "Analytical Mind", "Quick Healer", "Ambidextrous"]),
+                                          ("negative", nn, "neg", vec!["Insomnia", "Uncouth", "Simsense Vertigo", "Social Stress", "Uneducated"])] {
+            let mut cand: Vec<String> = strs(&self.a[pool]);
+            let mut more: Vec<String> = generic.iter().map(|x| x.to_string()).collect();
+            self.rng.shuffle(&mut more);
+            cand.extend(more);
+            let mut out: Vec<V> = vec![];
+            for nm in cand {
+                if out.len() >= cnt { break; }
+                if !usable(&nm) || out.iter().any(|q| q["name"].s() == nm) { continue; }
+                out.push(d! {"name" => nm.as_str(), "detail" => det.get_or(&nm, V::from("")), "level" => lv.get_or(&nm, V::from("")), "override" => ""});
+            }
+            self.ch.set(key, V::List(out));
+        }
+        // the SIN the character was born with (or a criminal record): the books' runners nearly always have one
+        if self.o["negative"].truthy() && nn > 0 && self.ch["negative"].len() < 3 { self.ch["negative"].push(d! {"name" => "SINner", "detail" => "National SIN", "level" => "", "override" => ""}); }
+        for f in self.forced("Quality") {
+            let nm = f["name"].py();
+            let q = &data().quality[nm.as_str()];
+            if !q.is_dict() { self.problems.push(format!("Must include: no quality named {nm}")); continue; }
+            let key = if q["type"].s() == "Negative" { "negative" } else { "positive" };
+            if self.ch[key].l().iter().any(|x| x["name"].s() == nm) { continue; }
+            self.ch[key].push(d! {"name" => nm.as_str(), "detail" => f["detail"].clone(), "level" => if n(&f["rating"]).int() > 0 { f["rating"].clone() } else { V::from("") }, "override" => "", "_forced" => true});
+        }
+    }
+
+    // ------------------------------------------------------------------ contacts
+    /// the contacts and their Connection / Loyalty: all of Charisma x 6 points spent, each rating up to Charisma (Core p.67)
+    fn contacts(&mut self) {
+        let r = self.compute();
+        let cha = n(&r["attrs"]["Charisma"]["rating"]).int().max(1);
+        let avail = n(&r["contact_avail"]).int();
+        let mut roles: Vec<String> = strs(&self.a["contacts"]);
+        let mut generic: Vec<String> = ["Fixer", "Street doc", "Bartender", "Fence", "Arms dealer", "Talismonger", "Mechanic", "Beat cop", "Reporter", "Club owner"]
+            .iter().map(|x| x.to_string()).collect();
+        self.rng.shuffle(&mut generic);
+        for gx in generic { if !roles.contains(&gx) { roles.push(gx); } }
+        let forced = self.forced("Contact");
+        let mut want = (n(&self.o["contacts"]).int().clamp(1, 12)) as usize + if self.o["spread"].s() == "Many weak" { 2 } else { 0 };
+        // enough contacts to take every point, no more than there are points for
+        want = want.max(((avail + 2 * cha - 1) / (2 * cha)) as usize).max(forced.len()).min((avail / 2).max(1) as usize);
+        let mut list: Vec<V> = vec![];
+        let mut names: Vec<String> = vec![self.ch["name"].py()];
+        for (i, role) in forced.iter().map(|f| f["name"].py()).chain(roles.into_iter()).take(want).enumerate() {
+            let nm = { let rng = &mut self.rng; super::names::random_name_with(&mut |k| rng.below(k), &names) };
+            names.push(nm.clone());
+            let min_c = forced.get(i).map(|f| n(&f["rating"]).int().clamp(1, cha)).unwrap_or(1);
+            list.push(d! {"name" => nm, "role" => role, "connection" => min_c, "loyalty" => 1});
+        }
+        let mut used: i64 = list.iter().map(|c| c["connection"].int() + c["loyalty"].int()).sum();
+        let strong = self.o["spread"].s() == "Few strong";
+        let mut k = 0usize;
+        while used < avail {
+            // few strong: the first contacts up to Charisma before the next; even / many weak: round the table
+            let order: Vec<usize> = if strong { (0..list.len()).collect() } else { (0..list.len()).map(|i| (i + k) % list.len()).collect() };
+            let mut done = false;
+            for i in order {
+                let (c, l_) = (list[i]["connection"].int(), list[i]["loyalty"].int());
+                let f = if l_ <= c && l_ < cha { "loyalty" } else if c < cha { "connection" } else if l_ < cha { "loyalty" } else { continue };
+                let v = list[i][f].int();
+                list[i].set(f, v + 1); used += 1; done = true; break;
+            }
+            k += 1;
+            if !done { break; }
+        }
+        self.ch.set("contacts", V::List(list));
+    }
+
+    // ------------------------------------------------------------------ magic
+    fn magic(&mut self) {
+        let mt = self.magic_type();
+        let (spells_ok, powers_ok, forms_ok, mystic, _) = rules::type_uses(&mt);
+        let md = self.a["magic_data"].clone();
+        if mt == "Mundane" { return; }
+        if spells_ok {
+            let tr = strs(&md["tradition"]);
+            let tr = if tr.is_empty() { rules::TRADITIONS.iter().map(|x| x.to_string()).collect() } else { tr };
+            let t = tr[self.rng.below(tr.len())].clone();
+            self.ch["magic"].set("tradition", t);
+        }
+        if mystic {
+            let m = n(&md["mystic_pp"]).int().max(1);
+            let mag = n(&self.compute()["attrs"]["Magic/Resonance"]["rating"]).int();
+            self.ch["magic"].set("mystic_pp", m.min((mag - 1).max(0)));
+        }
+        let r = self.compute();
+        // spells: as many as are free (an aspected magician only with Sorcery)
+        let aspect = self.aspect.clone();
+        if spells_ok && (mt != "Aspected Magician" || aspect == "Sorcery") {
+            let mut pool = strs(&md["spells"]);
+            if pool.is_empty() { pool = ["Stunbolt", "Manabolt", "Heal", "Detect Enemies", "Increase Reflexes", "Armor", "Invisibility", "Clairvoyance", "Confusion", "Levitate"].map(String::from).to_vec(); }
+            let keep_first = 3.min(pool.len());
+            self.rng.shuffle(&mut pool[keep_first..]);
+            let forced: Vec<String> = self.forced("Spell").iter().map(|f| f["name"].py()).collect();
+            let allowed = n(&r["spells_allowed"]).int().max(forced.len() as i64) as usize;
+            let mut sp: Vec<String> = forced.clone();
+            for x in pool { if sp.len() >= allowed { break; } if !sp.contains(&x) && data().spell[x.as_str()].is_dict() { sp.push(x); } }
+            self.ch["magic"].set("spells", V::List(sp.iter().map(V::from).collect()));
+        }
+        if forms_ok {
+            let mut pool = strs(&md["forms"]);
+            if pool.is_empty() { pool = data().data["forms"].l().iter().map(|f| f["name"].py()).collect(); }
+            self.rng.shuffle(&mut pool);
+            let forced: Vec<String> = self.forced("Complex form").iter().map(|f| f["name"].py()).collect();
+            let allowed = n(&r["forms_allowed"]).int().max(forced.len() as i64) as usize;
+            let mut fm = forced.clone();
+            for x in pool { if fm.len() >= allowed { break; } if !fm.contains(&x) { fm.push(x); } }
+            self.ch["magic"].set("forms", V::List(fm.iter().map(V::from).collect()));
+        }
+        if powers_ok { self.powers(); }
+    }
+    /// adept powers: the forced ones, then the archetype's in order (shuffled after the first two) while power points last
+    fn powers(&mut self) {
+        let md = self.a["magic_data"].clone();
+        let mut pool: Vec<V> = md["powers"].l().to_vec();
+        if pool.is_empty() { pool = ["Improved Reflexes", "Combat Sense", "Danger Sense", "Mystic Armor", "Killing Hands"].iter().map(|x| l![*x, "", ""]).collect(); }
+        let k = 2.min(pool.len());
+        self.rng.shuffle(&mut pool[k..]);
+        let mut list: Vec<V> = vec![];
+        for f in self.forced("Adept power") {
+            list.push(d! {"name" => f["name"].clone(), "detail" => f["detail"].clone(), "level" => if n(&f["rating"]).int() > 0 { f["rating"].clone() } else { V::from("") }});
+        }
+        self.ch["magic"].set("powers", V::List(list));
+        let fits = |g: &Gen| { let r = g.compute(); n(&r["pp_used"]).num() <= n(&r["pp_allowed"]).num() + 1e-9 && r["powers"].l().iter().all(|p| status_ok(&p["status"])) };
+        for p in pool {
+            let nm = p[0].py();
+            if !data().power[nm.as_str()].is_dict() || self.ch["magic"]["powers"].l().iter().any(|x| x["name"].s() == nm && x["detail"].s() == p[2].s()) { continue; }
+            self.ch["magic"]["powers"].push(d! {"name" => nm.as_str(), "detail" => p[2].clone(), "level" => p[1].clone()});
+            if !fits(self) { self.ch["magic"]["powers"].lm().pop(); }
+        }
+        // spare power points: more levels of the per-level powers
+        loop {
+            let mut grew = false;
+            for i in 0..self.ch["magic"]["powers"].len() {
+                let lv = &self.ch["magic"]["powers"][i]["level"];
+                if !lv.is_num() { continue; }
+                let v = lv.int();
+                self.ch["magic"]["powers"][i].set("level", v + 1);
+                if fits(self) { grew = true; } else { self.ch["magic"]["powers"][i].set("level", v); }
+            }
+            if !grew { break; }
+        }
+    }
+    fn martial(&mut self) {
+        let mut ma: Vec<V> = strs(&self.a["martial"]).iter().map(|x| d! {"style" => x.as_str(), "extra" => 0}).collect();
+        for f in self.forced("Martial art") { if !ma.iter().any(|m| m["style"].s() == f["name"].s()) { ma.push(d! {"style" => f["name"].clone(), "extra" => 0, "_forced" => true}); } }
+        self.ch.set("martial_arts", V::List(ma));
+    }
+
+    // ------------------------------------------------------------------ gear
+    /// one of an entry's names the options allow (alternatives picked at random)
+    fn pick_name(&mut self, e: &V) -> Option<String> {
+        let mut names = if e["n"].is_list() { strs(&e["n"]) } else { vec![e["n"].py()] };
+        self.rng.shuffle(&mut names);
+        let r = n(&e["r"]).int();
+        names.into_iter().find(|nm| self.allow.ok(nm, r))
+    }
+    fn gear(&mut self) {
+        let aug = self.o["aug"].s().to_string();
+        let weapons = self.o["weapons"].s().to_string();
+        let mut rows: Vec<V> = vec![];
+        let mut tags: Vec<(String, String)> = vec![];          // tag / template name -> the row's name
+        let mut weapon_n = 0;
+        let entries: Vec<V> = self.a["gear"].l().to_vec();
+        for e in &entries {
+            let Some(nm) = self.pick_name(e) else { continue };
+            let g = gear_data(&nm);
+            let is_ware = rules::AUG_CATS.contains(&g["cat"].s());
+            let is_weapon = matches!(g["cat"].s(), "Melee" | "Ranged") && !rules::is_accessory(&row(&nm, 0, 1));
+            if is_ware && aug == "None" { continue; }
+            if is_weapon { weapon_n += 1; if weapons == "Light" && weapon_n > 1 { continue; } }
+            let mut x = row(&nm, n(&e["r"]).int(), if e["q"].is_num() { e["q"].int() } else { 1 });
+            if e["label"].truthy() { x.set("label", e["label"].clone()); }
+            if e["fill"].truthy() { x.set("_fill", true); }
+            x.set("_opt", true);
+            if e["on"].truthy() { x.set("contents", e["on"].clone()); }
+            tags.push((txt(&e["tag"]), nm.clone()));
+            if let V::List(alts) = &e["n"] { for a_ in alts { tags.push((a_.py(), nm.clone())); } } else { tags.push((e["n"].py(), nm.clone())); }
+            rows.push(x);
+        }
+        // "on" naming a tag or a template name: the row actually chosen
+        for x in rows.iter_mut() {
+            let c = txt(&x["contents"]);
+            if c.is_empty() { continue; }
+            if let Some((_, real)) = tags.iter().find(|(t, _)| !t.is_empty() && *t == c) { x.set("contents", real.as_str()); }
+        }
+        // light augmentation: only the first half of the archetype's ware
+        if aug == "Light" {
+            let ware: Vec<usize> = (0..rows.len()).filter(|&i| rules::AUG_CATS.contains(&gear_data(rows[i]["name"].s())["cat"].s()) && !rules::is_accessory(&rows[i])).collect();
+            let drop: Vec<String> = ware.iter().skip((ware.len() + 1) / 2).map(|&i| rows[i]["name"].py()).collect();
+            rows.retain(|x| !drop.contains(&x["name"].py()) && !drop.contains(&x["contents"].py()));
+        }
+        // heavy: more of it
+        if aug == "Heavy" {
+            for (nm, r) in [("Cybereyes 2", 0), ("Datajack", 0), ("Muscle toner", 2), ("Platelet factories", 0), ("Orthoskin", 1)] {
+                if !rows.iter().any(|x| x["name"].s() == nm) && self.allow.ok(nm, r) { let mut x = row(nm, r, 1); x.set("_opt", true); rows.push(x); }
+            }
+        }
+        if weapons == "Heavy" {
+            let skill = if n(&self.ch["skills"]["Firearms"]["pts"]).int() > 0 { "Firearms" } else { "Close Combat" };
+            let pool: &[&str] = if skill == "Firearms" { &["Colt Cobra TZ-120", "AK-97", "Defiance T-250", "Ares Predator VI"] } else { &["Katana", "Combat axe", "Stun baton"] };
+            if let Some(nm) = pool.iter().find(|nm| !rows.iter().any(|x| x["name"].s() == **nm) && self.allow.ok(nm, 0)) { let mut x = row(nm, 0, 1); x.set("_opt", true); rows.push(x); }
+        }
+        // must-haves
+        let has_cat = |rows: &Vec<V>, c: &str| rows.iter().any(|x| gear_data(x["name"].s())["cat"].s() == c);
+        if self.o["commlink"].truthy() && !has_cat(&rows, "Commlink") {
+            if let Some(nm) = ["Sony Emperor", "Renraku Sensei", "Erika Elite"].iter().find(|nm| self.allow.ok(nm, 0)) { rows.push(row(nm, 0, 1)); }
+        }
+        if self.o["medkit"].truthy() && !rows.iter().any(|x| x["name"].s() == "Medkit") { rows.push(row("Medkit", 2, 1)); }
+        if self.o["sin"].truthy() {
+            let label = { let rng = &mut self.rng; super::names::random_name_with(&mut |k| rng.below(k), &[]) };
+            let mut sin = row("Fake SIN", 4, 1); sin.set("label", label.as_str()); rows.push(sin);
+            for lic in strs(&self.a["licenses"]).iter().take(2) {
+                let mut x = row("Fake license", 4, 1); x.set("label", lic.as_str()); x.set("contents", label.as_str()); rows.push(x);
+            }
+        }
+        // forced gear
+        for f in self.forced("Gear") {
+            let nm = f["name"].py();
+            if !gear_data(&nm).is_dict() { self.problems.push(format!("Must include: no gear named {nm}")); continue; }
+            let g = gear_data(&nm);
+            let (lo, hi) = (n(&g["rmin"]).int(), n(&g["rmax"]).int());
+            let r = if hi > 0 { n(&f["rating"]).int().clamp(lo.max(1), hi) } else { 0 };
+            let mut x = row(&nm, r, qty1(&f).max(1));
+            x.set("_forced", true);
+            let on = txt(&f["on"]);
+            if !on.is_empty() && on != "Any" { x.set("_on", on.as_str()); }
+            if f["detail"].truthy() { x.set("label", f["detail"].clone()); }
+            rows.push(x);
+        }
+        self.ch.set("gear", V::List(rows));
+        self.ammo();
+        self.order_fitted();
+        self.host_all();
+        self.fill_programs();
+        self.repair_gear();
+        self.essence_floor();
+    }
+    /// ammunition fits a weapon the character carries; forced ammunition gets the cheapest weapon it fits
+    fn ammo(&mut self) {
+        let fits = |ammo_area: &str| -> &'static [&'static str] {
+            match ammo_area {
+                "Ammo: Heavy Pistols & SMGs" => &["Heavy Pistols", "Submachine Guns"],
+                "Ammo: Light Pistols" => &["Light Pistols", "Hold-out Pistols", "Machine Pistols"],
+                "Ammo: Rifles" => &["Rifles", "Sniper Rifles"],
+                "Ammo: Shotguns" => &["Shotguns"],
+                "Ammo: Machine Guns" => &["Machine Guns"],
+                "Ammo: Assault Cannons" | "Ammo: Heavy & Vehicle Weapons" => &["Heavy & Vehicle Weapons"],
+                "Ammo: Darts & Special" => &["Special Weapons", "Tasers"],
+                _ => &[],
+            }
+        };
+        let mut i = 0;
+        while i < self.ch["gear"].len() {
+            let it = self.ch["gear"][i].clone();
+            let area = gear_data(it["name"].s())["area"].py();
+            let want = fits(&area);
+            if want.is_empty() || self.ch["gear"].l().iter().any(|x| want.contains(&gear_data(x["name"].s())["area"].s())) { i += 1; continue; }
+            if it["_forced"].truthy() {
+                let mut c: Vec<(f64, String)> = data().data["gear"].l().iter().filter(|g| want.contains(&g["area"].s()) && self.allow.ok(g["name"].s(), 0))
+                    .map(|g| (cost_of(g["name"].s(), 0), g["name"].py())).collect();
+                c.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal));
+                if let Some((_, w)) = c.first() { self.notes.push(format!("Added {w} to use {} in", it["name"].py())); let mut x = row(w, 0, 1); x.set("_forced", true); self.ch["gear"].push(x); }
+                else { self.problems.push(format!("Must include: no weapon allowed that fires {}", it["name"].py())); }
+                i += 1; continue;
+            }
+            self.notes.push(format!("Left out {}: no weapon it fits", it["name"].py()));
+            self.ch["gear"].lm().remove(i);
+        }
+    }
+    /// fitted rows right after their host (the engine takes the nearest host above with that name)
+    fn order_fitted(&mut self) {
+        let rows = self.ch["gear"].l().to_vec();
+        let names: Vec<String> = rows.iter().map(|x| x["name"].py()).collect();
+        let is_fitted = |x: &V| { let c = x["contents"].py(); !c.is_empty() && names.contains(&c) && rules::is_accessory(x) };
+        let mut out: Vec<V> = vec![];
+        for x in rows.iter().filter(|x| !is_fitted(x)) {
+            out.push(x.clone());
+            for y in rows.iter().filter(|y| is_fitted(y) && y["contents"].s() == x["name"].s()) { out.push(y.clone()); }
+        }
+        self.ch.set("gear", V::List(out));
+    }
+    fn gear_status(&self, r: &V, i: usize) -> String { r["gear"][i]["status"].py() }
+    /// put row i on host j (moved right after the host and what's fitted to it); returns the row's new index
+    fn fit(&mut self, i: usize, j: usize) -> usize {
+        let host = self.ch["gear"][j]["name"].py();
+        let mut it = self.ch["gear"].lm().remove(i);
+        it.set("contents", host.as_str());
+        let j = if j > i { j - 1 } else { j };
+        let mut k = j + 1;
+        while k < self.ch["gear"].len() && self.ch["gear"][k]["contents"].s() == host && rules::is_accessory(&self.ch["gear"][k]) { k += 1; }
+        self.ch["gear"].lm().insert(k, it);
+        k
+    }
+    /// every item that must run on or be fitted to something: onto a host it works on (existing first, else a bought one)
+    fn host_all(&mut self) {
+        let mut i = 0;
+        while i < self.ch["gear"].len() {
+            let it = self.ch["gear"][i].clone();
+            let kind = rules::acc_kind(it["name"].s());
+            let needs = matches!(kind.as_deref(), Some(rules::AGENT) | Some(rules::PROGRAM) | Some(rules::SKILLSOFT) | Some(rules::COMM_MOD)
+                | Some("Weapon Accessory") | Some("Vehicle Mod") | Some(rules::SENSOR_CAP));
+            let wants = needs || matches!(kind.as_deref(), Some(rules::CAPACITY));          // eye / ear mods go into their cybereyes / ears when there are some
+            let c = txt(&it["contents"]);
+            if kind.is_none() || it["capacity"].truthy() || (!c.is_empty() && self.ch["gear"].l().iter().any(|h| h["name"].s() == c)) || !wants { i += 1; continue; }
+            // a template "on" naming an item that isn't there: find a host like any other
+            if !c.is_empty() { self.ch["gear"][i].set("contents", ""); }
+            let forced = it["_forced"].truthy();
+            let on = txt(&it["_on"]);
+            if let Some(k) = self.host_existing(i, &on) { let _ = k; i += 1; continue; }
+            if (needs || forced) && self.host_new(i, &on) { i += 1; continue; }
+            if forced { self.problems.push(format!("Must include: nowhere to put {} ({})", it["name"].py(), if on.is_empty() { "no host it can run on".into() } else { format!("on {on}") })); i += 1; continue; }
+            if needs { self.notes.push(format!("Left out {}: nothing to run it on or fit it to", it["name"].py())); self.ch["gear"].lm().remove(i); continue; }
+            i += 1;
+        }
+    }
+    /// is row k (just fitted) fine, and its host?
+    fn fitted_ok(&self, k: usize) -> bool {
+        let r = self.compute();
+        let host = self.ch["gear"][k]["contents"].py();
+        status_ok(&r["gear"][k]["status"]) && (0..self.ch["gear"].len()).filter(|&h| self.ch["gear"][h]["name"].s() == host).all(|h| status_ok(&r["gear"][h]["status"]))
+    }
+    fn host_existing(&mut self, i: usize, on: &str) -> Option<usize> {
+        let it = self.ch["gear"][i].clone();
+        let snap = self.ch["gear"].clone();
+        for j in 0..self.ch["gear"].len() {
+            if j == i { continue; }
+            let h = self.ch["gear"][j].clone();
+            let hn = h["name"].py();
+            if !rules::is_host_for(&it, &h) || !rules::cap_fits(it["name"].s(), &hn) || !host_matches(on, &h) { continue; }
+            if it["name"].s() == "Autosoft" && gear_data(&hn)["cat"].s() == "Cyberdeck" { continue; }          // needs an Autosoft Host there
+            let k = self.fit(i, j);
+            if self.agent_box(k) && self.fitted_ok(k) { return Some(k); }
+            self.ch.set("gear", snap.clone());
+        }
+        None
+    }
+    /// an agent on a commlink needs an Agent Box hacked into it (Hack & Slash p.43): add one with the commlink's Device Rating
+    fn agent_box(&mut self, k: usize) -> bool {
+        if self.ch["gear"][k]["name"].s() != rules::AGENT { return true; }
+        let host = self.ch["gear"][k]["contents"].py();
+        if gear_data(&host)["cat"].s() != "Commlink" { return true; }
+        if self.ch["gear"].l().iter().any(|x| x["name"].s() == "Agent Box" && x["contents"].s() == host) { return true; }
+        let dr = rules::comm_stats(gear_data(&host)).0;
+        if dr < 1 || !self.allow.ok("Agent Box", dr) && !self.ch["gear"][k]["_forced"].truthy() { return false; }
+        let mut b = row("Agent Box", dr, 1);
+        b.set("contents", host.as_str());
+        if self.ch["gear"][k]["_forced"].truthy() { b.set("_forced", true); }
+        self.ch["gear"].lm().insert(k, b);
+        true
+    }
+    /// buy a host for row i: the cheapest item the options allow that row i works on (a skilljack / deck Rating high enough)
+    fn host_new(&mut self, i: usize, on: &str) -> bool {
+        let it = self.ch["gear"][i].clone();
+        let r_it = n(&it["rating"]).int();
+        let mut cands: Vec<(f64, String, i64)> = vec![];
+        for g in data().data["gear"].l() {
+            let nm = g["name"].py();
+            let (lo, hi) = (n(&g["rmin"]).int(), n(&g["rmax"]).int());
+            let rt = if hi > 0 { r_it.clamp(lo.max(1), hi) } else { 0 };
+            let h = row(&nm, rt, 1);
+            if !rules::is_host_for(&it, &h) || !rules::cap_fits(it["name"].s(), &nm) || !host_matches(on, &h) { continue; }
+            if it["name"].s() == "Autosoft" && g["cat"].s() == "Cyberdeck" { continue; }
+            if it["name"].s() == rules::AGENT && g["cat"].s() == "Commlink" && rules::comm_stats(g).0 < r_it { continue; }
+            if !self.allow.ok(&nm, rt) && !(on == nm) { continue; }
+            cands.push((cost_of(&nm, rt), nm, rt));
+        }
+        cands.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal).then(a.1.cmp(&b.1)));
+        let snap = self.ch["gear"].clone();
+        for (_, nm, rt) in cands.into_iter().take(12) {
+            let mut h = row(&nm, rt, 1);
+            h.set("_host", true);
+            if it["_forced"].truthy() { h.set("_forced", true); } else { h.set("_opt", true); }
+            self.ch["gear"].lm().insert(i, h);
+            let k = self.fit(i + 1, i);
+            if self.agent_box(k) && self.fitted_ok(k) {
+                self.notes.push(format!("Added {nm} to run {} on", it["name"].py()));
+                return true;
+            }
+            self.ch.set("gear", snap.clone());
+        }
+        false
+    }
+    /// programs marked to fill a host: as many as its program slots take, the kinds taking turns
+    fn fill_programs(&mut self) {
+        let fill: Vec<usize> = (0..self.ch["gear"].len()).filter(|&i| self.ch["gear"][i]["_fill"].truthy() && self.ch["gear"][i]["contents"].truthy()).collect();
+        for &i in &fill { self.ch["gear"][i].remove_key("_fill"); }
+        if fill.is_empty() { return; }
+        let mut active = fill.clone();
+        while !active.is_empty() {
+            let mut next = vec![];
+            for &i in &active {
+                let q = qty1(&self.ch["gear"][i]);
+                self.ch["gear"][i].set("qty", q + 1);
+                let r = self.compute();
+                if status_ok(&r["gear"][i]["status"]) && q + 1 <= 20 { next.push(i); }
+                else { self.ch["gear"][i].set("qty", if q > 1 { V::Int(q) } else { V::from("") }); }
+            }
+            active = next;
+        }
+    }
+    /// rows the engine still flags: left out (with what's fitted to them), unless they must be included
+    fn repair_gear(&mut self) {
+        for _ in 0..40 {
+            let r = self.compute();
+            let bad = (0..self.ch["gear"].len()).find(|&i| !status_ok(&r["gear"][i]["status"]) && !self.ch["gear"][i]["_forced"].truthy());
+            let Some(i) = bad else { break };
+            let it = self.ch["gear"][i].clone();
+            self.notes.push(format!("Left out {}: {}", it["name"].py(), self.gear_status(&r, i)));
+            self.remove_row(i);
+        }
+        let r = self.compute();
+        for i in 0..self.ch["gear"].len() {
+            if !status_ok(&r["gear"][i]["status"]) { self.problems.push(format!("Must include: {}: {}", self.ch["gear"][i]["name"].py(), self.gear_status(&r, i))); }
+        }
+    }
+    /// remove row i and the rows fitted to it
+    fn remove_row(&mut self, i: usize) {
+        let it = self.ch["gear"].lm().remove(i);
+        let nm = it["name"].py();
+        if self.ch["gear"].l().iter().any(|x| x["name"].s() == nm) { return; }          // another of the same name still hosts them
+        let fitted: Vec<usize> = (0..self.ch["gear"].len()).filter(|&k| self.ch["gear"][k]["contents"].s() == nm && rules::is_accessory(&self.ch["gear"][k])).collect();
+        for k in fitted.into_iter().rev() {
+            if self.ch["gear"][k]["_forced"].truthy() { self.ch["gear"][k].set("contents", ""); } else { self.ch["gear"].lm().remove(k); }
+        }
+    }
+    /// at least the Essence asked for: the most Essence-hungry ware goes first
+    fn essence_floor(&mut self) {
+        let floor = n(&self.o["ess_floor"]).num().max(0.01);
+        for _ in 0..20 {
+            let r = self.compute();
+            if n(&r["essence"]).num() >= floor { break; }
+            let worst = (0..self.ch["gear"].len()).filter(|&i| !self.ch["gear"][i]["_forced"].truthy())
+                .max_by(|&a, &b| n(&r["gear"][a]["ess"]).num().partial_cmp(&n(&r["gear"][b]["ess"]).num()).unwrap_or(std::cmp::Ordering::Equal));
+            match worst { Some(i) if n(&r["gear"][i]["ess"]).num() > 0.0 => { self.notes.push(format!("Left out {} (Essence)", self.ch["gear"][i]["name"].py())); self.remove_row(i); } _ => break }
+        }
+    }
+
+    // ------------------------------------------------------------------ Karma and nuyen
+    fn spend(&mut self) {
+        self.set_lifestyle();
+        // overspent Karma: drop what costs it (positive qualities, martial arts, specializations), never what must be included
+        for _ in 0..20 {
+            let r = self.compute();
+            if n(&r["karma"]["remaining"]).num() >= 0.0 { break; }
+            if let Some(i) = self.ch["positive"].l().iter().rposition(|q| !q["_forced"].truthy()) { let q = self.ch["positive"].lm().remove(i); self.notes.push(format!("Left out {} (Karma)", q["name"].py())); continue; }
+            if let Some(i) = self.ch["martial_arts"].l().iter().rposition(|q| !q["_forced"].truthy()) { self.ch["martial_arts"].lm().remove(i); continue; }
+            let sk: Vec<String> = self.ch["skills"].keys().into_iter().filter(|k| self.ch["skills"][k.as_str()]["spec"].truthy()).collect();
+            if let Some(k) = sk.last() { self.ch["skills"][k.as_str()].update(&d! {"spec" => "", "spec_paid" => ""}); continue; }
+            break;
+        }
+        // overspent nuyen: optional gear goes, the dearest first; then (if allowed) Karma turned into nuyen
+        for _ in 0..60 {
+            let r = self.compute();
+            if n(&r["nuyen"]["remaining"]).num() >= 0.0 { break; }
+            let hosts: Vec<String> = self.ch["gear"].l().iter().filter(|x| rules::is_accessory(x)).map(|x| txt(&x["contents"])).collect();
+            let opt = (0..self.ch["gear"].len()).filter(|&i| self.ch["gear"][i]["_opt"].truthy() && !self.ch["gear"][i]["_forced"].truthy()
+                    && !hosts.contains(&self.ch["gear"][i]["name"].py()))
+                .max_by(|&a, &b| n(&r["gear"][a]["total"]).num().partial_cmp(&n(&r["gear"][b]["total"]).num()).unwrap_or(std::cmp::Ordering::Equal));
+            match opt { Some(i) => { self.notes.push(format!("Left out {} (nuyen)", self.ch["gear"][i]["name"].py())); self.remove_row(i); } None => break }
+        }
+        if self.o["convert"].truthy() {
+            let r = self.compute();
+            let short = -n(&r["nuyen"]["remaining"]).num();
+            if short > 0.0 {
+                let rate = n(&r.get_or("karma_nuyen_rate", V::Int(2000))).num().max(1.0);
+                let k = (short / rate).ceil() as i64;
+                if (k as f64) <= n(&r["karma"]["remaining"]).num() { self.ch.set("karma_to_nuyen", k); self.notes.push(format!("{k} Karma turned into nuyen")); }
+            }
+        }
+        self.spend_karma();
+        self.spend_nuyen();
+    }
+    /// the lifestyle level asked for (or the archetype's) for one month
+    fn set_lifestyle(&mut self) {
+        let want = self.o["life"].s();
+        let life = if want.is_empty() || want == "Fits the archetype" { self.a["life"].py() } else {
+            data().data["lifestyles"].l().iter().find(|l| l["name"].s().starts_with(want)).map(|l| l["name"].py()).unwrap_or_else(|| self.a["life"].py())
+        };
+        self.ch.set("lifestyle", life.as_str());
+        self.ch.set("months", 1);
+    }
+    /// spare Karma (above 5, the most carried into play, Core p.66): skill and / or attribute ranks, cheapest first
+    fn spend_karma(&mut self) {
+        let how = self.o["karma"].s().to_string();
+        if how.starts_with("Positive quality") {
+            let r = self.compute();
+            let left = n(&r["karma"]["remaining"]).num();
+            let mt = self.magic_type();
+            let mut pool: Vec<String> = strs(&self.a["pos"]);
+            pool.extend(["Guts", "High Pain Tolerance", "Quick Healer", "Analytical Mind", "Toughness"].map(String::from));
+            for nm in pool {
+                let q = &data().quality[nm.as_str()];
+                if !q.is_dict() || self.ch["positive"].l().iter().any(|x| x["name"].s() == nm) || rules::qual_needs_unmet(&nm, &mt).is_some() || data().data["qual_detail"].has(&nm) { continue; }
+                if n(&q["karma"]).num() <= left - 5.0 && self.ch["positive"].len() + self.ch["negative"].len() < 6 {
+                    self.ch["positive"].push(d! {"name" => nm.as_str(), "detail" => "", "level" => "", "override" => ""});
+                    if bad_checks(&self.compute()).iter().any(|c| c.starts_with("Quality") || c.starts_with("Net quality")) { self.ch["positive"].lm().pop(); } else { break; }
+                }
+            }
+        }
+        let skills_first = !how.starts_with("Attributes");
+        let attrs_too = how != "Skills" && !how.starts_with("Positive");
+        let attrs_only = how == "Attributes";
+        for _ in 0..60 {
+            let r = self.compute();
+            let left = n(&r["karma"]["remaining"]).num();
+            if left <= 5.0 { break; }
+            let mut cands: Vec<(i64, i64, String, String)> = vec![];          // (cost, order, section, name)
+            if !attrs_only {
+                let six = n(&r["skills_at_max"]).int() > 0;
+                let listed: Vec<String> = self.a["skills"].l().iter().map(|x| x[0].py()).collect();
+                for (o_, nm) in data().skills.l().iter().map(|x| x["name"].py()).enumerate() {
+                    if !self.skill_ok(&nm) { continue; }
+                    let rank = n(&r["skills"][nm.as_str()]["rank"]).int();
+                    if rank >= 6 || (rank >= 5 && six) { continue; }
+                    let ord = listed.iter().position(|x| *x == nm).map(|p| p as i64).unwrap_or(50 + o_ as i64);
+                    if (5 * (rank + 1)) as f64 > left { continue; }
+                    if rank == 0 && ord >= 50 && cands.iter().any(|c| c.2 == "skills" && c.1 < 50) { continue; }
+                    cands.push((5 * (rank + 1), if skills_first { ord } else { ord + 100 }, "skills".into(), nm));
+                }
+            }
+            if attrs_too || attrs_only {
+                let at_max = n(&r["attrs_at_max"]).int() > 0;
+                for (o_, a) in data().attrs.iter().enumerate() {
+                    let x = &r["attrs"][a.as_str()];
+                    let rt = n(&x["rating"]).int();
+                    let cap = n(&x["eff_max"]).int() - if at_max { 1 } else { 0 };
+                    if rt >= cap { continue; }
+                    cands.push((5 * (rt + 1), if skills_first { 100 + o_ as i64 } else { o_ as i64 }, "attributes".into(), a.clone()));
+                }
+            }
+            // affordable, preferring the archetype's order; cheapest among the first few keeps ranks spread
+            cands.retain(|c| (c.0 as f64) <= left);
+            if cands.is_empty() { break; }
+            cands.sort_by_key(|c| (c.1, c.0));
+            let pick = cands.iter().take(4).min_by_key(|c| c.0).unwrap().clone();
+            let before = self.ch.clone();
+            self.inc(&pick.2, &pick.3, "karma");
+            let r2 = self.compute();
+            if n(&r2["karma"]["remaining"]).num() < 0.0 || bad_checks(&r2).len() > bad_checks(&r).len() { self.ch = before; break; }
+        }
+    }
+    /// spare nuyen (above 5,000¥, the most carried into play, Core p.68): lifestyle months, a better lifestyle or more gear
+    fn spend_nuyen(&mut self) {
+        let how = self.o["nuyen"].s().to_string();
+        if how == "More gear" { self.more_gear(); }
+        let max_m = n(&self.o["months"]).int().clamp(1, 12);
+        let lifes: Vec<(String, f64)> = data().data["lifestyles"].l().iter().map(|l| (l["name"].py(), n(&l["cost"]).num())).collect();
+        let i0 = lifes.iter().position(|l| l.0 == self.ch["lifestyle"].s()).unwrap_or(0);
+        // what's left before the lifestyle is paid
+        let left = { let mut c = self.ch.clone(); c.set("months", 0); n(&rules::compute(&c)["nuyen"]["remaining"]).num() };
+        let fits = |cost: f64, m: i64| { let x = left - cost * m as f64; (0.0..=5000.0).contains(&x) };
+        let mut tries: Vec<(usize, i64)> = vec![];
+        if how == "Better lifestyle" {
+            // the best lifestyle that some months of fit, within the months asked for
+            for li in (i0..lifes.len()).rev() { for m in 1..=max_m { tries.push((li, m)); } }
+        } else {
+            // months of the chosen lifestyle first, then better ones, within the months asked for
+            for li in i0..lifes.len() { for m in 1..=max_m { tries.push((li, m)); } }
+        }
+        // then anything that fits: up to a year, or a cheaper lifestyle when the chosen one can't be paid
+        for li in i0..lifes.len() { for m in 1..=12 { tries.push((li, m)); } }
+        for li in (0..i0).rev() { for m in 1..=12 { tries.push((li, m)); } }
+        if let Some((li, m)) = tries.into_iter().find(|(li, m)| fits(lifes[*li].1, *m)) {
+            self.ch.set("lifestyle", lifes[li].0.as_str());
+            self.ch.set("months", m);
+            return;
+        }
+        let over = n(&self.compute()["nuyen"]["remaining"]).num();
+        if over > 5000.0 { self.notes.push(format!("{}¥ more than can be carried into play", rules::fmt_num(&V::Float(over - 5000.0)))); }
+    }
+    /// spare money on the archetype's extras, then better ware grades (alphaware when allowed), each while it leaves money
+    fn more_gear(&mut self) {
+        let extras: Vec<V> = self.a["extras"].l().to_vec();
+        for e in extras {
+            let Some(nm) = self.pick_name(&e) else { continue };
+            if self.ch["gear"].l().iter().any(|x| x["name"].s() == nm) { continue; }
+            let left = n(&self.compute()["nuyen"]["remaining"]).num();
+            if left - cost_of(&nm, n(&e["r"]).int()) < 5000.0 { continue; }
+            let mut x = row(&nm, n(&e["r"]).int(), 1); x.set("_opt", true);
+            self.ch["gear"].push(x);
+            let r = self.compute();
+            if !status_ok(&r["gear"][self.ch["gear"].len() - 1]["status"]) { self.ch["gear"].lm().pop(); }
+        }
+        if self.o["alpha"].truthy() {
+            for i in 0..self.ch["gear"].len() {
+                if !rules::WARE_CATS.contains(&gear_data(self.ch["gear"][i]["name"].s())["cat"].s()) || rules::is_accessory(&self.ch["gear"][i]) { continue; }
+                let before = self.ch["gear"][i].clone();
+                self.ch["gear"][i].set("grade", "Alphaware");
+                let r = self.compute();
+                if n(&r["nuyen"]["remaining"]).num() < 5000.0 || !status_ok(&r["gear"][i]["status"]) { self.ch["gear"][i] = before; }
+            }
+        }
+    }
+}

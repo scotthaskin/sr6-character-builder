@@ -1,7 +1,9 @@
 //! Generate Character page (user's request, Dec 2026): random characters that are legal and make sense, built from an
-//! archetype. First step: choosing the archetype (dropdown or random), the character's name, concept, metatype, magic type and
-//! creation method (the Identity page's fields and Random buttons, pages::identity_rows); the page shows the settings
-//! of the open character that generation follows (the game master's rulings and optional rules, prime runner).
+//! archetype by gen.rs. The page: the archetype (dropdown or random), the character's name, concept, metatype, magic type and
+//! creation method (the Identity page's fields and Random buttons, pages::identity_rows) with "Keep" boxes, how spare Karma and
+//! nuyen are spent, gear and augmentation, qualities and contacts, books, things that must be included (gear with what it runs
+//! on, qualities, skill ranks, spells, powers, forms, martial arts, contacts), the seed, and Generate (into the open character,
+//! with Undo) or a batch saved to a folder. The settings of the open character that generation follows are shown too.
 use super::*;
 use super::ui::*;
 use crate::rules;
@@ -41,27 +43,157 @@ pub fn random_below(n: usize) -> usize {
     (z % n.max(1) as u64) as usize
 }
 
+/// the Generate page's choices: the app setting (gen.rs default_opts() filled in for anything missing)
+pub fn opts(app: &mut App) -> &mut V {
+    if !app.settings.gen.is_dict() { app.settings.gen = super::gen::default_opts(); }
+    for (k, v) in super::gen::default_opts().d().unwrap() { if !app.settings.gen.has(k) { app.settings.gen.set(k, v.clone()); } }
+    &mut app.settings.gen
+}
+fn strs_of(a: &[&str]) -> Vec<String> { a.iter().map(|x| x.to_string()).collect() }
+thread_local! {
+    /// every gear name A-Z (the Must include table's suggestions)
+    static GEAR_NAMES: std::rc::Rc<Vec<String>> = {
+        let mut v: Vec<String> = rules::data().data["gear"].l().iter().map(|g| g["name"].py()).collect();
+        v.sort_by_key(|x| x.to_lowercase()); v.dedup(); std::rc::Rc::new(v)
+    };
+}
+/// the names offered for a Must include row of this kind
+fn force_names(kind: &str) -> Vec<String> {
+    let dt = rules::data();
+    let from = |k: &str| { let mut v: Vec<String> = dt.data[k].l().iter().map(|x| x["name"].py()).collect(); v.sort_by_key(|x| x.to_lowercase()); v };
+    match kind {
+        "Gear" => GEAR_NAMES.with(|g| g.to_vec()),
+        "Quality" => from("qualities"),
+        "Skill" => dt.skills.l().iter().map(|x| x["name"].py()).collect(),
+        "Spell" => from("spells"),
+        "Adept power" => from("powers"),
+        "Complex form" => from("forms"),
+        "Martial art" => from("martial_arts"),
+        "Contact" => strs_of(&super::pages::CONTACT_ROLES),
+        _ => vec![],
+    }
+}
+/// a new seed from the clock-seeded generator
+fn new_seed() -> u64 { (0..4).fold(0u64, |a, _| (a << 16) | random_below(65536) as u64) }
+/// the seed to use: the one typed, or a new one
+fn seed_of(o: &V) -> u64 {
+    let t = o["seed"].py();
+    let t = t.trim();
+    if t.is_empty() || o["seed"].blank() { return new_seed(); }
+    t.parse::<u64>().unwrap_or_else(|_| t.bytes().fold(1469598103934665603u64, |h, b| (h ^ b as u64).wrapping_mul(1099511628211)))
+}
+/// the options with the page's archetype in them
+fn run_opts(app: &mut App) -> V {
+    let arch = app.st.gen_arch.map(|i| i as i64).unwrap_or(-1);
+    let mut o = opts(app).clone();
+    o.set("arch", arch);
+    o
+}
+
 pub fn page(app: &mut App, ui: &mut Ui) {
     ui.heading("Generate Character");
-    ui.colored("Experimental (Interface > Experimental features): in progress, nothing is generated yet.", 0x9a6700, false);
-    ui.hint("Makes a random character that's legal and fits its archetype.");
-    let labels: Vec<String> = (0..ARCHETYPES.len()).map(label).collect();
+    ui.colored("Experimental (Interface > Experimental features): still being worked on; check the character it makes.", 0x9a6700, false);
+    ui.hint("Makes a random character that's legal and fits its archetype: priorities, attributes, skills, qualities, contacts, magic \
+             and gear, checked with the same rules as the other pages. Gear is made usable: programs and agents run on a deck, commlink \
+             or RCC with room for them, accessories and eye mods are fitted, ammunition fits a weapon the character has.");
+    let mut labels: Vec<String> = vec!["Any (random)".into()];
+    labels.extend((0..ARCHETYPES.len()).map(label));
     ui.group(|ui| {
         ui.strong("Archetype");
         ui.horizontal(|ui| {
-            let cur = app.st.gen_arch.map(label).unwrap_or_default();
+            let cur = app.st.gen_arch.map(label).unwrap_or_else(|| labels[0].clone());
             if let Some(x) = ui.dropdown(&cur, std::rc::Rc::new(labels.clone()), 340.0, false) {
-                app.st.gen_arch = labels.iter().position(|l| *l == x);
+                app.st.gen_arch = labels.iter().position(|l| *l == x).and_then(|p| p.checked_sub(1));
             }
             if ui.button("Random").tip("Pick an archetype at random").clicked() { app.st.gen_arch = Some(random_below(ARCHETYPES.len())); }
         });
-        ui.hint("The first 16 are the books' sample characters (Core Rulebook p.80-90, Smooth Operations p.98-106); the rest are our own.");
+        ui.hint("The first 16 are the books' sample characters (Core Rulebook p.80-90, Smooth Operations p.98-106); the rest are our own. \
+                 \"Any\" picks one each time (one of the kept Magic type's, if it's kept).");
     });
     // the character's identity (the same fields and Random buttons as on Identity & Priorities; the creation method is the character's)
     ui.group(|ui| {
         ui.strong("Character");
+        let before: Vec<String> = ["name", "concept", "metatype", "magic_type"].iter().map(|k| app.ch[*k].py()).collect();
         ui.grid(false, |ui| super::pages::identity_rows(app, ui, true));
+        // a field changed here is kept when generating
+        for (k, key) in ["name", "concept", "metatype", "magic_type"].iter().zip(["name", "concept", "metatype", "magic"]) {
+            let b = &before[["name", "concept", "metatype", "magic_type"].iter().position(|x| x == k).unwrap()];
+            if app.ch[*k].py() != *b && app.ch[*k].truthy() { opts(app)["keep"].set(key, true); }
+        }
+        ui.horizontal(|ui| {
+            ui.label("Keep when generating:");
+            let o = opts(app);
+            for (key, lab) in [("name", "Name"), ("concept", "Concept / role"), ("metatype", "Metatype"), ("magic", "Magic / Resonance type")] {
+                check(ui, &mut o["keep"][key], lab);
+                ui.tip_last("Ticked: the character's own (above) is used. Not ticked: one that fits the archetype is picked each time. Changing it above ticks it.");
+            }
+        });
+        ui.hint("Creation method: Priority or Sum-to-Ten (Point Buy and Life Path aren't generated yet: Priority is used).");
     });
+    let o = opts(app);
+    ui.group(|ui| {
+        ui.strong("Spending");
+        ui.grid(false, |ui| {
+            ui.label("Skills"); combo(ui, "gfocus", &mut o["focus"], &strs_of(&super::gen::FOCUS), 200.0);
+            ui.tip_last("Specialist: one skill at 6, the archetype's key skills high. Balanced: none above 5. Generalist: more skills, none above 4."); ui.end_row();
+            ui.label("Spare Karma on"); combo(ui, "gkarma", &mut o["karma"], &strs_of(&super::gen::KARMA_USE), 260.0);
+            ui.tip_last("Karma left after creation's costs, down to at most 5 (the most carried into play, Core p.66)"); ui.end_row();
+            ui.label("Spare nuyen on"); combo(ui, "gnuyen", &mut o["nuyen"], &strs_of(&super::gen::NUYEN_USE), 260.0);
+            ui.tip_last("Nuyen left after the gear, down to at most 5,000¥ (the most carried into play, Core p.68). More gear: the archetype's extras and, if allowed, alphaware."); ui.end_row();
+            ui.label("Lifestyle"); combo(ui, "glife", &mut o["life"], &strs_of(&super::gen::LIFE_LEVELS), 200.0); ui.end_row();
+            ui.label("Months prepaid, at most"); int(ui, &mut o["months"], 1, 12, false);
+            ui.tip_last("Only exceeded (up to a year) when the money can't be spent any other way"); ui.end_row();
+            ui.label(""); check(ui, &mut o["convert"], "Turn Karma into nuyen when the gear needs it (Core p.66)"); ui.end_row();
+        });
+    });
+    ui.group(|ui| {
+        ui.strong("Gear and augmentation");
+        ui.grid(false, |ui| {
+            ui.label("Augmentation"); combo(ui, "gaug", &mut o["aug"], &strs_of(&super::gen::AUG_LEVELS), 160.0);
+            ui.tip_last("None: no cyberware or bioware. Light: half the archetype's. Heavy: some more."); ui.end_row();
+            ui.label("Essence at least"); int(ui, &mut o["ess_floor"], 0, 6, false);
+            ui.tip_last("Ware is left out, the most Essence first, until the Essence is at least this"); ui.end_row();
+            ui.label(""); check(ui, &mut o["alpha"], "Alphaware allowed (with spare nuyen on More gear)"); ui.end_row();
+            ui.label("Weapons"); combo(ui, "gweap", &mut o["weapons"], &strs_of(&super::gen::WEAPON_LEVELS), 160.0);
+            ui.tip_last("Light: only the first weapon. Heavy: one more for the character's combat skill."); ui.end_row();
+            ui.label("Always include");
+            ui.horizontal(|ui| { check(ui, &mut o["sin"], "Fake SIN and licenses"); check(ui, &mut o["commlink"], "Commlink"); check(ui, &mut o["medkit"], "Medkit"); }); ui.end_row();
+            ui.label("Leave out");
+            ui.horizontal(|ui| { check(ui, &mut o["no_illegal"], "Illegal items (I)"); check(ui, &mut o["no_license"], "Items needing a license (L)"); });
+            ui.tip_last("The fake SIN and licenses are illegal but still included when ticked above"); ui.end_row();
+        });
+    });
+    ui.group(|ui| {
+        ui.strong("Qualities and contacts");
+        ui.grid(false, |ui| {
+            ui.label("Qualities"); combo(ui, "gq", &mut o["quals"], &strs_of(&super::gen::QUAL_LEVELS), 160.0);
+            ui.tip_last("Few: one positive and one negative (and a SIN). Several: two of each."); ui.end_row();
+            ui.label(""); check(ui, &mut o["negative"], "Negative qualities allowed"); ui.end_row();
+            ui.label("Contacts"); int(ui, &mut o["contacts"], 1, 12, false);
+            ui.tip_last("More are added when Charisma x 6 contact points need them (each rating is at most Charisma, Core p.67)"); ui.end_row();
+            ui.label("Contact points"); combo(ui, "gspread", &mut o["spread"], &strs_of(&super::gen::SPREADS), 160.0);
+            ui.tip_last("Few strong: the first contacts get the most. Even: shared out. Many weak: two more contacts."); ui.end_row();
+        });
+    });
+    // books: the gear and the hosts bought for it come only from the ones ticked
+    ui.group(|ui| {
+        ui.strong("Books");
+        ui.hint("Gear (and anything bought to run it on) comes only from the books ticked. The Core Rulebook is always used.");
+        let mut srcs: Vec<String> = rules::data().data["gear"].l().iter().map(|g| g["src"].py()).collect();
+        srcs.sort(); srcs.dedup();
+        srcs.retain(|x| x != "Core (HK)");          // always used: most of every archetype's gear
+        ui.horizontal(|ui| {
+            for src in srcs {
+                let mut on = V::Bool(!o["books_off"].l().iter().any(|x| x.s() == src));
+                if check(ui, &mut on, &src) {
+                    let mut off: Vec<V> = o["books_off"].l().iter().filter(|x| x.s() != src).cloned().collect();
+                    if !on.truthy() { off.push(V::from(src.as_str())); }
+                    o.set("books_off", V::List(off));
+                }
+            }
+        });
+    });
+    force_table(app, ui);
     // what generation follows: the open character's settings
     let ch = &app.ch;
     let prime = ch["prime"].truthy();
@@ -76,7 +208,120 @@ pub fn page(app: &mut App, ui: &mut Ui) {
         ui.label(format!("Shields counting toward Defense Rating: {}", rules::shield_max(ch)));
         ui.label(format!("Optional rules on: {}", if on.is_empty() { "none".into() } else { format!("{} ({})", on.len(), on.join(", ")) }));
     });
-    ui.horizontal(|ui| {
-        let _ = ui.button_e(false, "Generate character").tip("Not built yet: the next step");
+    ui.group(|ui| {
+        ui.strong("Generate");
+        let o = opts(app);
+        ui.horizontal(|ui| {
+            ui.label("Seed");
+            text(ui, &mut o["seed"], "blank = a new one each time", 200.0);
+            ui.tip_last("The same seed and choices make the same character again");
+        });
+        ui.horizontal(|ui| {
+            if ui.button("Generate character").tip("Replaces the open character's build with a generated one (Undo generation puts it back)").clicked() { generate_one(app); }
+            if app.st.gen_prev.is_some() && ui.button("Undo generation").tip("Back to the character open before").clicked() {
+                if let Some((ch, path, dirty)) = app.st.gen_prev.take() { app.ch = ch; app.path = path; app.dirty = dirty; app.recompute(); app.st.gen_report.clear(); }
+            }
+            let o = opts(app);
+            ui.label("  or");
+            int(ui, &mut o["batch"], 1, 100, false);
+            let nb = n_of(&o["batch"]);
+            if ui.button(&format!("Generate {nb} to a folder…")).tip("Saves each as \"Archetype - Name.sr6\" in a folder you choose; the open character isn't changed").clicked() { generate_batch(app, nb); }
+        });
+        for line in app.st.gen_report.clone() {
+            if let Some(t) = line.strip_prefix('!') { ui.colored(t, 0xb00020, false); } else if let Some(t) = line.strip_prefix('+') { ui.colored(t, 0x1a7f37, true); } else { ui.hint(&line); }
+        }
     });
+}
+fn n_of(v: &V) -> i64 { if v.is_num() { v.int().clamp(1, 100) } else { 1 } }
+
+/// the Must include table: gear (with its Rating, quantity and what it runs on), qualities, skill ranks, spells, powers, forms,
+/// martial arts, contacts
+fn force_table(app: &mut App, ui: &mut Ui) {
+    let o = opts(app);
+    ui.group(|ui| {
+        ui.strong("Must include");
+        ui.hint("Things the character must have. Gear goes on something it works on: e.g. an Agent, Rating 4, on a Commlink gets a commlink \
+                 with Device Rating 4 or more and the Agent Box it needs; a program gets a deck or RCC with a free slot; a skillsoft a \
+                 skilljack. \"On\" can also name an item (it's bought if the character has none). Rating: the item's Rating, a skill's \
+                 minimum rank, a quality's or power's level, a contact's Connection.");
+        let mut del = None;
+        if o["force"].len() > 0 {
+            ui.grid(true, |ui| {
+                for h in ["Kind", "Name", "Rating", "Qty", "On", "Detail", ""] { ui.strong(h); }
+                ui.end_row();
+                for i in 0..o["force"].len() {
+                    let f = &mut o["force"][i];
+                    let kind = f["kind"].py();
+                    if combo(ui, ("gfk", i), &mut f["kind"], &strs_of(&super::gen::FORCE_KINDS), 130.0) { f.set("name", ""); f.set("on", ""); }
+                    let names = force_names(&kind);
+                    combo_edit(ui, ("gfn", i), &mut f["name"], &names, 280.0);
+                    let nm = f["name"].py();
+                    let g = &rules::data().gear[nm.as_str()];
+                    let (lo, hi) = match kind.as_str() {
+                        "Gear" => (rules::n(&g["rmin"]).int(), rules::n(&g["rmax"]).int()),
+                        "Skill" => (1, 6), "Quality" | "Adept power" => (0, 6), "Contact" => (1, 12), _ => (0, 0),
+                    };
+                    ui.enabled(hi > 0, |ui| { int(ui, &mut f["rating"], lo, hi.max(lo), true); });
+                    ui.enabled(kind == "Gear", |ui| { int(ui, &mut f["qty"], 1, 99, false); });
+                    let hosts = if kind == "Gear" { super::gen::host_choices(&nm) } else { vec![] };
+                    ui.enabled(hosts.len() > 1, |ui| { combo_edit(ui, ("gfo", i), &mut f["on"], &hosts, 200.0); });
+                    ui.tip_last("What it runs on or is fitted to: a kind, or an item's name (Any: whatever works)");
+                    text(ui, &mut f["detail"], match kind.as_str() { "Gear" => "label", "Quality" | "Adept power" => "detail", _ => "" }, 140.0);
+                    if ui.button(X).tip("Remove").clicked() { del = Some(i); }
+                    ui.end_row();
+                }
+            });
+        }
+        if let Some(i) = del { o["force"].lm().remove(i); }
+        if ui.button("Add a must-include row").clicked() {
+            o["force"].push(crate::d! {"kind" => "Gear", "name" => "", "rating" => "", "qty" => 1, "on" => "Any", "detail" => ""});
+        }
+    });
+}
+
+/// generate into the open character (the one before is kept for Undo generation)
+pub fn generate_one(app: &mut App) {
+    let o = run_opts(app);
+    let seed = seed_of(&o);
+    let out = super::gen::generate(&app.ch, &o, seed);
+    app.st.gen_prev = Some((app.ch.clone(), app.path.clone(), app.dirty));
+    app.st.gen_report = report(&out, seed);
+    app.ch = out.ch;
+    app.path = None;
+    app.dirty = true;
+    app.st.name_hist.clear();
+    app.st.contact_name_hist.clear();
+    app.recompute();
+    app.settings.save();
+}
+fn report(out: &super::gen::GenOut, seed: u64) -> Vec<String> {
+    let mut v = vec![];
+    if out.problems.is_empty() { v.push(format!("+{} ({}) is legal. Seed {seed}.", out.ch["name"].py(), out.ch["concept"].py())); }
+    else { v.push(format!("!{} ({}) isn't legal yet (seed {seed}):", out.ch["name"].py(), out.ch["concept"].py())); for p in &out.problems { v.push(format!("!  {p}")); } }
+    for x in &out.notes { v.push(x.clone()); }
+    v
+}
+/// generate `nb` characters (seeds one after another) and save each in a folder
+pub fn generate_batch(app: &mut App, nb: i64) {
+    let Some(dir) = app.files.as_ref().and_then(|f| f.pick_dir(&app.start_dir())) else { return; };
+    let o = run_opts(app);
+    let seed = seed_of(&o);
+    let (mut ok, mut bad) = (0, vec![]);
+    for k in 0..nb {
+        let out = super::gen::generate(&app.ch, &o, seed.wrapping_add(k as u64));
+        let base = format!("{} - {}", out.ch["concept"].py(), out.ch["name"].py()).replace(['/', '\\', ':'], "-");
+        let mut p = std::path::Path::new(&dir).join(format!("{base}.sr6"));
+        let mut c = 2;
+        while p.exists() { p = std::path::Path::new(&dir).join(format!("{base} ({c}).sr6")); c += 1; }
+        let ps = p.to_string_lossy().to_string();
+        match rules::save(&out.ch, &ps, APP_VERSION) {
+            Ok(()) => { if out.problems.is_empty() { ok += 1; } else { bad.push(format!("!  {base}: {}", out.problems.join("; "))); } }
+            Err(e) => bad.push(format!("!  Couldn't save {ps}: {e}")),
+        }
+    }
+    let mut rep = vec![format!("+{ok} of {nb} legal characters saved in {dir} (seeds {seed} to {}).", seed.wrapping_add(nb as u64 - 1))];
+    if !bad.is_empty() { rep.push("!Not legal yet:".into()); rep.extend(bad); }
+    app.st.gen_report = rep;
+    app.settings.lastdir = dir;
+    app.settings.save();
 }

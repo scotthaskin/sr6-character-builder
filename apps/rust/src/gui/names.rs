@@ -294,13 +294,14 @@ pub fn is_book_handle(name: &str) -> bool { HANDLE_HASHES.binary_search(&handle_
 /// A random runner name: one word (40%) or two words from any categories (60%); two short words (6 letters or fewer, no
 /// space) are joined into one ("Clang" + "Raven" = "Clangraven"), others stay two words; never a book character's handle,
 /// never one of `avoid` (case ignored).
-pub fn random_name(avoid: &[String]) -> String {
-    use super::generate::random_below as rb;
-    let pick = || -> &'static str { let (_, ws) = CATEGORIES[rb(CATEGORIES.len())]; ws[rb(ws.len())] };
+pub fn random_name(avoid: &[String]) -> String { random_name_with(&mut super::generate::random_below, avoid) }
+/// the same with the caller's random numbers (`rb(n)` = a number below n), so a seeded character gets the same name again
+pub fn random_name_with(rb: &mut dyn FnMut(usize) -> usize, avoid: &[String]) -> String {
+    fn pick(rb: &mut dyn FnMut(usize) -> usize) -> &'static str { let (_, ws) = CATEGORIES[rb(CATEGORIES.len())]; ws[rb(ws.len())] }
     for _ in 0..200 {
-        let x = pick();
+        let x = pick(rb);
         let n = if rb(10) < 4 { x.to_string() } else {
-            let y = pick();
+            let y = pick(rb);
             if y == x { continue; }
             if !x.contains(' ') && !y.contains(' ') && x.len() <= 6 && y.len() <= 6 { format!("{x}{}", y.to_lowercase()) } else { format!("{x} {y}") }
         };

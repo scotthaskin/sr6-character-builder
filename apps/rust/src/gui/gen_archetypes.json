@@ -1,0 +1,5510 @@
+[
+ {
+  "name": "Adept",
+  "magic": "Adept",
+  "meta": [
+   "Human",
+   "Ork",
+   "Elf"
+  ],
+  "prio": {
+   "attributes": "B",
+   "metatype": "D",
+   "skills": "A",
+   "magic": "C",
+   "resources": "E"
+  },
+  "attrs": {
+   "Agility": 6,
+   "Reaction": 5,
+   "Body": 4,
+   "Strength": 4,
+   "Intuition": 4,
+   "Willpower": 3,
+   "Logic": 2,
+   "Charisma": 2
+  },
+  "edge": 3,
+  "skills": [
+   [
+    "Close Combat",
+    6
+   ],
+   [
+    "Athletics",
+    5
+   ],
+   [
+    "Stealth",
+    5
+   ],
+   [
+    "Perception",
+    5
+   ],
+   [
+    "Firearms",
+    4
+   ],
+   [
+    "Influence",
+    2
+   ]
+  ],
+  "specs": {
+   "Close Combat": "Unarmed"
+  },
+  "know": [
+   "Martial Arts Styles",
+   "Street Gangs",
+   "Dojos"
+  ],
+  "langs": [],
+  "pos": [
+   "Catlike"
+  ],
+  "neg": [
+   "Insomnia"
+  ],
+  "detail": {},
+  "levels": {},
+  "contacts": [
+   "Dojo master",
+   "Fixer",
+   "Street doc"
+  ],
+  "gear": [
+   {
+    "n": "Armor jacket"
+   },
+   {
+    "n": "Sony Emperor"
+   },
+   {
+    "n": "Medkit",
+    "r": 2
+   },
+   {
+    "n": [
+     "Katana",
+     "Sword",
+     "Staff"
+    ]
+   },
+   {
+    "n": "Ares Light Fire 70"
+   }
+  ],
+  "licenses": [
+   "Concealed carry"
+  ],
+  "martial": [],
+  "magic_data": {
+   "tradition": [],
+   "spells": [],
+   "powers": [
+    [
+     "Improved Reflexes",
+     1,
+     ""
+    ],
+    [
+     "Killing Hands",
+     "",
+     ""
+    ],
+    [
+     "Combat Sense",
+     1,
+     ""
+    ],
+    [
+     "Mystic Armor",
+     1,
+     ""
+    ],
+    [
+     "Wall Running",
+     "",
+     ""
+    ],
+    [
+     "Critical Strike",
+     1,
+     ""
+    ],
+    [
+     "Danger Sense",
+     "",
+     ""
+    ],
+    [
+     "Improved Sense",
+     "",
+     "Hearing"
+    ],
+    [
+     "Traceless Walk",
+     "",
+     ""
+    ],
+    [
+     "Pain Resistance",
+     1,
+     ""
+    ]
+   ]
+  },
+  "life": "Low (10 LP)",
+  "extras": [
+   {
+    "n": "Medkit supplies"
+   },
+   {
+    "n": "Trauma patch"
+   },
+   {
+    "n": "Survival kit"
+   },
+   {
+    "n": "Binoculars (capacity 3)"
+   },
+   {
+    "n": "Flashlight"
+   },
+   {
+    "n": "Lined coat"
+   },
+   {
+    "n": "Grapple gun"
+   },
+   {
+    "n": "Tool kit"
+   },
+   {
+    "n": "Lockpick set"
+   }
+  ]
+ },
+ {
+  "name": "Combat Mage",
+  "magic": "Full Magician",
+  "meta": [
+   "Human",
+   "Elf",
+   "Ork"
+  ],
+  "prio": {
+   "attributes": "B",
+   "metatype": "D",
+   "skills": "C",
+   "magic": "A",
+   "resources": "E"
+  },
+  "attrs": {
+   "Willpower": 5,
+   "Logic": 5,
+   "Intuition": 4,
+   "Body": 3,
+   "Agility": 3,
+   "Reaction": 3,
+   "Charisma": 2,
+   "Strength": 2
+  },
+  "edge": 3,
+  "skills": [
+   [
+    "Sorcery",
+    6
+   ],
+   [
+    "Conjuring",
+    4
+   ],
+   [
+    "Perception",
+    3
+   ],
+   [
+    "Astral",
+    3
+   ],
+   [
+    "Firearms",
+    2
+   ],
+   [
+    "Athletics",
+    2
+   ]
+  ],
+  "specs": {
+   "Sorcery": "Spellcasting"
+  },
+  "know": [
+   "Arcana",
+   "Magical Threats",
+   "Spirits"
+  ],
+  "langs": [],
+  "pos": [
+   "Focused Concentration"
+  ],
+  "neg": [
+   "Insomnia"
+  ],
+  "detail": {},
+  "levels": {},
+  "contacts": [
+   "Talismonger",
+   "Fixer",
+   "Street doc"
+  ],
+  "gear": [
+   {
+    "n": "Armor jacket"
+   },
+   {
+    "n": "Erika Elite"
+   },
+   {
+    "n": "Medkit",
+    "r": 2
+   },
+   {
+    "n": [
+     "Ares Light Fire 70",
+     "Colt America L36"
+    ]
+   }
+  ],
+  "licenses": [
+   "Concealed carry"
+  ],
+  "martial": [],
+  "magic_data": {
+   "tradition": [
+    "Hermetic (Logic)"
+   ],
+   "spells": [
+    "Manabolt",
+    "Stunbolt",
+    "Fireball",
+    "Lightning Bolt",
+    "Powerbolt",
+    "Heal",
+    "Increase Reflexes",
+    "Detect Enemies",
+    "Armor",
+    "Physical Barrier",
+    "Invisibility",
+    "Clairvoyance"
+   ]
+  },
+  "life": "Low (10 LP)",
+  "extras": [
+   {
+    "n": "Medkit supplies"
+   },
+   {
+    "n": "Trauma patch"
+   },
+   {
+    "n": "Survival kit"
+   },
+   {
+    "n": "Binoculars (capacity 3)"
+   },
+   {
+    "n": "Flashlight"
+   },
+   {
+    "n": "Lined coat"
+   },
+   {
+    "n": "Grapple gun"
+   },
+   {
+    "n": "Tool kit"
+   },
+   {
+    "n": "Lockpick set"
+   }
+  ]
+ },
+ {
+  "name": "Covert-Ops Specialist",
+  "magic": "Mundane",
+  "meta": [
+   "Elf",
+   "Human"
+  ],
+  "prio": {
+   "attributes": "B",
+   "metatype": "C",
+   "skills": "A",
+   "magic": "E",
+   "resources": "D"
+  },
+  "attrs": {
+   "Agility": 6,
+   "Intuition": 5,
+   "Reaction": 4,
+   "Logic": 4,
+   "Charisma": 3,
+   "Body": 3,
+   "Willpower": 3,
+   "Strength": 2
+  },
+  "edge": 4,
+  "skills": [
+   [
+    "Stealth",
+    6
+   ],
+   [
+    "Electronics",
+    5
+   ],
+   [
+    "Perception",
+    5
+   ],
+   [
+    "Athletics",
+    4
+   ],
+   [
+    "Firearms",
+    4
+   ],
+   [
+    "Engineering",
+    3
+   ],
+   [
+    "Con",
+    3
+   ],
+   [
+    "Close Combat",
+    2
+   ]
+  ],
+  "specs": {
+   "Stealth": "Sneaking"
+  },
+  "know": [
+   "Security Systems",
+   "Corporate Security Procedures",
+   "Architecture"
+  ],
+  "langs": [],
+  "pos": [
+   "Blandness"
+  ],
+  "neg": [
+   "Insomnia"
+  ],
+  "detail": {},
+  "levels": {},
+  "contacts": [
+   "Fixer",
+   "Corporate security guard",
+   "Fence"
+  ],
+  "gear": [
+   {
+    "n": "Chameleon suit"
+   },
+   {
+    "n": "Fichetti Security 600"
+   },
+   {
+    "n": "Silencer/suppressor",
+    "on": "Fichetti Security 600"
+   },
+   {
+    "n": "Lockpick set"
+   },
+   {
+    "n": "Maglock passkey",
+    "r": 3
+   },
+   {
+    "n": "Sequencer",
+    "r": 3
+   },
+   {
+    "n": "Jammer, area",
+    "r": 3
+   },
+   {
+    "n": "Data tap"
+   },
+   {
+    "n": "Tag eraser"
+   },
+   {
+    "n": "Erika Elite"
+   },
+   {
+    "n": "Climbing gear"
+   },
+   {
+    "n": "Stealth rope"
+   },
+   {
+    "n": "Datajack"
+   },
+   {
+    "n": "Cybereyes 2"
+   },
+   {
+    "n": "Low-light vision (eye)",
+    "cap": true
+   },
+   {
+    "n": "Thermographic vision (eye)",
+    "cap": true
+   },
+   {
+    "n": "Medkit",
+    "r": 2
+   }
+  ],
+  "licenses": [
+   "Security consultant"
+  ],
+  "martial": [],
+  "life": "Low (10 LP)",
+  "extras": [
+   {
+    "n": "Medkit supplies"
+   },
+   {
+    "n": "Trauma patch"
+   },
+   {
+    "n": "Survival kit"
+   },
+   {
+    "n": "Binoculars (capacity 3)"
+   },
+   {
+    "n": "Flashlight"
+   },
+   {
+    "n": "Lined coat"
+   },
+   {
+    "n": "Grapple gun"
+   },
+   {
+    "n": "Tool kit"
+   },
+   {
+    "n": "Lockpick set"
+   }
+  ]
+ },
+ {
+  "name": "Decker",
+  "magic": "Mundane",
+  "meta": [
+   "Dwarf",
+   "Human"
+  ],
+  "prio": {
+   "attributes": "C",
+   "metatype": "D",
+   "skills": "B",
+   "magic": "E",
+   "resources": "A"
+  },
+  "attrs": {
+   "Logic": 6,
+   "Intuition": 5,
+   "Willpower": 4,
+   "Reaction": 3,
+   "Body": 3,
+   "Agility": 2,
+   "Charisma": 2,
+   "Strength": 2
+  },
+  "edge": 4,
+  "skills": [
+   [
+    "Cracking",
+    6
+   ],
+   [
+    "Electronics",
+    5
+   ],
+   [
+    "Perception",
+    3
+   ],
+   [
+    "Firearms",
+    3
+   ],
+   [
+    "Stealth",
+    3
+   ],
+   [
+    "Engineering",
+    2
+   ],
+   [
+    "Con",
+    2
+   ]
+  ],
+  "specs": {
+   "Cracking": "Hacking"
+  },
+  "know": [
+   "Matrix Security",
+   "Data Havens",
+   "Hacker Groups",
+   "Corporate Hosts",
+   "Programming"
+  ],
+  "langs": [],
+  "pos": [
+   "Analytical Mind"
+  ],
+  "neg": [
+   "Simsense Vertigo"
+  ],
+  "detail": {},
+  "levels": {},
+  "contacts": [
+   "Decker",
+   "Fixer",
+   "Street doc"
+  ],
+  "gear": [
+   {
+    "n": "Erika MCD-6"
+   },
+   {
+    "n": "Cyberprogram, basic",
+    "fill": true
+   },
+   {
+    "n": "Cyberprogram, hacking",
+    "fill": true
+   },
+   {
+    "n": "Cyberjack 1"
+   },
+   {
+    "n": "Datajack"
+   },
+   {
+    "n": "Armor jacket"
+   },
+   {
+    "n": "Ares Light Fire 70"
+   },
+   {
+    "n": "Erika Elite"
+   },
+   {
+    "n": "Medkit",
+    "r": 2
+   },
+   {
+    "n": "Tag eraser"
+   }
+  ],
+  "licenses": [
+   "Computer technician"
+  ],
+  "martial": [],
+  "life": "Low (10 LP)",
+  "extras": [
+   {
+    "n": "Medkit supplies"
+   },
+   {
+    "n": "Trauma patch"
+   },
+   {
+    "n": "Survival kit"
+   },
+   {
+    "n": "Binoculars (capacity 3)"
+   },
+   {
+    "n": "Flashlight"
+   },
+   {
+    "n": "Lined coat"
+   },
+   {
+    "n": "Grapple gun"
+   },
+   {
+    "n": "Tool kit"
+   },
+   {
+    "n": "Lockpick set"
+   }
+  ]
+ },
+ {
+  "name": "Face",
+  "magic": "Mundane",
+  "meta": [
+   "Ork",
+   "Human",
+   "Troll"
+  ],
+  "prio": {
+   "attributes": "B",
+   "metatype": "C",
+   "skills": "A",
+   "magic": "E",
+   "resources": "D"
+  },
+  "attrs": {
+   "Charisma": 6,
+   "Intuition": 5,
+   "Willpower": 4,
+   "Logic": 3,
+   "Body": 4,
+   "Agility": 3,
+   "Reaction": 3,
+   "Strength": 3
+  },
+  "edge": 4,
+  "skills": [
+   [
+    "Influence",
+    6
+   ],
+   [
+    "Con",
+    5
+   ],
+   [
+    "Perception",
+    5
+   ],
+   [
+    "Firearms",
+    3
+   ],
+   [
+    "Stealth",
+    3
+   ],
+   [
+    "Electronics",
+    2
+   ],
+   [
+    "Athletics",
+    2
+   ],
+   [
+    "Close Combat",
+    2
+   ]
+  ],
+  "specs": {
+   "Influence": "Negotiation"
+  },
+  "know": [
+   "Corporate Politics",
+   "Fashion",
+   "Bars and Clubs"
+  ],
+  "langs": [],
+  "pos": [
+   "First Impression"
+  ],
+  "neg": [
+   "Distinctive Style"
+  ],
+  "detail": {
+   "Distinctive Style": "Gold tusk caps"
+  },
+  "levels": {},
+  "contacts": [
+   "Corporate Johnson",
+   "Fixer",
+   "Club owner",
+   "Reporter"
+  ],
+  "gear": [
+   {
+    "n": "Armor clothing"
+   },
+   {
+    "n": "Ares Light Fire 75"
+   },
+   {
+    "n": "Hermes Ikon"
+   },
+   {
+    "n": "Medkit",
+    "r": 2
+   }
+  ],
+  "licenses": [
+   "Concealed carry"
+  ],
+  "martial": [],
+  "life": "Low (10 LP)",
+  "extras": [
+   {
+    "n": "Medkit supplies"
+   },
+   {
+    "n": "Trauma patch"
+   },
+   {
+    "n": "Survival kit"
+   },
+   {
+    "n": "Binoculars (capacity 3)"
+   },
+   {
+    "n": "Flashlight"
+   },
+   {
+    "n": "Lined coat"
+   },
+   {
+    "n": "Grapple gun"
+   },
+   {
+    "n": "Tool kit"
+   },
+   {
+    "n": "Lockpick set"
+   }
+  ]
+ },
+ {
+  "name": "Rigger",
+  "magic": "Mundane",
+  "meta": [
+   "Human",
+   "Elf",
+   "Ork"
+  ],
+  "prio": {
+   "attributes": "B",
+   "metatype": "D",
+   "skills": "C",
+   "magic": "E",
+   "resources": "A"
+  },
+  "attrs": {
+   "Reaction": 5,
+   "Logic": 5,
+   "Intuition": 4,
+   "Body": 3,
+   "Agility": 3,
+   "Willpower": 3,
+   "Charisma": 2,
+   "Strength": 2
+  },
+  "edge": 5,
+  "skills": [
+   [
+    "Piloting",
+    6
+   ],
+   [
+    "Engineering",
+    5
+   ],
+   [
+    "Electronics",
+    4
+   ],
+   [
+    "Perception",
+    3
+   ],
+   [
+    "Firearms",
+    2
+   ]
+  ],
+  "specs": {
+   "Piloting": "Ground Craft"
+  },
+  "know": [
+   "Drone Models",
+   "Smuggling Routes",
+   "Auto Mechanics"
+  ],
+  "langs": [],
+  "pos": [
+   "Gearhead"
+  ],
+  "neg": [
+   "Gremlins"
+  ],
+  "detail": {},
+  "levels": {},
+  "contacts": [
+   "Mechanic",
+   "Fixer",
+   "Smuggler"
+  ],
+  "gear": [
+   {
+    "n": "Control rig",
+    "r": 1
+   },
+   {
+    "n": "Datajack"
+   },
+   {
+    "n": "RCC: Essy Motors DroneMaster"
+   },
+   {
+    "n": "Ford Americar"
+   },
+   {
+    "n": "GM-Nissan Doberman"
+   },
+   {
+    "n": "MCT-Nissan Roto-Drone"
+   },
+   {
+    "n": "Aztechnology Crawler"
+   },
+   {
+    "n": "Autosoft",
+    "r": 3,
+    "label": "Clearsight"
+   },
+   {
+    "n": "Autosoft",
+    "r": 3,
+    "label": "Maneuvering"
+   },
+   {
+    "n": "Tool kit"
+   },
+   {
+    "n": "Armor jacket"
+   },
+   {
+    "n": "Ares Predator VI"
+   },
+   {
+    "n": "Erika Elite"
+   },
+   {
+    "n": "Medkit",
+    "r": 2
+   }
+  ],
+  "licenses": [
+   "Driver's license"
+  ],
+  "martial": [],
+  "life": "Low (10 LP)",
+  "extras": [
+   {
+    "n": "Medkit supplies"
+   },
+   {
+    "n": "Trauma patch"
+   },
+   {
+    "n": "Survival kit"
+   },
+   {
+    "n": "Binoculars (capacity 3)"
+   },
+   {
+    "n": "Flashlight"
+   },
+   {
+    "n": "Lined coat"
+   },
+   {
+    "n": "Grapple gun"
+   },
+   {
+    "n": "Tool kit"
+   },
+   {
+    "n": "Lockpick set"
+   }
+  ]
+ },
+ {
+  "name": "Street Samurai",
+  "magic": "Mundane",
+  "meta": [
+   "Human",
+   "Elf",
+   "Ork"
+  ],
+  "prio": {
+   "attributes": "A",
+   "metatype": "D",
+   "skills": "B",
+   "magic": "E",
+   "resources": "C"
+  },
+  "attrs": {
+   "Agility": 6,
+   "Reaction": 5,
+   "Body": 5,
+   "Strength": 4,
+   "Intuition": 4,
+   "Willpower": 3,
+   "Logic": 2,
+   "Charisma": 2
+  },
+  "edge": 5,
+  "skills": [
+   [
+    "Firearms",
+    6
+   ],
+   [
+    "Close Combat",
+    5
+   ],
+   [
+    "Athletics",
+    4
+   ],
+   [
+    "Perception",
+    4
+   ],
+   [
+    "Stealth",
+    1
+   ]
+  ],
+  "specs": {
+   "Firearms": "Automatics"
+  },
+  "know": [
+   "Street Gangs",
+   "Weapon Manufacturers"
+  ],
+  "langs": [],
+  "pos": [
+   "High Pain Tolerance"
+  ],
+  "neg": [
+   "Uncouth"
+  ],
+  "detail": {},
+  "levels": {},
+  "contacts": [
+   "Fixer",
+   "Street doc",
+   "Arms dealer"
+  ],
+  "gear": [
+   {
+    "n": "Wired reflexes 1"
+   },
+   {
+    "n": "Cybereyes 2"
+   },
+   {
+    "n": "Smartlink (eye)",
+    "cap": true
+   },
+   {
+    "n": "Low-light vision (eye)",
+    "cap": true
+   },
+   {
+    "n": "Dermal plating",
+    "r": 2
+   },
+   {
+    "n": "Muscle replacement",
+    "r": 2
+   },
+   {
+    "n": "Ares Alpha"
+   },
+   {
+    "n": "Ares Predator VI"
+   },
+   {
+    "n": "Katana"
+   },
+   {
+    "n": "Armor jacket"
+   },
+   {
+    "n": "Helmet"
+   },
+   {
+    "n": "Erika Elite"
+   },
+   {
+    "n": "Medkit",
+    "r": 3
+   },
+   {
+    "n": "Ammo: Heavy Pistol/SMG, Explosive (10 rounds)",
+    "q": 3
+   }
+  ],
+  "licenses": [
+   "Concealed carry",
+   "Firearms"
+  ],
+  "martial": [],
+  "life": "Low (10 LP)",
+  "extras": [
+   {
+    "n": "Medkit supplies"
+   },
+   {
+    "n": "Trauma patch"
+   },
+   {
+    "n": "Survival kit"
+   },
+   {
+    "n": "Binoculars (capacity 3)"
+   },
+   {
+    "n": "Flashlight"
+   },
+   {
+    "n": "Lined coat"
+   },
+   {
+    "n": "Grapple gun"
+   },
+   {
+    "n": "Tool kit"
+   },
+   {
+    "n": "Lockpick set"
+   }
+  ]
+ },
+ {
+  "name": "Street Shaman",
+  "magic": "Full Magician",
+  "meta": [
+   "Ork",
+   "Human",
+   "Troll"
+  ],
+  "prio": {
+   "attributes": "C",
+   "metatype": "D",
+   "skills": "B",
+   "magic": "A",
+   "resources": "E"
+  },
+  "attrs": {
+   "Charisma": 5,
+   "Willpower": 5,
+   "Intuition": 4,
+   "Body": 4,
+   "Agility": 3,
+   "Reaction": 3,
+   "Logic": 2,
+   "Strength": 3
+  },
+  "edge": 3,
+  "skills": [
+   [
+    "Conjuring",
+    6
+   ],
+   [
+    "Sorcery",
+    5
+   ],
+   [
+    "Perception",
+    4
+   ],
+   [
+    "Astral",
+    3
+   ],
+   [
+    "Influence",
+    3
+   ],
+   [
+    "Close Combat",
+    2
+   ],
+   [
+    "Stealth",
+    2
+   ]
+  ],
+  "specs": {},
+  "know": [
+   "Street Gangs",
+   "Spirits",
+   "Seattle Area Knowledge"
+  ],
+  "langs": [],
+  "pos": [
+   "Focused Concentration"
+  ],
+  "neg": [
+   "Distinctive Style"
+  ],
+  "detail": {
+   "Distinctive Style": "Bone fetishes"
+  },
+  "levels": {},
+  "contacts": [
+   "Talismonger",
+   "Fixer",
+   "Gang leader",
+   "Bartender"
+  ],
+  "gear": [
+   {
+    "n": "Armor jacket"
+   },
+   {
+    "n": "Erika Elite"
+   },
+   {
+    "n": "Medkit",
+    "r": 2
+   },
+   {
+    "n": [
+     "Ares Light Fire 70",
+     "Colt America L36"
+    ]
+   }
+  ],
+  "licenses": [
+   "Concealed carry"
+  ],
+  "martial": [],
+  "magic_data": {
+   "tradition": [
+    "Shamanic (Charisma)"
+   ],
+   "spells": [
+    "Stunbolt",
+    "Heal",
+    "Detect Life",
+    "Confusion",
+    "Mask",
+    "Levitate",
+    "Clairvoyance",
+    "Analyze Truth",
+    "Agony",
+    "Increase Reflexes",
+    "Antidote",
+    "Ice Spear"
+   ]
+  },
+  "life": "Low (10 LP)",
+  "extras": [
+   {
+    "n": "Medkit supplies"
+   },
+   {
+    "n": "Trauma patch"
+   },
+   {
+    "n": "Survival kit"
+   },
+   {
+    "n": "Binoculars (capacity 3)"
+   },
+   {
+    "n": "Flashlight"
+   },
+   {
+    "n": "Lined coat"
+   },
+   {
+    "n": "Grapple gun"
+   },
+   {
+    "n": "Tool kit"
+   },
+   {
+    "n": "Lockpick set"
+   }
+  ]
+ },
+ {
+  "name": "Technomancer",
+  "magic": "Technomancer",
+  "meta": [
+   "Human",
+   "Elf",
+   "Dwarf"
+  ],
+  "prio": {
+   "attributes": "B",
+   "metatype": "D",
+   "skills": "C",
+   "magic": "A",
+   "resources": "E"
+  },
+  "attrs": {
+   "Logic": 5,
+   "Willpower": 4,
+   "Intuition": 4,
+   "Charisma": 3,
+   "Body": 3,
+   "Agility": 2,
+   "Reaction": 2,
+   "Strength": 2
+  },
+  "edge": 3,
+  "skills": [
+   [
+    "Electronics",
+    6
+   ],
+   [
+    "Cracking",
+    5
+   ],
+   [
+    "Tasking",
+    5
+   ],
+   [
+    "Perception",
+    3
+   ],
+   [
+    "Stealth",
+    2
+   ],
+   [
+    "Firearms",
+    2
+   ]
+  ],
+  "specs": {},
+  "know": [
+   "Matrix Security",
+   "Data Havens",
+   "Hacker Groups"
+  ],
+  "langs": [],
+  "pos": [
+   "Analytical Mind"
+  ],
+  "neg": [
+   "Simsense Vertigo"
+  ],
+  "detail": {},
+  "levels": {},
+  "contacts": [
+   "Decker",
+   "Fixer",
+   "Street doc"
+  ],
+  "gear": [
+   {
+    "n": "Armor jacket"
+   },
+   {
+    "n": "Erika Elite"
+   },
+   {
+    "n": "Medkit",
+    "r": 2
+   },
+   {
+    "n": [
+     "Ares Light Fire 70",
+     "Colt America L36"
+    ]
+   }
+  ],
+  "licenses": [
+   "Concealed carry"
+  ],
+  "martial": [],
+  "magic_data": {
+   "tradition": [],
+   "spells": [],
+   "forms": [
+    "Cleaner",
+    "Editor",
+    "Resonance Spike",
+    "Static Veil",
+    "Puppeteer",
+    "Tattletale",
+    "Diffusion (Matrix Attribute)",
+    "Mirrored Persona",
+    "Resonance Veil",
+    "Pulse Storm",
+    "Stitches",
+    "Static Bomb",
+    "Infusion (Matrix Attribute)",
+    "Resonance Channel"
+   ]
+  },
+  "life": "Low (10 LP)",
+  "extras": [
+   {
+    "n": "Medkit supplies"
+   },
+   {
+    "n": "Trauma patch"
+   },
+   {
+    "n": "Survival kit"
+   },
+   {
+    "n": "Binoculars (capacity 3)"
+   },
+   {
+    "n": "Flashlight"
+   },
+   {
+    "n": "Lined coat"
+   },
+   {
+    "n": "Grapple gun"
+   },
+   {
+    "n": "Tool kit"
+   },
+   {
+    "n": "Lockpick set"
+   }
+  ]
+ },
+ {
+  "name": "Weapons Specialist",
+  "magic": "Mundane",
+  "meta": [
+   "Troll",
+   "Ork"
+  ],
+  "prio": {
+   "attributes": "B",
+   "metatype": "C",
+   "skills": "A",
+   "magic": "E",
+   "resources": "D"
+  },
+  "attrs": {
+   "Agility": 6,
+   "Body": 7,
+   "Strength": 6,
+   "Reaction": 4,
+   "Intuition": 4,
+   "Willpower": 3,
+   "Logic": 2,
+   "Charisma": 2
+  },
+  "edge": 4,
+  "skills": [
+   [
+    "Firearms",
+    6
+   ],
+   [
+    "Close Combat",
+    5
+   ],
+   [
+    "Athletics",
+    4
+   ],
+   [
+    "Perception",
+    4
+   ],
+   [
+    "Engineering",
+    3
+   ],
+   [
+    "Exotic Weapons",
+    3
+   ],
+   [
+    "Stealth",
+    2
+   ],
+   [
+    "Piloting",
+    2
+   ]
+  ],
+  "specs": {
+   "Firearms": "Rifles"
+  },
+  "know": [
+   "Weapon Manufacturers",
+   "Military Tactics",
+   "Gun Shows"
+  ],
+  "langs": [],
+  "pos": [
+   "Ambidextrous"
+  ],
+  "neg": [
+   "Uneducated"
+  ],
+  "detail": {},
+  "levels": {},
+  "contacts": [
+   "Arms dealer",
+   "Fixer",
+   "Ex-military trainer"
+  ],
+  "gear": [
+   {
+    "n": "Barzani AK-47M1"
+   },
+   {
+    "n": "Imaging scope",
+    "on": "Barzani AK-47M1"
+   },
+   {
+    "n": "Remington Roomsweeper"
+   },
+   {
+    "n": "Ares Predator VI"
+   },
+   {
+    "n": "Smartgun system, external",
+    "on": "Ares Predator VI"
+   },
+   {
+    "n": "Combat axe"
+   },
+   {
+    "n": "Armor jacket"
+   },
+   {
+    "n": "Helmet"
+   },
+   {
+    "n": "Grenade, fragmentation",
+    "q": 2
+   },
+   {
+    "n": "Grenade, smoke/thermal",
+    "q": 2
+   },
+   {
+    "n": "Tool kit"
+   },
+   {
+    "n": "Sony Emperor"
+   },
+   {
+    "n": "Medkit",
+    "r": 2
+   }
+  ],
+  "licenses": [
+   "Firearms"
+  ],
+  "martial": [],
+  "life": "Low (10 LP)",
+  "extras": [
+   {
+    "n": "Medkit supplies"
+   },
+   {
+    "n": "Trauma patch"
+   },
+   {
+    "n": "Survival kit"
+   },
+   {
+    "n": "Binoculars (capacity 3)"
+   },
+   {
+    "n": "Flashlight"
+   },
+   {
+    "n": "Lined coat"
+   },
+   {
+    "n": "Grapple gun"
+   },
+   {
+    "n": "Tool kit"
+   },
+   {
+    "n": "Lockpick set"
+   }
+  ]
+ },
+ {
+  "name": "Bodyguard",
+  "magic": "Mundane",
+  "meta": [
+   "Troll",
+   "Ork"
+  ],
+  "prio": {
+   "attributes": "B",
+   "metatype": "C",
+   "skills": "A",
+   "magic": "E",
+   "resources": "D"
+  },
+  "attrs": {
+   "Body": 8,
+   "Strength": 6,
+   "Reaction": 5,
+   "Agility": 4,
+   "Intuition": 5,
+   "Willpower": 4,
+   "Charisma": 2,
+   "Logic": 2
+  },
+  "edge": 4,
+  "skills": [
+   [
+    "Perception",
+    6
+   ],
+   [
+    "Close Combat",
+    5
+   ],
+   [
+    "Firearms",
+    5
+   ],
+   [
+    "Athletics",
+    4
+   ],
+   [
+    "Influence",
+    3
+   ],
+   [
+    "Piloting",
+    3
+   ],
+   [
+    "Biotech",
+    2
+   ]
+  ],
+  "specs": {
+   "Perception": "Visual"
+  },
+  "know": [
+   "Security Procedures",
+   "VIP Etiquette",
+   "Corporate Politics"
+  ],
+  "langs": [],
+  "pos": [
+   "Toughness"
+  ],
+  "neg": [
+   "Dependents"
+  ],
+  "detail": {},
+  "levels": {
+   "Dependents": 1
+  },
+  "contacts": [
+   "Corporate executive",
+   "Fixer",
+   "Security chief"
+  ],
+  "gear": [
+   {
+    "n": "Armor jacket"
+   },
+   {
+    "n": "Ares Predator VI"
+   },
+   {
+    "n": "Stun baton"
+   },
+   {
+    "n": "Erika Elite"
+   },
+   {
+    "n": "Medkit",
+    "r": 3
+   },
+   {
+    "n": "Trauma patch",
+    "q": 2
+   },
+   {
+    "n": "Bone density augmentation",
+    "r": 2
+   }
+  ],
+  "licenses": [
+   "Concealed carry"
+  ],
+  "martial": [],
+  "life": "Low (10 LP)",
+  "extras": [
+   {
+    "n": "Medkit supplies"
+   },
+   {
+    "n": "Trauma patch"
+   },
+   {
+    "n": "Survival kit"
+   },
+   {
+    "n": "Binoculars (capacity 3)"
+   },
+   {
+    "n": "Flashlight"
+   },
+   {
+    "n": "Lined coat"
+   },
+   {
+    "n": "Grapple gun"
+   },
+   {
+    "n": "Tool kit"
+   },
+   {
+    "n": "Lockpick set"
+   }
+  ]
+ },
+ {
+  "name": "Fast-talker",
+  "magic": "Mundane",
+  "meta": [
+   "Dwarf",
+   "Human"
+  ],
+  "prio": {
+   "attributes": "B",
+   "metatype": "C",
+   "skills": "A",
+   "magic": "E",
+   "resources": "D"
+  },
+  "attrs": {
+   "Charisma": 6,
+   "Intuition": 5,
+   "Willpower": 4,
+   "Logic": 4,
+   "Agility": 3,
+   "Body": 3,
+   "Reaction": 2,
+   "Strength": 2
+  },
+  "edge": 4,
+  "skills": [
+   [
+    "Con",
+    6
+   ],
+   [
+    "Influence",
+    5
+   ],
+   [
+    "Perception",
+    5
+   ],
+   [
+    "Stealth",
+    4
+   ],
+   [
+    "Electronics",
+    3
+   ],
+   [
+    "Firearms",
+    2
+   ],
+   [
+    "Athletics",
+    2
+   ]
+  ],
+  "specs": {
+   "Con": "Fast Talking"
+  },
+  "know": [
+   "Street Rumors",
+   "Corporate Politics",
+   "Bars and Clubs"
+  ],
+  "langs": [],
+  "pos": [
+   "Blandness"
+  ],
+  "neg": [
+   "Social Stress"
+  ],
+  "detail": {},
+  "levels": {},
+  "contacts": [
+   "Fence",
+   "Fixer",
+   "Bartender",
+   "Beat cop"
+  ],
+  "gear": [
+   {
+    "n": "Armor clothing"
+   },
+   {
+    "n": "Colt America L36"
+   },
+   {
+    "n": "Hermes Ikon"
+   },
+   {
+    "n": "Medkit",
+    "r": 1
+   }
+  ],
+  "licenses": [
+   "Business license"
+  ],
+  "martial": [],
+  "life": "Low (10 LP)",
+  "extras": [
+   {
+    "n": "Medkit supplies"
+   },
+   {
+    "n": "Trauma patch"
+   },
+   {
+    "n": "Survival kit"
+   },
+   {
+    "n": "Binoculars (capacity 3)"
+   },
+   {
+    "n": "Flashlight"
+   },
+   {
+    "n": "Lined coat"
+   },
+   {
+    "n": "Grapple gun"
+   },
+   {
+    "n": "Tool kit"
+   },
+   {
+    "n": "Lockpick set"
+   }
+  ]
+ },
+ {
+  "name": "Impersonator",
+  "magic": "Mundane",
+  "meta": [
+   "Human",
+   "Elf",
+   "Ork"
+  ],
+  "prio": {
+   "attributes": "C",
+   "metatype": "D",
+   "skills": "A",
+   "magic": "E",
+   "resources": "B"
+  },
+  "attrs": {
+   "Charisma": 6,
+   "Intuition": 5,
+   "Agility": 3,
+   "Willpower": 3,
+   "Logic": 3,
+   "Body": 2,
+   "Reaction": 2,
+   "Strength": 2
+  },
+  "edge": 4,
+  "skills": [
+   [
+    "Con",
+    6
+   ],
+   [
+    "Influence",
+    5
+   ],
+   [
+    "Perception",
+    4
+   ],
+   [
+    "Stealth",
+    4
+   ],
+   [
+    "Electronics",
+    4
+   ],
+   [
+    "Athletics",
+    2
+   ],
+   [
+    "Firearms",
+    2
+   ]
+  ],
+  "specs": {
+   "Con": "Impersonation"
+  },
+  "know": [
+   "Corporate Culture",
+   "Acting",
+   "Fashion"
+  ],
+  "langs": [],
+  "pos": [
+   "Photographic Memory"
+  ],
+  "neg": [
+   "Insomnia"
+  ],
+  "detail": {},
+  "levels": {},
+  "contacts": [
+   "Fixer",
+   "Body sculptor",
+   "Costume maker"
+  ],
+  "gear": [
+   {
+    "n": "Nanopaste Disguise Kit"
+   },
+   {
+    "n": "Nanopaste Disguise Refill",
+    "q": 2
+   },
+   {
+    "n": "Armor clothing"
+   },
+   {
+    "n": "Ares Light Fire 70"
+   },
+   {
+    "n": "Hermes Ikon"
+   },
+   {
+    "n": "Medkit",
+    "r": 1
+   }
+  ],
+  "licenses": [
+   "Business license",
+   "Business license"
+  ],
+  "martial": [],
+  "life": "Low (10 LP)",
+  "extras": [
+   {
+    "n": "Medkit supplies"
+   },
+   {
+    "n": "Trauma patch"
+   },
+   {
+    "n": "Survival kit"
+   },
+   {
+    "n": "Binoculars (capacity 3)"
+   },
+   {
+    "n": "Flashlight"
+   },
+   {
+    "n": "Lined coat"
+   },
+   {
+    "n": "Grapple gun"
+   },
+   {
+    "n": "Tool kit"
+   },
+   {
+    "n": "Lockpick set"
+   }
+  ]
+ },
+ {
+  "name": "Negotiator",
+  "magic": "Mundane",
+  "meta": [
+   "Elf",
+   "Human"
+  ],
+  "prio": {
+   "attributes": "C",
+   "metatype": "D",
+   "skills": "A",
+   "magic": "E",
+   "resources": "B"
+  },
+  "attrs": {
+   "Charisma": 7,
+   "Intuition": 5,
+   "Logic": 4,
+   "Willpower": 4,
+   "Agility": 2,
+   "Body": 2,
+   "Reaction": 2,
+   "Strength": 1
+  },
+  "edge": 4,
+  "skills": [
+   [
+    "Influence",
+    6
+   ],
+   [
+    "Con",
+    5
+   ],
+   [
+    "Perception",
+    5
+   ],
+   [
+    "Electronics",
+    3
+   ],
+   [
+    "Firearms",
+    2
+   ],
+   [
+    "Stealth",
+    2
+   ]
+  ],
+  "specs": {
+   "Influence": "Negotiation"
+  },
+  "know": [
+   "Corporate Law",
+   "Corporate Politics",
+   "Fine Wines",
+   "Megacorporate Finance"
+  ],
+  "langs": [],
+  "pos": [
+   "First Impression"
+  ],
+  "neg": [
+   "Prejudiced (Group)"
+  ],
+  "detail": {
+   "Prejudiced (Group)": "Orks and trolls"
+  },
+  "levels": {},
+  "contacts": [
+   "Corporate Johnson",
+   "Fixer",
+   "Lawyer"
+  ],
+  "gear": [
+   {
+    "n": "Armor clothing"
+   },
+   {
+    "n": "Beretta 201T"
+   },
+   {
+    "n": "Transys Avalon"
+   },
+   {
+    "n": "Medkit",
+    "r": 1
+   }
+  ],
+  "licenses": [
+   "Business license"
+  ],
+  "martial": [],
+  "life": "Low (10 LP)",
+  "extras": [
+   {
+    "n": "Medkit supplies"
+   },
+   {
+    "n": "Trauma patch"
+   },
+   {
+    "n": "Survival kit"
+   },
+   {
+    "n": "Binoculars (capacity 3)"
+   },
+   {
+    "n": "Flashlight"
+   },
+   {
+    "n": "Lined coat"
+   },
+   {
+    "n": "Grapple gun"
+   },
+   {
+    "n": "Tool kit"
+   },
+   {
+    "n": "Lockpick set"
+   }
+  ]
+ },
+ {
+  "name": "Networker",
+  "magic": "Mundane",
+  "meta": [
+   "Ork",
+   "Human",
+   "Troll"
+  ],
+  "prio": {
+   "attributes": "B",
+   "metatype": "C",
+   "skills": "A",
+   "magic": "E",
+   "resources": "D"
+  },
+  "attrs": {
+   "Charisma": 6,
+   "Intuition": 5,
+   "Logic": 4,
+   "Willpower": 4,
+   "Body": 4,
+   "Agility": 3,
+   "Reaction": 2,
+   "Strength": 3
+  },
+  "edge": 4,
+  "skills": [
+   [
+    "Influence",
+    6
+   ],
+   [
+    "Electronics",
+    5
+   ],
+   [
+    "Con",
+    4
+   ],
+   [
+    "Perception",
+    4
+   ],
+   [
+    "Stealth",
+    3
+   ],
+   [
+    "Firearms",
+    2
+   ],
+   [
+    "Athletics",
+    2
+   ]
+  ],
+  "specs": {
+   "Influence": "Etiquette"
+  },
+  "know": [
+   "Street Gangs",
+   "Shadowrunner Haunts",
+   "Corporate Politics",
+   "Underworld Politics"
+  ],
+  "langs": [],
+  "pos": [
+   "Analytical Mind"
+  ],
+  "neg": [
+   "Distinctive Style"
+  ],
+  "detail": {
+   "Distinctive Style": "Bright suits"
+  },
+  "levels": {},
+  "contacts": [
+   "Fixer",
+   "Gang leader",
+   "Reporter",
+   "Beat cop",
+   "Decker"
+  ],
+  "gear": [
+   {
+    "n": "Armor clothing"
+   },
+   {
+    "n": "Ares Light Fire 70"
+   },
+   {
+    "n": "Hermes Ikon"
+   },
+   {
+    "n": "Medkit",
+    "r": 1
+   }
+  ],
+  "licenses": [
+   "Business license"
+  ],
+  "martial": [],
+  "life": "Low (10 LP)",
+  "extras": [
+   {
+    "n": "Medkit supplies"
+   },
+   {
+    "n": "Trauma patch"
+   },
+   {
+    "n": "Survival kit"
+   },
+   {
+    "n": "Binoculars (capacity 3)"
+   },
+   {
+    "n": "Flashlight"
+   },
+   {
+    "n": "Lined coat"
+   },
+   {
+    "n": "Grapple gun"
+   },
+   {
+    "n": "Tool kit"
+   },
+   {
+    "n": "Lockpick set"
+   }
+  ]
+ },
+ {
+  "name": "Playboi",
+  "magic": "Full Magician",
+  "meta": [
+   "Human",
+   "Elf"
+  ],
+  "prio": {
+   "attributes": "B",
+   "metatype": "D",
+   "skills": "C",
+   "magic": "A",
+   "resources": "E"
+  },
+  "attrs": {
+   "Charisma": 6,
+   "Willpower": 4,
+   "Intuition": 4,
+   "Logic": 3,
+   "Agility": 3,
+   "Body": 2,
+   "Reaction": 2,
+   "Strength": 2
+  },
+  "edge": 3,
+  "skills": [
+   [
+    "Influence",
+    6
+   ],
+   [
+    "Con",
+    5
+   ],
+   [
+    "Sorcery",
+    4
+   ],
+   [
+    "Perception",
+    4
+   ],
+   [
+    "Athletics",
+    2
+   ],
+   [
+    "Firearms",
+    2
+   ]
+  ],
+  "specs": {},
+  "know": [
+   "Society Gossip",
+   "Fashion",
+   "Bars and Clubs"
+  ],
+  "langs": [],
+  "pos": [
+   "First Impression"
+  ],
+  "neg": [
+   "Insomnia"
+  ],
+  "detail": {},
+  "levels": {},
+  "contacts": [
+   "Club owner",
+   "Fixer",
+   "Reporter",
+   "Corporate Johnson"
+  ],
+  "gear": [
+   {
+    "n": "Armor clothing"
+   },
+   {
+    "n": "Hermes Ikon"
+   },
+   {
+    "n": "Medkit",
+    "r": 1
+   },
+   {
+    "n": "Ares Light Fire 70"
+   }
+  ],
+  "licenses": [
+   "Concealed carry"
+  ],
+  "martial": [],
+  "magic_data": {
+   "tradition": [
+    "Shamanic (Charisma)"
+   ],
+   "spells": [
+    "Confusion",
+    "Mask",
+    "Heal",
+    "Increase Reflexes",
+    "Stunbolt",
+    "Detect Enemies",
+    "Clairvoyance",
+    "Analyze Truth"
+   ]
+  },
+  "life": "Middle (15 LP)",
+  "extras": [
+   {
+    "n": "Medkit supplies"
+   },
+   {
+    "n": "Trauma patch"
+   },
+   {
+    "n": "Survival kit"
+   },
+   {
+    "n": "Binoculars (capacity 3)"
+   },
+   {
+    "n": "Flashlight"
+   },
+   {
+    "n": "Lined coat"
+   },
+   {
+    "n": "Grapple gun"
+   },
+   {
+    "n": "Tool kit"
+   },
+   {
+    "n": "Lockpick set"
+   }
+  ]
+ },
+ {
+  "name": "Aspected Magician",
+  "magic": "Aspected Magician",
+  "meta": [
+   "Dwarf",
+   "Human",
+   "Elf"
+  ],
+  "prio": {
+   "attributes": "B",
+   "metatype": "D",
+   "skills": "C",
+   "magic": "A",
+   "resources": "E"
+  },
+  "attrs": {
+   "Willpower": 5,
+   "Charisma": 5,
+   "Intuition": 4,
+   "Logic": 3,
+   "Body": 3,
+   "Agility": 2,
+   "Reaction": 2,
+   "Strength": 2
+  },
+  "edge": 3,
+  "skills": [
+   [
+    "Sorcery",
+    6
+   ],
+   [
+    "Perception",
+    4
+   ],
+   [
+    "Astral",
+    3
+   ],
+   [
+    "Influence",
+    3
+   ],
+   [
+    "Firearms",
+    2
+   ],
+   [
+    "Athletics",
+    2
+   ]
+  ],
+  "specs": {},
+  "know": [
+   "Arcana",
+   "Magical Threats",
+   "Spirits"
+  ],
+  "langs": [],
+  "pos": [
+   "Focused Concentration"
+  ],
+  "neg": [
+   "Insomnia"
+  ],
+  "detail": {},
+  "levels": {},
+  "contacts": [
+   "Talismonger",
+   "Fixer",
+   "Street doc"
+  ],
+  "gear": [
+   {
+    "n": "Armor jacket"
+   },
+   {
+    "n": "Erika Elite"
+   },
+   {
+    "n": "Medkit",
+    "r": 2
+   },
+   {
+    "n": [
+     "Ares Light Fire 70",
+     "Colt America L36"
+    ]
+   }
+  ],
+  "licenses": [
+   "Concealed carry"
+  ],
+  "martial": [],
+  "magic_data": {
+   "tradition": [
+    "Hermetic (Logic)",
+    "Shamanic (Charisma)"
+   ],
+   "spells": [
+    "Stunbolt",
+    "Manabolt",
+    "Heal",
+    "Detect Enemies",
+    "Increase Reflexes",
+    "Armor",
+    "Invisibility",
+    "Levitate",
+    "Clairvoyance",
+    "Confusion"
+   ],
+   "aspect": [
+    "Sorcery",
+    "Conjuring"
+   ]
+  },
+  "life": "Low (10 LP)",
+  "extras": [
+   {
+    "n": "Medkit supplies"
+   },
+   {
+    "n": "Trauma patch"
+   },
+   {
+    "n": "Survival kit"
+   },
+   {
+    "n": "Binoculars (capacity 3)"
+   },
+   {
+    "n": "Flashlight"
+   },
+   {
+    "n": "Lined coat"
+   },
+   {
+    "n": "Grapple gun"
+   },
+   {
+    "n": "Tool kit"
+   },
+   {
+    "n": "Lockpick set"
+   }
+  ]
+ },
+ {
+  "name": "Mystic Adept",
+  "magic": "Mystic Adept",
+  "meta": [
+   "Human",
+   "Elf",
+   "Dwarf"
+  ],
+  "prio": {
+   "attributes": "B",
+   "metatype": "D",
+   "skills": "C",
+   "magic": "A",
+   "resources": "E"
+  },
+  "attrs": {
+   "Willpower": 5,
+   "Charisma": 5,
+   "Intuition": 4,
+   "Agility": 3,
+   "Body": 3,
+   "Reaction": 3,
+   "Logic": 2,
+   "Strength": 2
+  },
+  "edge": 3,
+  "skills": [
+   [
+    "Sorcery",
+    5
+   ],
+   [
+    "Influence",
+    5
+   ],
+   [
+    "Con",
+    4
+   ],
+   [
+    "Perception",
+    4
+   ],
+   [
+    "Firearms",
+    2
+   ],
+   [
+    "Athletics",
+    2
+   ]
+  ],
+  "specs": {},
+  "know": [
+   "Corporate Politics",
+   "Arcana",
+   "Society Gossip"
+  ],
+  "langs": [],
+  "pos": [
+   "Focused Concentration"
+  ],
+  "neg": [
+   "Insomnia"
+  ],
+  "detail": {},
+  "levels": {},
+  "contacts": [
+   "Talismonger",
+   "Fixer",
+   "Club owner"
+  ],
+  "gear": [
+   {
+    "n": "Armor jacket"
+   },
+   {
+    "n": "Erika Elite"
+   },
+   {
+    "n": "Medkit",
+    "r": 2
+   },
+   {
+    "n": [
+     "Ares Light Fire 70",
+     "Colt America L36"
+    ]
+   }
+  ],
+  "licenses": [
+   "Concealed carry"
+  ],
+  "martial": [],
+  "magic_data": {
+   "tradition": [
+    "Shamanic (Charisma)",
+    "Hermetic (Logic)"
+   ],
+   "spells": [
+    "Stunbolt",
+    "Heal",
+    "Confusion",
+    "Detect Enemies",
+    "Increase Reflexes",
+    "Invisibility",
+    "Mask",
+    "Clairvoyance"
+   ],
+   "powers": [
+    [
+     "Kinesics",
+     "",
+     ""
+    ],
+    [
+     "Commanding Voice",
+     "",
+     ""
+    ],
+    [
+     "Improved Sense",
+     "",
+     "Smell"
+    ],
+    [
+     "Combat Sense",
+     1,
+     ""
+    ],
+    [
+     "Danger Sense",
+     "",
+     ""
+    ]
+   ],
+   "mystic_pp": 2
+  },
+  "life": "Low (10 LP)",
+  "extras": [
+   {
+    "n": "Medkit supplies"
+   },
+   {
+    "n": "Trauma patch"
+   },
+   {
+    "n": "Survival kit"
+   },
+   {
+    "n": "Binoculars (capacity 3)"
+   },
+   {
+    "n": "Flashlight"
+   },
+   {
+    "n": "Lined coat"
+   },
+   {
+    "n": "Grapple gun"
+   },
+   {
+    "n": "Tool kit"
+   },
+   {
+    "n": "Lockpick set"
+   }
+  ]
+ },
+ {
+  "name": "Drone Rigger",
+  "magic": "Mundane",
+  "meta": [
+   "Human",
+   "Elf",
+   "Ork"
+  ],
+  "prio": {
+   "attributes": "C",
+   "metatype": "D",
+   "skills": "B",
+   "magic": "E",
+   "resources": "A"
+  },
+  "attrs": {
+   "Logic": 6,
+   "Intuition": 5,
+   "Reaction": 4,
+   "Willpower": 3,
+   "Body": 2,
+   "Agility": 2,
+   "Charisma": 2,
+   "Strength": 1
+  },
+  "edge": 5,
+  "skills": [
+   [
+    "Piloting",
+    6
+   ],
+   [
+    "Engineering",
+    5
+   ],
+   [
+    "Electronics",
+    5
+   ],
+   [
+    "Perception",
+    4
+   ],
+   [
+    "Firearms",
+    2
+   ],
+   [
+    "Stealth",
+    2
+   ]
+  ],
+  "specs": {
+   "Piloting": "Ground Craft"
+  },
+  "know": [
+   "Drone Models",
+   "Robotics",
+   "Security Systems"
+  ],
+  "langs": [],
+  "pos": [
+   "Gearhead"
+  ],
+  "neg": [
+   "Simsense Vertigo"
+  ],
+  "detail": {},
+  "levels": {},
+  "contacts": [
+   "Mechanic",
+   "Fixer",
+   "Decker"
+  ],
+  "gear": [
+   {
+    "n": "Control rig",
+    "r": 1
+   },
+   {
+    "n": "Datajack"
+   },
+   {
+    "n": "RCC: Horizon Overseer"
+   },
+   {
+    "n": "GM-Nissan Doberman"
+   },
+   {
+    "n": "Nissan Samurai"
+   },
+   {
+    "n": "Federated Boeing Blackhawk"
+   },
+   {
+    "n": "MCT-Nissan Roto-Drone"
+   },
+   {
+    "n": "Aztechnology Crawler"
+   },
+   {
+    "n": "Cyberspace Designs Quadrotor"
+   },
+   {
+    "n": "Autosoft",
+    "r": 4,
+    "label": "Clearsight"
+   },
+   {
+    "n": "Autosoft",
+    "r": 3,
+    "label": "Targeting"
+   },
+   {
+    "n": "Tool kit"
+   },
+   {
+    "n": "Honda Spirit"
+   },
+   {
+    "n": "Armor vest"
+   },
+   {
+    "n": "Ares Light Fire 70"
+   },
+   {
+    "n": "Erika Elite"
+   }
+  ],
+  "licenses": [
+   "Drone operator"
+  ],
+  "martial": [],
+  "life": "Low (10 LP)",
+  "extras": [
+   {
+    "n": "Medkit supplies"
+   },
+   {
+    "n": "Trauma patch"
+   },
+   {
+    "n": "Survival kit"
+   },
+   {
+    "n": "Binoculars (capacity 3)"
+   },
+   {
+    "n": "Flashlight"
+   },
+   {
+    "n": "Lined coat"
+   },
+   {
+    "n": "Grapple gun"
+   },
+   {
+    "n": "Tool kit"
+   },
+   {
+    "n": "Lockpick set"
+   }
+  ]
+ },
+ {
+  "name": "Conjurer",
+  "magic": "Aspected Magician",
+  "meta": [
+   "Dwarf",
+   "Human",
+   "Troll"
+  ],
+  "prio": {
+   "attributes": "B",
+   "metatype": "D",
+   "skills": "C",
+   "magic": "A",
+   "resources": "E"
+  },
+  "attrs": {
+   "Willpower": 5,
+   "Charisma": 5,
+   "Intuition": 4,
+   "Logic": 3,
+   "Body": 3,
+   "Agility": 2,
+   "Reaction": 2,
+   "Strength": 2
+  },
+  "edge": 3,
+  "skills": [
+   [
+    "Conjuring",
+    6
+   ],
+   [
+    "Astral",
+    4
+   ],
+   [
+    "Perception",
+    4
+   ],
+   [
+    "Influence",
+    3
+   ],
+   [
+    "Firearms",
+    2
+   ],
+   [
+    "Athletics",
+    2
+   ]
+  ],
+  "specs": {
+   "Conjuring": "Summoning"
+  },
+  "know": [
+   "Arcana",
+   "Magical Threats",
+   "Spirits"
+  ],
+  "langs": [],
+  "pos": [
+   "Focused Concentration"
+  ],
+  "neg": [
+   "Insomnia"
+  ],
+  "detail": {},
+  "levels": {},
+  "contacts": [
+   "Talismonger",
+   "Fixer",
+   "Street doc"
+  ],
+  "gear": [
+   {
+    "n": "Armor jacket"
+   },
+   {
+    "n": "Erika Elite"
+   },
+   {
+    "n": "Medkit",
+    "r": 2
+   },
+   {
+    "n": [
+     "Ares Light Fire 70",
+     "Colt America L36"
+    ]
+   }
+  ],
+  "licenses": [
+   "Concealed carry"
+  ],
+  "martial": [],
+  "magic_data": {
+   "tradition": [
+    "Shamanic (Charisma)",
+    "Hermetic (Logic)"
+   ],
+   "spells": [],
+   "aspect": [
+    "Conjuring"
+   ]
+  },
+  "life": "Low (10 LP)",
+  "extras": [
+   {
+    "n": "Medkit supplies"
+   },
+   {
+    "n": "Trauma patch"
+   },
+   {
+    "n": "Survival kit"
+   },
+   {
+    "n": "Binoculars (capacity 3)"
+   },
+   {
+    "n": "Flashlight"
+   },
+   {
+    "n": "Lined coat"
+   },
+   {
+    "n": "Grapple gun"
+   },
+   {
+    "n": "Tool kit"
+   },
+   {
+    "n": "Lockpick set"
+   }
+  ]
+ },
+ {
+  "name": "Enchanter / Alchemist",
+  "magic": "Aspected Magician",
+  "meta": [
+   "Dwarf",
+   "Human",
+   "Elf"
+  ],
+  "prio": {
+   "attributes": "B",
+   "metatype": "D",
+   "skills": "C",
+   "magic": "A",
+   "resources": "E"
+  },
+  "attrs": {
+   "Logic": 5,
+   "Willpower": 5,
+   "Intuition": 4,
+   "Charisma": 3,
+   "Body": 3,
+   "Agility": 2,
+   "Reaction": 2,
+   "Strength": 2
+  },
+  "edge": 3,
+  "skills": [
+   [
+    "Enchanting",
+    6
+   ],
+   [
+    "Astral",
+    4
+   ],
+   [
+    "Perception",
+    4
+   ],
+   [
+    "Biotech",
+    3
+   ],
+   [
+    "Engineering",
+    2
+   ],
+   [
+    "Firearms",
+    2
+   ],
+   [
+    "Influence",
+    2
+   ]
+  ],
+  "specs": {
+   "Enchanting": "Alchemy"
+  },
+  "know": [
+   "Alchemy",
+   "Arcana",
+   "Talismongers",
+   "Chemistry"
+  ],
+  "langs": [],
+  "pos": [
+   "Focused Concentration"
+  ],
+  "neg": [
+   "Insomnia"
+  ],
+  "detail": {},
+  "levels": {},
+  "contacts": [
+   "Talismonger",
+   "Fixer",
+   "Street doc"
+  ],
+  "gear": [
+   {
+    "n": "Armor jacket"
+   },
+   {
+    "n": "Erika Elite"
+   },
+   {
+    "n": "Medkit",
+    "r": 2
+   },
+   {
+    "n": [
+     "Ares Light Fire 70",
+     "Colt America L36"
+    ]
+   }
+  ],
+  "licenses": [
+   "Concealed carry"
+  ],
+  "martial": [],
+  "magic_data": {
+   "tradition": [
+    "Hermetic (Logic)"
+   ],
+   "spells": [],
+   "aspect": [
+    "Enchanting"
+   ]
+  },
+  "life": "Low (10 LP)",
+  "extras": [
+   {
+    "n": "Medkit supplies"
+   },
+   {
+    "n": "Trauma patch"
+   },
+   {
+    "n": "Survival kit"
+   },
+   {
+    "n": "Binoculars (capacity 3)"
+   },
+   {
+    "n": "Flashlight"
+   },
+   {
+    "n": "Lined coat"
+   },
+   {
+    "n": "Grapple gun"
+   },
+   {
+    "n": "Tool kit"
+   },
+   {
+    "n": "Lockpick set"
+   }
+  ]
+ },
+ {
+  "name": "Astral Sensitive Investigator",
+  "magic": "Mundane",
+  "meta": [
+   "Elf",
+   "Human"
+  ],
+  "prio": {
+   "attributes": "A",
+   "metatype": "C",
+   "skills": "B",
+   "magic": "E",
+   "resources": "D"
+  },
+  "attrs": {
+   "Intuition": 6,
+   "Logic": 5,
+   "Charisma": 4,
+   "Willpower": 4,
+   "Agility": 3,
+   "Body": 3,
+   "Reaction": 3,
+   "Strength": 2
+  },
+  "edge": 5,
+  "skills": [
+   [
+    "Perception",
+    6
+   ],
+   [
+    "Influence",
+    4
+   ],
+   [
+    "Electronics",
+    4
+   ],
+   [
+    "Firearms",
+    4
+   ],
+   [
+    "Stealth",
+    4
+   ],
+   [
+    "Con",
+    3
+   ],
+   [
+    "Athletics",
+    3
+   ],
+   [
+    "Biotech",
+    2
+   ]
+  ],
+  "specs": {
+   "Perception": "Visual"
+  },
+  "know": [
+   "Criminal Organizations",
+   "Forensics",
+   "Magical Threats",
+   "Law Enforcement"
+  ],
+  "langs": [],
+  "pos": [
+   "Astral Sensitive"
+  ],
+  "neg": [
+   "Insomnia"
+  ],
+  "detail": {},
+  "levels": {},
+  "contacts": [
+   "Police detective",
+   "Talismonger",
+   "Fixer"
+  ],
+  "gear": [
+   {
+    "n": "Lined coat"
+   },
+   {
+    "n": "Colt Manhunter"
+   },
+   {
+    "n": "Hermes Ikon"
+   },
+   {
+    "n": "Binoculars (capacity 3)"
+   },
+   {
+    "n": "Medkit",
+    "r": 2
+   },
+   {
+    "n": "Biomonitor"
+   }
+  ],
+  "licenses": [
+   "Private investigator"
+  ],
+  "martial": [],
+  "life": "Low (10 LP)",
+  "extras": [
+   {
+    "n": "Medkit supplies"
+   },
+   {
+    "n": "Trauma patch"
+   },
+   {
+    "n": "Survival kit"
+   },
+   {
+    "n": "Binoculars (capacity 3)"
+   },
+   {
+    "n": "Flashlight"
+   },
+   {
+    "n": "Lined coat"
+   },
+   {
+    "n": "Grapple gun"
+   },
+   {
+    "n": "Tool kit"
+   },
+   {
+    "n": "Lockpick set"
+   }
+  ]
+ },
+ {
+  "name": "Gunslinger Adept",
+  "magic": "Adept",
+  "meta": [
+   "Human",
+   "Elf",
+   "Ork"
+  ],
+  "prio": {
+   "attributes": "B",
+   "metatype": "D",
+   "skills": "A",
+   "magic": "C",
+   "resources": "E"
+  },
+  "attrs": {
+   "Agility": 6,
+   "Reaction": 5,
+   "Intuition": 5,
+   "Body": 3,
+   "Willpower": 3,
+   "Strength": 2,
+   "Logic": 2,
+   "Charisma": 3
+  },
+  "edge": 3,
+  "skills": [
+   [
+    "Firearms",
+    6
+   ],
+   [
+    "Athletics",
+    4
+   ],
+   [
+    "Perception",
+    5
+   ],
+   [
+    "Stealth",
+    4
+   ],
+   [
+    "Close Combat",
+    3
+   ],
+   [
+    "Influence",
+    2
+   ]
+  ],
+  "specs": {
+   "Firearms": "Pistols"
+  },
+  "know": [
+   "Weapon Manufacturers",
+   "Gun Shows",
+   "Street Gangs"
+  ],
+  "langs": [],
+  "pos": [
+   "Ambidextrous"
+  ],
+  "neg": [
+   "Insomnia"
+  ],
+  "detail": {},
+  "levels": {},
+  "contacts": [
+   "Arms dealer",
+   "Fixer",
+   "Bartender"
+  ],
+  "gear": [
+   {
+    "n": "Armor jacket"
+   },
+   {
+    "n": "Sony Emperor"
+   },
+   {
+    "n": "Medkit",
+    "r": 2
+   },
+   {
+    "n": "Ares Predator VI",
+    "tag": "gun"
+   },
+   {
+    "n": "Ares Predator VI"
+   },
+   {
+    "n": "Ammo: Heavy Pistol/SMG, Explosive (10 rounds)",
+    "q": 4
+   }
+  ],
+  "licenses": [
+   "Concealed carry"
+  ],
+  "martial": [],
+  "magic_data": {
+   "tradition": [],
+   "spells": [],
+   "powers": [
+    [
+     "Improved Reflexes",
+     1,
+     ""
+    ],
+    [
+     "Enhanced Accuracy",
+     "",
+     ""
+    ],
+    [
+     "Combat Sense",
+     1,
+     ""
+    ],
+    [
+     "Improved Ability (Combat skill)",
+     1,
+     "Firearms"
+    ],
+    [
+     "Mystic Armor",
+     1,
+     ""
+    ],
+    [
+     "Danger Sense",
+     "",
+     ""
+    ],
+    [
+     "Improved Sense",
+     "",
+     "Sight"
+    ]
+   ]
+  },
+  "life": "Low (10 LP)",
+  "extras": [
+   {
+    "n": "Medkit supplies"
+   },
+   {
+    "n": "Trauma patch"
+   },
+   {
+    "n": "Survival kit"
+   },
+   {
+    "n": "Binoculars (capacity 3)"
+   },
+   {
+    "n": "Flashlight"
+   },
+   {
+    "n": "Lined coat"
+   },
+   {
+    "n": "Grapple gun"
+   },
+   {
+    "n": "Tool kit"
+   },
+   {
+    "n": "Lockpick set"
+   }
+  ]
+ },
+ {
+  "name": "Martial Artist",
+  "magic": "Mundane",
+  "meta": [
+   "Human",
+   "Elf",
+   "Ork"
+  ],
+  "prio": {
+   "attributes": "B",
+   "metatype": "D",
+   "skills": "A",
+   "magic": "E",
+   "resources": "C"
+  },
+  "attrs": {
+   "Agility": 6,
+   "Reaction": 5,
+   "Strength": 4,
+   "Body": 4,
+   "Intuition": 4,
+   "Willpower": 4,
+   "Charisma": 2,
+   "Logic": 2
+  },
+  "edge": 5,
+  "skills": [
+   [
+    "Close Combat",
+    6
+   ],
+   [
+    "Athletics",
+    5
+   ],
+   [
+    "Perception",
+    4
+   ],
+   [
+    "Stealth",
+    4
+   ],
+   [
+    "Firearms",
+    3
+   ],
+   [
+    "Influence",
+    2
+   ],
+   [
+    "Biotech",
+    2
+   ]
+  ],
+  "specs": {
+   "Close Combat": "Unarmed"
+  },
+  "know": [
+   "Martial Arts Styles",
+   "Street Gangs",
+   "Dojos"
+  ],
+  "langs": [],
+  "pos": [
+   "Catlike"
+  ],
+  "neg": [
+   "Prejudiced (Group)"
+  ],
+  "detail": {
+   "Prejudiced (Group)": "Gangers"
+  },
+  "levels": {},
+  "contacts": [
+   "Dojo master",
+   "Fixer",
+   "Street doc"
+  ],
+  "gear": [
+   {
+    "n": "Armor vest"
+   },
+   {
+    "n": "Knucks"
+   },
+   {
+    "n": "Shock gloves"
+   },
+   {
+    "n": "Staff"
+   },
+   {
+    "n": "Ares Light Fire 70"
+   },
+   {
+    "n": "Sony Emperor"
+   },
+   {
+    "n": "Medkit",
+    "r": 2
+   },
+   {
+    "n": "Muscle toner",
+    "r": 1
+   }
+  ],
+  "licenses": [
+   "Martial arts instructor"
+  ],
+  "martial": [
+   "Jeet Kune Do/Mixed Martial Arts"
+  ],
+  "life": "Low (10 LP)",
+  "extras": [
+   {
+    "n": "Medkit supplies"
+   },
+   {
+    "n": "Trauma patch"
+   },
+   {
+    "n": "Survival kit"
+   },
+   {
+    "n": "Binoculars (capacity 3)"
+   },
+   {
+    "n": "Flashlight"
+   },
+   {
+    "n": "Lined coat"
+   },
+   {
+    "n": "Grapple gun"
+   },
+   {
+    "n": "Tool kit"
+   },
+   {
+    "n": "Lockpick set"
+   }
+  ]
+ },
+ {
+  "name": "Sniper",
+  "magic": "Mundane",
+  "meta": [
+   "Elf",
+   "Human"
+  ],
+  "prio": {
+   "attributes": "B",
+   "metatype": "D",
+   "skills": "C",
+   "magic": "E",
+   "resources": "A"
+  },
+  "attrs": {
+   "Agility": 7,
+   "Intuition": 5,
+   "Reaction": 4,
+   "Willpower": 4,
+   "Body": 3,
+   "Logic": 3,
+   "Strength": 2,
+   "Charisma": 2
+  },
+  "edge": 4,
+  "skills": [
+   [
+    "Firearms",
+    6
+   ],
+   [
+    "Perception",
+    5
+   ],
+   [
+    "Stealth",
+    5
+   ],
+   [
+    "Outdoors",
+    3
+   ],
+   [
+    "Athletics",
+    2
+   ]
+  ],
+  "specs": {
+   "Firearms": "Rifles"
+  },
+  "know": [
+   "Ballistics",
+   "Urban Terrain",
+   "Military Tactics"
+  ],
+  "langs": [],
+  "pos": [
+   "Guts"
+  ],
+  "neg": [
+   "Insomnia"
+  ],
+  "detail": {},
+  "levels": {},
+  "contacts": [
+   "Arms dealer",
+   "Fixer",
+   "Ex-military trainer"
+  ],
+  "gear": [
+   {
+    "n": "Ruger 101"
+   },
+   {
+    "n": "Imaging scope",
+    "on": "Ruger 101"
+   },
+   {
+    "n": "Bipod",
+    "on": "Ruger 101"
+   },
+   {
+    "n": "Silencer/suppressor",
+    "on": "Ruger 101"
+   },
+   {
+    "n": "Colt Manhunter"
+   },
+   {
+    "n": "Cybereyes 3"
+   },
+   {
+    "n": "Smartlink (eye)",
+    "cap": true
+   },
+   {
+    "n": "Vision magnification (eye)",
+    "cap": true
+   },
+   {
+    "n": "Thermographic vision (eye)",
+    "cap": true
+   },
+   {
+    "n": "Chameleon suit"
+   },
+   {
+    "n": "Ammo: Rifle, Explosive (10 rounds)",
+    "q": 3
+   },
+   {
+    "n": "Erika Elite"
+   },
+   {
+    "n": "Survival kit"
+   },
+   {
+    "n": "Medkit",
+    "r": 2
+   }
+  ],
+  "licenses": [
+   "Hunting license"
+  ],
+  "martial": [],
+  "life": "Low (10 LP)",
+  "extras": [
+   {
+    "n": "Medkit supplies"
+   },
+   {
+    "n": "Trauma patch"
+   },
+   {
+    "n": "Survival kit"
+   },
+   {
+    "n": "Binoculars (capacity 3)"
+   },
+   {
+    "n": "Flashlight"
+   },
+   {
+    "n": "Lined coat"
+   },
+   {
+    "n": "Grapple gun"
+   },
+   {
+    "n": "Tool kit"
+   },
+   {
+    "n": "Lockpick set"
+   }
+  ]
+ },
+ {
+  "name": "Tank",
+  "magic": "Mundane",
+  "meta": [
+   "Troll",
+   "Ork"
+  ],
+  "prio": {
+   "attributes": "B",
+   "metatype": "C",
+   "skills": "A",
+   "magic": "E",
+   "resources": "D"
+  },
+  "attrs": {
+   "Body": 8,
+   "Strength": 7,
+   "Agility": 4,
+   "Reaction": 4,
+   "Willpower": 5,
+   "Intuition": 3,
+   "Charisma": 2,
+   "Logic": 1
+  },
+  "edge": 4,
+  "skills": [
+   [
+    "Close Combat",
+    6
+   ],
+   [
+    "Firearms",
+    5
+   ],
+   [
+    "Athletics",
+    5
+   ],
+   [
+    "Perception",
+    4
+   ],
+   [
+    "Exotic Weapons",
+    3
+   ],
+   [
+    "Piloting",
+    2
+   ]
+  ],
+  "specs": {
+   "Close Combat": "Clubs"
+  },
+  "know": [
+   "Street Gangs",
+   "Bars and Clubs"
+  ],
+  "langs": [],
+  "pos": [
+   "Toughness",
+   "High Pain Tolerance"
+  ],
+  "neg": [
+   "Uneducated",
+   "Distinctive Style"
+  ],
+  "detail": {
+   "Distinctive Style": "Spiked horns"
+  },
+  "levels": {},
+  "contacts": [
+   "Fixer",
+   "Street doc",
+   "Gang leader"
+  ],
+  "gear": [
+   {
+    "n": "Full body armor"
+   },
+   {
+    "n": "Helmet"
+   },
+   {
+    "n": "Remington Roomsweeper"
+   },
+   {
+    "n": "Combat axe"
+   },
+   {
+    "n": "Club"
+   },
+   {
+    "n": "Sony Emperor"
+   },
+   {
+    "n": "Medkit",
+    "r": 3
+   },
+   {
+    "n": "Trauma patch",
+    "q": 2
+   }
+  ],
+  "licenses": [
+   "Bouncer license"
+  ],
+  "martial": [],
+  "life": "Low (10 LP)",
+  "extras": [
+   {
+    "n": "Medkit supplies"
+   },
+   {
+    "n": "Trauma patch"
+   },
+   {
+    "n": "Survival kit"
+   },
+   {
+    "n": "Binoculars (capacity 3)"
+   },
+   {
+    "n": "Flashlight"
+   },
+   {
+    "n": "Lined coat"
+   },
+   {
+    "n": "Grapple gun"
+   },
+   {
+    "n": "Tool kit"
+   },
+   {
+    "n": "Lockpick set"
+   }
+  ]
+ },
+ {
+  "name": "Mercenary / Ex-military",
+  "magic": "Mundane",
+  "meta": [
+   "Ork",
+   "Human",
+   "Troll"
+  ],
+  "prio": {
+   "attributes": "B",
+   "metatype": "C",
+   "skills": "A",
+   "magic": "E",
+   "resources": "D"
+  },
+  "attrs": {
+   "Agility": 5,
+   "Body": 6,
+   "Reaction": 4,
+   "Strength": 5,
+   "Willpower": 4,
+   "Intuition": 4,
+   "Logic": 3,
+   "Charisma": 2
+  },
+  "edge": 4,
+  "skills": [
+   [
+    "Firearms",
+    6
+   ],
+   [
+    "Athletics",
+    5
+   ],
+   [
+    "Perception",
+    5
+   ],
+   [
+    "Close Combat",
+    4
+   ],
+   [
+    "Outdoors",
+    3
+   ],
+   [
+    "Biotech",
+    3
+   ],
+   [
+    "Stealth",
+    3
+   ],
+   [
+    "Piloting",
+    2
+   ]
+  ],
+  "specs": {
+   "Firearms": "Rifles"
+  },
+  "know": [
+   "Military Tactics",
+   "Mercenary Groups",
+   "Desert Wars"
+  ],
+  "langs": [],
+  "pos": [
+   "Guts"
+  ],
+  "neg": [
+   "Flashbacks"
+  ],
+  "detail": {},
+  "levels": {},
+  "contacts": [
+   "Merc commander",
+   "Fixer",
+   "Arms dealer"
+  ],
+  "gear": [
+   {
+    "n": "AK-97"
+   },
+   {
+    "n": "Imaging scope",
+    "on": "AK-97"
+   },
+   {
+    "n": "Ares Predator VI"
+   },
+   {
+    "n": "Combat/survival knife"
+   },
+   {
+    "n": "Armor jacket"
+   },
+   {
+    "n": "Helmet"
+   },
+   {
+    "n": "Grenade, fragmentation",
+    "q": 3
+   },
+   {
+    "n": "Grenade, smoke/thermal",
+    "q": 2
+   },
+   {
+    "n": "Survival kit"
+   },
+   {
+    "n": "Binoculars (capacity 3)"
+   },
+   {
+    "n": "Sony Emperor"
+   },
+   {
+    "n": "Medkit",
+    "r": 3
+   }
+  ],
+  "licenses": [
+   "Firearms"
+  ],
+  "martial": [],
+  "life": "Low (10 LP)",
+  "extras": [
+   {
+    "n": "Medkit supplies"
+   },
+   {
+    "n": "Trauma patch"
+   },
+   {
+    "n": "Survival kit"
+   },
+   {
+    "n": "Binoculars (capacity 3)"
+   },
+   {
+    "n": "Flashlight"
+   },
+   {
+    "n": "Lined coat"
+   },
+   {
+    "n": "Grapple gun"
+   },
+   {
+    "n": "Tool kit"
+   },
+   {
+    "n": "Lockpick set"
+   }
+  ]
+ },
+ {
+  "name": "Combat Biker",
+  "magic": "Mundane",
+  "meta": [
+   "Ork",
+   "Human",
+   "Troll"
+  ],
+  "prio": {
+   "attributes": "A",
+   "metatype": "D",
+   "skills": "B",
+   "magic": "E",
+   "resources": "C"
+  },
+  "attrs": {
+   "Reaction": 5,
+   "Body": 6,
+   "Agility": 4,
+   "Strength": 4,
+   "Intuition": 4,
+   "Willpower": 3,
+   "Logic": 2,
+   "Charisma": 2
+  },
+  "edge": 4,
+  "skills": [
+   [
+    "Piloting",
+    6
+   ],
+   [
+    "Firearms",
+    5
+   ],
+   [
+    "Close Combat",
+    4
+   ],
+   [
+    "Engineering",
+    3
+   ],
+   [
+    "Perception",
+    3
+   ],
+   [
+    "Athletics",
+    3
+   ]
+  ],
+  "specs": {
+   "Piloting": "Ground Craft"
+  },
+  "know": [
+   "Biker Gangs",
+   "Highways of the Northwest",
+   "Motorcycles"
+  ],
+  "langs": [],
+  "pos": [
+   "High Pain Tolerance"
+  ],
+  "neg": [
+   "Distinctive Style"
+  ],
+  "detail": {
+   "Distinctive Style": "Gang colors"
+  },
+  "levels": {},
+  "contacts": [
+   "Biker gang leader",
+   "Mechanic",
+   "Fixer"
+  ],
+  "gear": [
+   {
+    "n": "Harley-Davidson Scorpion"
+   },
+   {
+    "n": "Control rig",
+    "r": 1
+   },
+   {
+    "n": "Datajack"
+   },
+   {
+    "n": "Uzi V"
+   },
+   {
+    "n": "Ares Predator VI"
+   },
+   {
+    "n": "Monofilament chainsaw"
+   },
+   {
+    "n": "Armor jacket"
+   },
+   {
+    "n": "Helmet"
+   },
+   {
+    "n": "Tool kit"
+   },
+   {
+    "n": "Sony Emperor"
+   },
+   {
+    "n": "Medkit",
+    "r": 2
+   },
+   {
+    "n": "Wired reflexes 1"
+   }
+  ],
+  "licenses": [
+   "Motorcycle license"
+  ],
+  "martial": [],
+  "life": "Low (10 LP)",
+  "extras": [
+   {
+    "n": "Medkit supplies"
+   },
+   {
+    "n": "Trauma patch"
+   },
+   {
+    "n": "Survival kit"
+   },
+   {
+    "n": "Binoculars (capacity 3)"
+   },
+   {
+    "n": "Flashlight"
+   },
+   {
+    "n": "Lined coat"
+   },
+   {
+    "n": "Grapple gun"
+   },
+   {
+    "n": "Tool kit"
+   },
+   {
+    "n": "Lockpick set"
+   }
+  ]
+ },
+ {
+  "name": "Street Doc",
+  "magic": "Mundane",
+  "meta": [
+   "Dwarf",
+   "Human"
+  ],
+  "prio": {
+   "attributes": "B",
+   "metatype": "C",
+   "skills": "A",
+   "magic": "E",
+   "resources": "D"
+  },
+  "attrs": {
+   "Logic": 6,
+   "Intuition": 5,
+   "Willpower": 5,
+   "Agility": 4,
+   "Charisma": 3,
+   "Body": 3,
+   "Reaction": 2,
+   "Strength": 2
+  },
+  "edge": 4,
+  "skills": [
+   [
+    "Biotech",
+    6
+   ],
+   [
+    "Perception",
+    5
+   ],
+   [
+    "Electronics",
+    4
+   ],
+   [
+    "Influence",
+    4
+   ],
+   [
+    "Engineering",
+    3
+   ],
+   [
+    "Firearms",
+    2
+   ],
+   [
+    "Stealth",
+    2
+   ]
+  ],
+  "specs": {
+   "Biotech": "Cybertechnology"
+  },
+  "know": [
+   "Medicine",
+   "Cyberware Manufacturers",
+   "Chemistry",
+   "Pharmacology",
+   "Body Shops"
+  ],
+  "langs": [],
+  "pos": [
+   "Analytical Mind"
+  ],
+  "neg": [
+   "Dependents"
+  ],
+  "detail": {},
+  "levels": {
+   "Dependents": 1
+  },
+  "contacts": [
+   "Hospital orderly",
+   "Fixer",
+   "Fence"
+  ],
+  "gear": [
+   {
+    "n": "Medkit",
+    "r": 6
+   },
+   {
+    "n": "Medkit supplies",
+    "q": 3
+   },
+   {
+    "n": "Trauma patch",
+    "q": 4
+   },
+   {
+    "n": "Biomonitor"
+   },
+   {
+    "n": "Tool kit"
+   },
+   {
+    "n": "Lined coat"
+   },
+   {
+    "n": "Ares Light Fire 70"
+   },
+   {
+    "n": "Hermes Ikon"
+   },
+   {
+    "n": "Platelet factories"
+   }
+  ],
+  "licenses": [
+   "Medical license"
+  ],
+  "martial": [],
+  "life": "Low (10 LP)",
+  "extras": [
+   {
+    "n": "Medkit supplies"
+   },
+   {
+    "n": "Trauma patch"
+   },
+   {
+    "n": "Survival kit"
+   },
+   {
+    "n": "Binoculars (capacity 3)"
+   },
+   {
+    "n": "Flashlight"
+   },
+   {
+    "n": "Lined coat"
+   },
+   {
+    "n": "Grapple gun"
+   },
+   {
+    "n": "Tool kit"
+   },
+   {
+    "n": "Lockpick set"
+   }
+  ]
+ },
+ {
+  "name": "Infiltrator / Cat Burglar",
+  "magic": "Mundane",
+  "meta": [
+   "Elf",
+   "Human"
+  ],
+  "prio": {
+   "attributes": "B",
+   "metatype": "D",
+   "skills": "A",
+   "magic": "E",
+   "resources": "C"
+  },
+  "attrs": {
+   "Agility": 7,
+   "Reaction": 4,
+   "Intuition": 5,
+   "Strength": 3,
+   "Body": 3,
+   "Logic": 3,
+   "Willpower": 3,
+   "Charisma": 3
+  },
+  "edge": 4,
+  "skills": [
+   [
+    "Stealth",
+    6
+   ],
+   [
+    "Athletics",
+    5
+   ],
+   [
+    "Electronics",
+    5
+   ],
+   [
+    "Perception",
+    5
+   ],
+   [
+    "Engineering",
+    4
+   ],
+   [
+    "Close Combat",
+    2
+   ],
+   [
+    "Firearms",
+    2
+   ],
+   [
+    "Con",
+    3
+   ]
+  ],
+  "specs": {
+   "Stealth": "Sneaking"
+  },
+  "know": [
+   "Security Systems",
+   "Architecture",
+   "Art and Antiques"
+  ],
+  "langs": [],
+  "pos": [
+   "Catlike"
+  ],
+  "neg": [
+   "Addiction (Substance)"
+  ],
+  "detail": {
+   "Addiction (Substance)": "Jazz"
+  },
+  "levels": {
+   "Addiction (Substance)": 1
+  },
+  "contacts": [
+   "Fence",
+   "Fixer",
+   "Security consultant"
+  ],
+  "gear": [
+   {
+    "n": "Chameleon suit"
+   },
+   {
+    "n": "Lockpick set"
+   },
+   {
+    "n": "Maglock passkey",
+    "r": 4
+   },
+   {
+    "n": "Sequencer",
+    "r": 4
+   },
+   {
+    "n": "Climbing gear"
+   },
+   {
+    "n": "Stealth rope"
+   },
+   {
+    "n": "Grapple gun"
+   },
+   {
+    "n": "Gecko tips"
+   },
+   {
+    "n": "Data tap"
+   },
+   {
+    "n": "Glasses (capacity 4)"
+   },
+   {
+    "n": "Colt America L36"
+   },
+   {
+    "n": "Erika Elite"
+   },
+   {
+    "n": "Jazz",
+    "q": 2
+   },
+   {
+    "n": "Medkit",
+    "r": 1
+   }
+  ],
+  "licenses": [
+   "Courier"
+  ],
+  "martial": [],
+  "life": "Low (10 LP)",
+  "extras": [
+   {
+    "n": "Medkit supplies"
+   },
+   {
+    "n": "Trauma patch"
+   },
+   {
+    "n": "Survival kit"
+   },
+   {
+    "n": "Binoculars (capacity 3)"
+   },
+   {
+    "n": "Flashlight"
+   },
+   {
+    "n": "Lined coat"
+   },
+   {
+    "n": "Grapple gun"
+   },
+   {
+    "n": "Tool kit"
+   },
+   {
+    "n": "Lockpick set"
+   }
+  ]
+ },
+ {
+  "name": "Demolitions Expert",
+  "magic": "Mundane",
+  "meta": [
+   "Dwarf",
+   "Human"
+  ],
+  "prio": {
+   "attributes": "B",
+   "metatype": "C",
+   "skills": "A",
+   "magic": "E",
+   "resources": "D"
+  },
+  "attrs": {
+   "Logic": 6,
+   "Agility": 4,
+   "Intuition": 4,
+   "Willpower": 4,
+   "Body": 4,
+   "Reaction": 3,
+   "Strength": 3,
+   "Charisma": 2
+  },
+  "edge": 4,
+  "skills": [
+   [
+    "Engineering",
+    6
+   ],
+   [
+    "Electronics",
+    5
+   ],
+   [
+    "Firearms",
+    4
+   ],
+   [
+    "Perception",
+    4
+   ],
+   [
+    "Athletics",
+    3
+   ],
+   [
+    "Stealth",
+    3
+   ],
+   [
+    "Piloting",
+    2
+   ]
+  ],
+  "specs": {
+   "Engineering": "Demolitions"
+  },
+  "know": [
+   "Chemistry",
+   "Explosives",
+   "Structural Engineering",
+   "Military Ordnance",
+   "Construction Sites"
+  ],
+  "langs": [],
+  "pos": [
+   "Juryrigger"
+  ],
+  "neg": [
+   "Low Pain Tolerance"
+  ],
+  "detail": {},
+  "levels": {},
+  "contacts": [
+   "Arms dealer",
+   "Fixer",
+   "Construction foreman"
+  ],
+  "gear": [
+   {
+    "n": "Explosive package (4-6)",
+    "r": 6,
+    "q": 4
+   },
+   {
+    "n": "Detonator Cap",
+    "q": 6
+   },
+   {
+    "n": "Grenade, high explosive",
+    "q": 4
+   },
+   {
+    "n": "Grenade, stun",
+    "q": 2
+   },
+   {
+    "n": "Tool kit"
+   },
+   {
+    "n": "Chemsuit",
+    "r": 2
+   },
+   {
+    "n": "Armor jacket"
+   },
+   {
+    "n": "Remington Roomsweeper"
+   },
+   {
+    "n": "Sony Emperor"
+   },
+   {
+    "n": "Medkit",
+    "r": 2
+   }
+  ],
+  "licenses": [
+   "Demolitions license"
+  ],
+  "martial": [],
+  "life": "Low (10 LP)",
+  "extras": [
+   {
+    "n": "Medkit supplies"
+   },
+   {
+    "n": "Trauma patch"
+   },
+   {
+    "n": "Survival kit"
+   },
+   {
+    "n": "Binoculars (capacity 3)"
+   },
+   {
+    "n": "Flashlight"
+   },
+   {
+    "n": "Lined coat"
+   },
+   {
+    "n": "Grapple gun"
+   },
+   {
+    "n": "Tool kit"
+   },
+   {
+    "n": "Lockpick set"
+   }
+  ]
+ },
+ {
+  "name": "Wheelman / Smuggler",
+  "magic": "Mundane",
+  "meta": [
+   "Human",
+   "Elf",
+   "Ork"
+  ],
+  "prio": {
+   "attributes": "B",
+   "metatype": "D",
+   "skills": "A",
+   "magic": "E",
+   "resources": "C"
+  },
+  "attrs": {
+   "Reaction": 6,
+   "Intuition": 5,
+   "Agility": 3,
+   "Logic": 4,
+   "Charisma": 3,
+   "Body": 3,
+   "Willpower": 3,
+   "Strength": 2
+  },
+  "edge": 5,
+  "skills": [
+   [
+    "Piloting",
+    6
+   ],
+   [
+    "Engineering",
+    4
+   ],
+   [
+    "Perception",
+    4
+   ],
+   [
+    "Con",
+    4
+   ],
+   [
+    "Firearms",
+    3
+   ],
+   [
+    "Stealth",
+    3
+   ]
+  ],
+  "specs": {
+   "Piloting": "Ground Craft"
+  },
+  "know": [
+   "Smuggling Routes",
+   "Border Patrols",
+   "Black Markets"
+  ],
+  "langs": [],
+  "pos": [
+   "Gearhead"
+  ],
+  "neg": [
+   "Wanted by GOD"
+  ],
+  "detail": {},
+  "levels": {
+   "Wanted by GOD": 1
+  },
+  "contacts": [
+   "Smuggler",
+   "Mechanic",
+   "Fixer",
+   "Border guard"
+  ],
+  "gear": [
+   {
+    "n": "Control rig",
+    "r": 2
+   },
+   {
+    "n": "Datajack"
+   },
+   {
+    "n": "Hyundai Shin-hyung"
+   },
+   {
+    "n": "Suzuki Mirage"
+   },
+   {
+    "n": "Tool kit"
+   },
+   {
+    "n": "Armor jacket"
+   },
+   {
+    "n": "Ares Predator VI"
+   },
+   {
+    "n": "Erika Elite"
+   },
+   {
+    "n": "Medkit",
+    "r": 2
+   },
+   {
+    "n": "Reaction enhancers",
+    "r": 1
+   }
+  ],
+  "licenses": [
+   "Driver's license",
+   "Trucking license"
+  ],
+  "martial": [],
+  "life": "Low (10 LP)",
+  "extras": [
+   {
+    "n": "Medkit supplies"
+   },
+   {
+    "n": "Trauma patch"
+   },
+   {
+    "n": "Survival kit"
+   },
+   {
+    "n": "Binoculars (capacity 3)"
+   },
+   {
+    "n": "Flashlight"
+   },
+   {
+    "n": "Lined coat"
+   },
+   {
+    "n": "Grapple gun"
+   },
+   {
+    "n": "Tool kit"
+   },
+   {
+    "n": "Lockpick set"
+   }
+  ]
+ },
+ {
+  "name": "Hacker-Face",
+  "magic": "Mundane",
+  "meta": [
+   "Elf",
+   "Human"
+  ],
+  "prio": {
+   "attributes": "B",
+   "metatype": "D",
+   "skills": "A",
+   "magic": "E",
+   "resources": "C"
+  },
+  "attrs": {
+   "Charisma": 6,
+   "Logic": 5,
+   "Intuition": 5,
+   "Willpower": 3,
+   "Agility": 3,
+   "Body": 2,
+   "Reaction": 3,
+   "Strength": 1
+  },
+  "edge": 4,
+  "skills": [
+   [
+    "Influence",
+    6
+   ],
+   [
+    "Cracking",
+    5
+   ],
+   [
+    "Electronics",
+    5
+   ],
+   [
+    "Con",
+    5
+   ],
+   [
+    "Perception",
+    4
+   ],
+   [
+    "Stealth",
+    2
+   ],
+   [
+    "Firearms",
+    2
+   ]
+  ],
+  "specs": {
+   "Influence": "Etiquette"
+  },
+  "know": [
+   "Corporate Hosts",
+   "Social Media",
+   "Corporate Politics"
+  ],
+  "langs": [],
+  "pos": [
+   "First Impression"
+  ],
+  "neg": [
+   "Simsense Vertigo"
+  ],
+  "detail": {},
+  "levels": {},
+  "contacts": [
+   "Decker",
+   "Fixer",
+   "Corporate Johnson"
+  ],
+  "gear": [
+   {
+    "n": "Erika MCD-6"
+   },
+   {
+    "n": "Cyberprogram, basic",
+    "fill": true
+   },
+   {
+    "n": "Cyberprogram, hacking",
+    "fill": true
+   },
+   {
+    "n": "Datajack"
+   },
+   {
+    "n": "Armor clothing"
+   },
+   {
+    "n": "Ares Light Fire 70"
+   },
+   {
+    "n": "Hermes Ikon"
+   },
+   {
+    "n": "Medkit",
+    "r": 1
+   }
+  ],
+  "licenses": [
+   "Business license"
+  ],
+  "martial": [],
+  "life": "Low (10 LP)",
+  "extras": [
+   {
+    "n": "Medkit supplies"
+   },
+   {
+    "n": "Trauma patch"
+   },
+   {
+    "n": "Survival kit"
+   },
+   {
+    "n": "Binoculars (capacity 3)"
+   },
+   {
+    "n": "Flashlight"
+   },
+   {
+    "n": "Lined coat"
+   },
+   {
+    "n": "Grapple gun"
+   },
+   {
+    "n": "Tool kit"
+   },
+   {
+    "n": "Lockpick set"
+   }
+  ]
+ },
+ {
+  "name": "Bounty Hunter",
+  "magic": "Mundane",
+  "meta": [
+   "Ork",
+   "Human",
+   "Troll"
+  ],
+  "prio": {
+   "attributes": "B",
+   "metatype": "C",
+   "skills": "A",
+   "magic": "E",
+   "resources": "D"
+  },
+  "attrs": {
+   "Agility": 5,
+   "Intuition": 5,
+   "Body": 6,
+   "Reaction": 4,
+   "Strength": 4,
+   "Willpower": 4,
+   "Logic": 3,
+   "Charisma": 2
+  },
+  "edge": 4,
+  "skills": [
+   [
+    "Perception",
+    6
+   ],
+   [
+    "Firearms",
+    5
+   ],
+   [
+    "Close Combat",
+    4
+   ],
+   [
+    "Athletics",
+    4
+   ],
+   [
+    "Outdoors",
+    4
+   ],
+   [
+    "Influence",
+    3
+   ],
+   [
+    "Stealth",
+    3
+   ],
+   [
+    "Piloting",
+    2
+   ]
+  ],
+  "specs": {
+   "Perception": "Visual"
+  },
+  "know": [
+   "Criminal Organizations",
+   "Law Enforcement",
+   "Bounty Postings"
+  ],
+  "langs": [],
+  "pos": [
+   "Guts"
+  ],
+  "neg": [
+   "Prejudiced (Group)"
+  ],
+  "detail": {
+   "Prejudiced (Group)": "Gangers"
+  },
+  "levels": {},
+  "contacts": [
+   "Police detective",
+   "Fixer",
+   "Gang leader"
+  ],
+  "gear": [
+   {
+    "n": "Armor jacket"
+   },
+   {
+    "n": "Ares Predator VI"
+   },
+   {
+    "n": "Defiance T-250"
+   },
+   {
+    "n": "Narcoject Hornet"
+   },
+   {
+    "n": "Stun baton"
+   },
+   {
+    "n": "Binoculars (capacity 3)"
+   },
+   {
+    "n": "Erika Elite"
+   },
+   {
+    "n": "Medkit",
+    "r": 2
+   }
+  ],
+  "licenses": [
+   "Bounty hunter license"
+  ],
+  "martial": [],
+  "life": "Low (10 LP)",
+  "extras": [
+   {
+    "n": "Medkit supplies"
+   },
+   {
+    "n": "Trauma patch"
+   },
+   {
+    "n": "Survival kit"
+   },
+   {
+    "n": "Binoculars (capacity 3)"
+   },
+   {
+    "n": "Flashlight"
+   },
+   {
+    "n": "Lined coat"
+   },
+   {
+    "n": "Grapple gun"
+   },
+   {
+    "n": "Tool kit"
+   },
+   {
+    "n": "Lockpick set"
+   }
+  ]
+ },
+ {
+  "name": "Ganger",
+  "magic": "Mundane",
+  "meta": [
+   "Ork",
+   "Human",
+   "Troll"
+  ],
+  "prio": {
+   "attributes": "B",
+   "metatype": "C",
+   "skills": "A",
+   "magic": "E",
+   "resources": "D"
+  },
+  "attrs": {
+   "Agility": 5,
+   "Body": 5,
+   "Strength": 5,
+   "Reaction": 4,
+   "Intuition": 4,
+   "Willpower": 3,
+   "Charisma": 3,
+   "Logic": 2
+  },
+  "edge": 4,
+  "skills": [
+   [
+    "Close Combat",
+    6
+   ],
+   [
+    "Firearms",
+    5
+   ],
+   [
+    "Athletics",
+    4
+   ],
+   [
+    "Stealth",
+    4
+   ],
+   [
+    "Perception",
+    4
+   ],
+   [
+    "Influence",
+    3
+   ],
+   [
+    "Piloting",
+    3
+   ],
+   [
+    "Con",
+    2
+   ]
+  ],
+  "specs": {
+   "Close Combat": "Blades"
+  },
+  "know": [
+   "Street Gangs",
+   "Barrens Territory",
+   "Local Fences"
+  ],
+  "langs": [],
+  "pos": [
+   "Toughness"
+  ],
+  "neg": [
+   "Uncouth",
+   "Distinctive Style"
+  ],
+  "detail": {
+   "Distinctive Style": "Gang tattoos"
+  },
+  "levels": {},
+  "contacts": [
+   "Gang leader",
+   "Fence",
+   "Fixer"
+  ],
+  "gear": [
+   {
+    "n": "Lined coat"
+   },
+   {
+    "n": "Uzi V"
+   },
+   {
+    "n": "Combat/survival knife"
+   },
+   {
+    "n": "Club"
+   },
+   {
+    "n": "Rat Bike"
+   },
+   {
+    "n": "Meta Link"
+   },
+   {
+    "n": "Medkit",
+    "r": 1
+   }
+  ],
+  "licenses": [
+   "Driver's license"
+  ],
+  "martial": [],
+  "life": "Low (10 LP)",
+  "extras": [
+   {
+    "n": "Medkit supplies"
+   },
+   {
+    "n": "Trauma patch"
+   },
+   {
+    "n": "Survival kit"
+   },
+   {
+    "n": "Binoculars (capacity 3)"
+   },
+   {
+    "n": "Flashlight"
+   },
+   {
+    "n": "Lined coat"
+   },
+   {
+    "n": "Grapple gun"
+   },
+   {
+    "n": "Tool kit"
+   },
+   {
+    "n": "Lockpick set"
+   }
+  ]
+ },
+ {
+  "name": "Corporate Defector",
+  "magic": "Mundane",
+  "meta": [
+   "Human",
+   "Elf",
+   "Ork"
+  ],
+  "prio": {
+   "attributes": "B",
+   "metatype": "D",
+   "skills": "A",
+   "magic": "E",
+   "resources": "C"
+  },
+  "attrs": {
+   "Logic": 6,
+   "Intuition": 5,
+   "Charisma": 4,
+   "Willpower": 4,
+   "Agility": 3,
+   "Reaction": 3,
+   "Body": 2,
+   "Strength": 2
+  },
+  "edge": 5,
+  "skills": [
+   [
+    "Electronics",
+    6
+   ],
+   [
+    "Influence",
+    5
+   ],
+   [
+    "Perception",
+    4
+   ],
+   [
+    "Con",
+    4
+   ],
+   [
+    "Engineering",
+    3
+   ],
+   [
+    "Biotech",
+    2
+   ],
+   [
+    "Firearms",
+    2
+   ],
+   [
+    "Stealth",
+    2
+   ]
+  ],
+  "specs": {
+   "Electronics": "Computer"
+  },
+  "know": [
+   "Corporate Security Procedures",
+   "Corporate Politics",
+   "Megacorporate Finance",
+   "Research Labs"
+  ],
+  "langs": [],
+  "pos": [
+   "Photographic Memory"
+  ],
+  "neg": [
+   "Social Stress"
+  ],
+  "detail": {},
+  "levels": {},
+  "contacts": [
+   "Former colleague",
+   "Fixer",
+   "Lawyer"
+  ],
+  "gear": [
+   {
+    "n": "Armor clothing"
+   },
+   {
+    "n": "Ares Light Fire 70"
+   },
+   {
+    "n": "Transys Avalon"
+   },
+   {
+    "n": "Datajack"
+   },
+   {
+    "n": "Medkit",
+    "r": 1
+   },
+   {
+    "n": "White noise generator",
+    "r": 3
+   }
+  ],
+  "licenses": [
+   "Business license"
+  ],
+  "martial": [],
+  "life": "Low (10 LP)",
+  "extras": [
+   {
+    "n": "Medkit supplies"
+   },
+   {
+    "n": "Trauma patch"
+   },
+   {
+    "n": "Survival kit"
+   },
+   {
+    "n": "Binoculars (capacity 3)"
+   },
+   {
+    "n": "Flashlight"
+   },
+   {
+    "n": "Lined coat"
+   },
+   {
+    "n": "Grapple gun"
+   },
+   {
+    "n": "Tool kit"
+   },
+   {
+    "n": "Lockpick set"
+   }
+  ]
+ },
+ {
+  "name": "Occult Investigator",
+  "magic": "Mundane",
+  "meta": [
+   "Human",
+   "Elf",
+   "Ork"
+  ],
+  "prio": {
+   "attributes": "B",
+   "metatype": "D",
+   "skills": "A",
+   "magic": "E",
+   "resources": "C"
+  },
+  "attrs": {
+   "Intuition": 6,
+   "Logic": 5,
+   "Willpower": 5,
+   "Charisma": 4,
+   "Agility": 3,
+   "Body": 3,
+   "Reaction": 3,
+   "Strength": 2
+  },
+  "edge": 5,
+  "skills": [
+   [
+    "Perception",
+    6
+   ],
+   [
+    "Influence",
+    4
+   ],
+   [
+    "Electronics",
+    4
+   ],
+   [
+    "Firearms",
+    4
+   ],
+   [
+    "Con",
+    3
+   ],
+   [
+    "Stealth",
+    3
+   ],
+   [
+    "Athletics",
+    3
+   ],
+   [
+    "Biotech",
+    2
+   ]
+  ],
+  "specs": {
+   "Perception": "Visual"
+  },
+  "know": [
+   "Occult History",
+   "Magical Threats",
+   "Cults",
+   "Arcana",
+   "Paranormal Animals"
+  ],
+  "langs": [],
+  "pos": [
+   "Analytical Mind"
+  ],
+  "neg": [
+   "Insomnia"
+  ],
+  "detail": {},
+  "levels": {},
+  "contacts": [
+   "Talismonger",
+   "Police detective",
+   "Fixer"
+  ],
+  "gear": [
+   {
+    "n": "Lined coat"
+   },
+   {
+    "n": "Colt Manhunter"
+   },
+   {
+    "n": "Mage sight goggles"
+   },
+   {
+    "n": "Hermes Ikon"
+   },
+   {
+    "n": "Medkit",
+    "r": 2
+   },
+   {
+    "n": "Survival kit"
+   }
+  ],
+  "licenses": [
+   "Private investigator"
+  ],
+  "martial": [],
+  "life": "Low (10 LP)",
+  "extras": [
+   {
+    "n": "Medkit supplies"
+   },
+   {
+    "n": "Trauma patch"
+   },
+   {
+    "n": "Survival kit"
+   },
+   {
+    "n": "Binoculars (capacity 3)"
+   },
+   {
+    "n": "Flashlight"
+   },
+   {
+    "n": "Lined coat"
+   },
+   {
+    "n": "Grapple gun"
+   },
+   {
+    "n": "Tool kit"
+   },
+   {
+    "n": "Lockpick set"
+   }
+  ]
+ }
+]

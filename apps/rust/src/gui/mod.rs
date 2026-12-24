@@ -12,6 +12,7 @@ pub mod deck;
 pub mod vehicle;
 pub mod vehicle_design;
 pub mod generate;
+pub mod gen;
 pub mod condition;
 pub mod matrix;
 pub mod names;
@@ -136,7 +137,9 @@ pub struct Settings { pub recent: Vec<String>, pub lastdir: String,
                       pub side_creation: bool,
                       /// experimental features shown (Interface menu, off by default; user's request, Dec 2026): the Life Path creation
                       /// method and the Generate Character page
-                      pub experimental: bool }
+                      pub experimental: bool,
+                      /// the Generate Character page's choices (gen.rs default_opts(); user's request, Dec 2026)
+                      pub gen: V }
 fn settings_path() -> std::path::PathBuf {
     if cfg!(target_arch = "wasm32") { return "/local/rust-app.json".into(); }          // the browser's local storage
     let base = std::env::var("APPDATA").or_else(|_| std::env::var("XDG_CONFIG_HOME")).unwrap_or_else(|_| format!("{}/.config", std::env::var("HOME").unwrap_or_default()));
@@ -148,13 +151,13 @@ impl Settings {
         let v = crate::fsx::read_to_string(&settings_path().to_string_lossy()).ok().and_then(|t| V::parse(&t).ok()).unwrap_or(V::None);
         let strs = |k: &str| v[k].l().iter().map(|x| x.py()).collect::<Vec<String>>();
         Settings { recent: strs("recent"), lastdir: v["lastdir"].s().to_string(), gear_order: strs("gear_order"), gear_closed: strs("gear_closed"),
-                   check_updates: v["check_updates"].is_none() || v["check_updates"].truthy(), classic: v["classic"].truthy(), side_hidden: v["side_hidden"].truthy(), side_creation: v["side_creation"].truthy(), experimental: v["experimental"].truthy() }
+                   check_updates: v["check_updates"].is_none() || v["check_updates"].truthy(), classic: v["classic"].truthy(), side_hidden: v["side_hidden"].truthy(), side_creation: v["side_creation"].truthy(), experimental: v["experimental"].truthy(), gen: v["gen"].clone() }
     }
     pub(crate) fn save(&self) {
         if cfg!(test) { return; }          // tests don't touch the user's settings
         let p = settings_path();
         let l = |x: &Vec<String>| V::List(x.iter().map(V::from).collect());
-        let v = d! {"recent" => l(&self.recent), "lastdir" => self.lastdir.as_str(), "gear_order" => l(&self.gear_order), "gear_closed" => l(&self.gear_closed), "check_updates" => self.check_updates, "classic" => self.classic, "side_hidden" => self.side_hidden, "side_creation" => self.side_creation, "experimental" => self.experimental};
+        let v = d! {"recent" => l(&self.recent), "lastdir" => self.lastdir.as_str(), "gear_order" => l(&self.gear_order), "gear_closed" => l(&self.gear_closed), "check_updates" => self.check_updates, "classic" => self.classic, "side_hidden" => self.side_hidden, "side_creation" => self.side_creation, "experimental" => self.experimental, "gen" => self.gen.clone()};
         let _ = crate::fsx::write(&p.to_string_lossy(), v.to_json(Some(1)));
     }
 }
@@ -168,6 +171,10 @@ pub struct PageState {
     pub o_search: String, pub o_type: String, pub o_sel: Option<usize>,
     pub q_sel: Option<(String, usize)>,
     pub gen_arch: Option<usize>,          // Generate Character page
+    /// the character open before the last generation (Undo generation): (character, file, unsaved changes)
+    pub gen_prev: Option<(V, Option<String>, bool)>,
+    /// the last generation's report: lines starting "+" (legal), "!" (a problem), else a note
+    pub gen_report: Vec<String>,
     /// Actions page: each table's sort (column: 0 book order, 1 name, 2 when, 3 page; descending?), Major and Minor apart
     pub act_sort: [(usize, bool); 2],
     pub c_amount: i64,          // Condition page: damage to take
@@ -191,6 +198,8 @@ pub trait Files: Send {
     /// open a file of one kind (e.g. a ShadowrunBAV design, "bav"); by default the general open dialog
     fn open_kind(&self, dir: &str, _filter: &str, _ext: &str) -> Option<String> { self.open(dir) }
     fn save(&self, dir: &str, name: &str, filter: &str, ext: &str) -> Option<String>;
+    /// choose a folder (the Generate page's batch); none where there's no folder dialog
+    fn pick_dir(&self, _dir: &str) -> Option<String> { None }
     fn copy(&self, text: &str);
 }
 

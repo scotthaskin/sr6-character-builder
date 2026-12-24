@@ -25,6 +25,9 @@ impl Files for Host {
         self.h.dialog().file().set_directory(dir).set_file_name(name).add_filter(filter, &[ext])
             .blocking_save_file().and_then(|p| p.into_path().ok()).map(|p| p.to_string_lossy().to_string())
     }
+    fn pick_dir(&self, dir: &str) -> Option<String> {
+        self.h.dialog().file().set_directory(dir).blocking_pick_folder().and_then(|p| p.into_path().ok()).map(|p| p.to_string_lossy().to_string())
+    }
     fn copy(&self, text: &str) { let _ = self.h.clipboard().write_text(text); }
 }
 

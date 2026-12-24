@@ -1783,11 +1783,12 @@ fn generate_page_choices() {
     app.event(Ev::Click(randoms[1])); app.view();
     assert_ne!(app.ch["name"].py(), name, "a random name here too");
     assert_eq!(app.st.name_hist, vec![name.clone()], "the same Undo history as the Identity page");
-    let combos: Vec<i32> = shown(&mut app).cells().iter().filter(|c| c.kind == super::ui::K_COMBO).map(|c| c.id).collect();
-    assert_eq!(combos.len(), 5, "archetype, metatype, SURGE collective, magic type, method");
-    app.event(Ev::Edit(combos[0], super::generate::label(3))); app.view();
+    let ui = shown(&mut app);
+    let combo_with = |o: &str| ui.cells().iter().find(|c| c.kind == super::ui::K_COMBO && c.opts.iter().any(|x| x == o)).map(|c| c.id).expect(o);
+    let (arch, method) = (combo_with(&super::generate::label(3)), combo_with("Point Buy"));
+    app.event(Ev::Edit(arch, super::generate::label(3))); app.view();
     assert_eq!(app.st.gen_arch, Some(3));
-    app.event(Ev::Edit(combos[4], "Point Buy".into())); app.view();
+    app.event(Ev::Edit(method, "Point Buy".into())); app.view();
     assert_eq!(app.ch["method"].s(), "Point Buy", "the character's own creation method");
     app.page = 0;
     let ui = shown(&mut app);
@@ -3842,4 +3843,90 @@ fn experimental_features_menu() {
     app.ch = life_path_example();
     app.after_change();
     assert!(methods(&mut app).contains(&"Life Path".to_string()) && app.page_shown(LIFEPATH_PAGE), "an existing Life Path character stays editable");
+}
+
+#[test]
+fn generated_characters_are_legal_and_usable() {
+    // Generate Character (gen.rs): every archetype makes a legal character, with every gear row OK (programs on a deck / RCC
+    // with free slots, agents on an agent box or deck, ammunition for a weapon carried); the same seed makes the same one
+    setup();
+    let base = rules::new_character();
+    let arches = super::gen::archetypes();
+    assert_eq!(arches.len(), super::generate::ARCHETYPES.len());
+    for ai in 0..arches.len() {
+        assert_eq!(arches[ai]["name"].py(), super::generate::ARCHETYPES[ai].0);
+        for seed in [1u64, 7] {
+            let mut o = super::gen::default_opts(); o.set("arch", ai as i64);
+            let out = super::gen::generate(&base, &o, seed);
+            assert!(out.problems.is_empty(), "{} seed {seed}: {:?}", arches[ai]["name"].py(), out.problems);
+            let r = rules::compute(&out.ch);
+            assert!(r["legal"].truthy(), "{} seed {seed}", arches[ai]["name"].py());
+            for (i, g) in r["gear"].l().iter().enumerate() { assert_eq!(g["status"].py(), "OK", "{} seed {seed}: {}", arches[ai]["name"].py(), out.ch["gear"][i]["name"].py()); }
+            for g in out.ch["gear"].l() { assert!(g.d().unwrap().keys().all(|k| !k.starts_with('_')), "private marks removed"); }
+            // a program, agent or autosoft always runs on something
+            for g in out.ch["gear"].l() {
+                let k = rules::acc_kind(g["name"].s());
+                if k.as_deref() == Some(rules::PROGRAM) || k.as_deref() == Some(rules::AGENT) { assert!(g["contents"].truthy(), "{}: {} runs on nothing", arches[ai]["name"].py(), g["name"].py()); }
+            }
+        }
+    }
+    let mut o = super::gen::default_opts(); o.set("arch", 3);
+    let (a, b) = (super::gen::generate(&base, &o, 42), super::gen::generate(&base, &o, 42));
+    assert_eq!(a.ch.to_json(None), b.ch.to_json(None), "same seed, same character");
+}
+
+#[test]
+fn generate_with_must_include() {
+    // Must include: an Agent Rating 4 on a Commlink gets a commlink of Device Rating 4+ with an Agent Box (Hack & Slash p.43, p.60);
+    // a skillsoft gets a skilljack; a quality, a skill rank and a spell are taken
+    setup();
+    let base = rules::new_character();
+    let mut o = super::gen::default_opts();
+    o.set("arch", 6);          // Street Samurai: no deck
+    o.set("force", crate::l![
+        crate::d!{"kind" => "Gear", "name" => "Agent", "rating" => 4, "qty" => 1, "on" => "Commlink", "detail" => ""},
+        crate::d!{"kind" => "Gear", "name" => "Activesoft", "rating" => 2, "qty" => 1, "on" => "Any", "detail" => "Piloting"},
+        crate::d!{"kind" => "Quality", "name" => "Ambidextrous", "rating" => "", "qty" => 1, "on" => "", "detail" => ""},
+        crate::d!{"kind" => "Skill", "name" => "Piloting", "rating" => 3, "qty" => 1, "on" => "", "detail" => ""}]);
+    for seed in [1u64, 2, 3] {
+        let out = super::gen::generate(&base, &o, seed);
+        assert!(out.problems.is_empty(), "seed {seed}: {:?}", out.problems);
+        let ch = &out.ch;
+        let r = rules::compute(ch);
+        let gear = ch["gear"].l();
+        let agent = gear.iter().find(|g| g["name"].s() == "Agent").expect("agent");
+        assert_eq!(agent["rating"].int(), 4);
+        let host = gear.iter().find(|g| g["name"].py() == agent["contents"].py()).expect("agent's host");
+        assert_eq!(rules::data().gear[host["name"].s()]["cat"].s(), "Commlink");
+        assert!(rules::comm_stats(&rules::data().gear[host["name"].s()]).0 >= 4, "Device Rating 4 or more");
+        assert!(gear.iter().any(|g| g["name"].s() == "Agent Box" && g["contents"].py() == host["name"].py()), "with an agent box");
+        let soft = gear.iter().find(|g| g["name"].s() == "Activesoft").expect("skillsoft");
+        assert_eq!(soft["contents"].s(), "Skilljack");
+        assert!(ch["positive"].l().iter().any(|q| q["name"].s() == "Ambidextrous"));
+        assert!(r["skills"]["Piloting"]["rank"].num() >= 3.0);
+        for (i, g) in r["gear"].l().iter().enumerate() { assert_eq!(g["status"].py(), "OK", "{}", gear[i]["name"].py()); }
+    }
+    // the On choices: a kind or any item that can hold it
+    let hosts = super::gen::host_choices("Agent");
+    assert!(hosts.iter().any(|h| h == "Commlink") && hosts.iter().any(|h| h == "Cyberdeck"));
+}
+
+#[test]
+fn generate_page_makes_a_character() {
+    setup();
+    let mut app = App::new(None);
+    app.settings.experimental = true;
+    app.page = super::GENERATE_PAGE;
+    app.st.gen_arch = Some(3);
+    super::generate::opts(&mut app).set("seed", "5");
+    let before = app.ch.clone();
+    super::generate::generate_one(&mut app);
+    assert_eq!(app.ch["concept"].s(), "Decker");
+    assert!(app.r["legal"].truthy() && app.dirty);
+    assert!(app.st.gen_report[0].starts_with('+'), "{:?}", app.st.gen_report);
+    let ui = shown(&mut app);
+    let undo = ui.cells().iter().find(|c| c.text == "Undo generation").map(|c| c.id).expect("undo");
+    assert!(ui.cells().iter().any(|c| c.text == "Must include"));
+    app.event(Ev::Click(undo)); app.view();
+    assert_eq!(app.ch.to_json(None), before.to_json(None), "Undo generation puts the character back");
 }
