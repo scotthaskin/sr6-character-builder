@@ -120,7 +120,7 @@ pub fn load_data_text(text: &str) -> Result<(), String> {
     Ok(())
 }
 
-pub const METHODS: [&str; 3] = ["Priority", "Sum-to-Ten", "Point Buy"];
+pub const METHODS: [&str; 4] = ["Priority", "Sum-to-Ten", "Point Buy", "Life Path"];          // Life Path: app only (Companion p.31)
 pub const PRIO_CATS: [(&str, &str); 5] = [("attributes", "Attributes (points)"), ("metatype", "Metatype (adjustment pts)"),
     ("skills", "Skills (points)"), ("magic", "Magic / Resonance (rating)"), ("resources", "Resources (nuyen)")];
 const STT_COST: [(&str, i64); 5] = [("A", 4), ("B", 3), ("C", 2), ("D", 1), ("E", 0)];          // Companion p.27
@@ -1717,6 +1717,9 @@ pub fn compute(ch0: &V) -> V {
     let mtype = ch["magic_type"].s().to_string();
     let method = if ch["method"].truthy() { ch["method"].py() } else { "Priority".into() };
     let (pb, stt) = (method == "Point Buy", method == "Sum-to-Ten");
+    // Life Path (Sixth World Companion p.31-48; app only): the modules give the starting ratings, nuyen, knowledge picks, contact points
+    let lpm = method == crate::lifepath::METHOD;
+    let lpr = if lpm { crate::lifepath::lifepath(&ch) } else { V::None };
     let awakened = !(mtype.is_empty() || mtype == "Mundane");
     let mundane = !awakened;
     let pr = ch["priorities"].clone();
@@ -1868,11 +1871,18 @@ pub fn compute(ch0: &V) -> V {
         rows[j].set("notes", notes);
     }
     let found_play = |x: &V, p: i64| x["found"].truthy() && x["play"] == p;
-    let gear_cost = pysum(rows.iter().filter(|x| found_play(x, 0)).map(|x| &x["total"]));
+    // units added in play to a row bought at creation (user's request, Dec 2026: ammo packs): field play_qty, paid play_paid
+    // (blank = the book price); they aren't creation spending
+    let play_part = |i: usize| -> V { let q = n(&gear_l[i]["play_qty"]); if q > 0 { &rows[i]["unit"] * &q } else { V::Int(0) } };
+    let creation_total = |i: usize| -> V { if found_play(&rows[i], 0) { &rows[i]["total"] - &play_part(i) } else { V::Int(0) } };
+    let gear_cost = pysum((0..rows.len()).map(|i| creation_total(i)).collect::<Vec<_>>().iter());
     let mut by_tab = V::dict();
-    for x in rows.iter().filter(|x| found_play(x, 0)) { let t = x["tab"].s(); let cur = by_tab.get_or(t, V::Int(0)); by_tab.set(t, cur + &x["total"]); }
-    let paid: Vec<V> = (0..rows.len()).filter(|&i| found_play(&rows[i], 1))
+    for i in (0..rows.len()).filter(|&i| found_play(&rows[i], 0)) { let t = rows[i]["tab"].s(); let cur = by_tab.get_or(t, V::Int(0)); by_tab.set(t, cur + creation_total(i)); }
+    let mut paid: Vec<V> = (0..rows.len()).filter(|&i| found_play(&rows[i], 1))
         .map(|i| if gear_l[i]["paid"].blank() { rows[i]["total"].clone() } else { n(&gear_l[i]["paid"]) }).collect();
+    for i in (0..rows.len()).filter(|&i| found_play(&rows[i], 0) && n(&gear_l[i]["play_qty"]) > 0) {
+        paid.push(if gear_l[i]["play_paid"].blank() { play_part(i) } else { n(&gear_l[i]["play_paid"]) });
+    }
     let ware_ess = pysum(rows.iter().filter(|x| x["found"].truthy() && x["tab"].s() == "Ware").map(|x| &x["ess"]));
     let gear_init = pysum(rows.iter().filter(|x| x["found"].truthy()).map(|x| &x["init"]));
     let mut best: Option<V> = None;
@@ -1957,6 +1967,13 @@ pub fn compute(ch0: &V) -> V {
         let s = if key == "magic" && mtype == "Technomancer" && !meta.is_none() && meta["racial"].s().contains("Cannot have Resonance") {
             format!("{} can't have Resonance", meta["name"].py())          // Vazimbia (Deus ex Arcana p.152)
         } else { s };
+        // Life Path: no priorities; the modules give Magic / Resonance and the nuyen, and there are no attribute, skill or adjustment points
+        let (v, s) = if !lpm { (v, s) } else {
+            let v = match key { "magic" => lpr["attrs"]["Magic/Resonance"].clone(), "resources" => lpr["nuyen"].clone(), _ => V::Int(0) };
+            let s = if key == "metatype" && meta.is_none() { "Pick a metatype".to_string() } else if key == "magic" && mtype.is_empty() { "Pick a Magic type".into() }
+                else if key == "magic" && s.contains("can't have Resonance") { s } else { "OK".into() };
+            (v, s)
+        };
         gives.set(key, v);
         status.set(key, s);
     }
@@ -2013,8 +2030,9 @@ pub fn compute(ch0: &V) -> V {
             let e = &row["meta_max"] + &row["maxmod"] + &grade;
             row.set("eff_max", e);
         }
-        row.set("adj", n(&x["adj"]));
-        row.set("pts", if is_pm { n(&x["pts"]) } else { V::Int(0) });
+        if lpm { row.set("base", lpr["attrs"].get_or(a, V::Int(1)).clone()); }
+        row.set("adj", if lpm { V::Int(0) } else { n(&x["adj"]) });
+        row.set("pts", if is_pm && !lpm { n(&x["pts"]) } else { V::Int(0) });
         row.set("karma", n(&x["karma"]));
         let rating = &row["base"] + &row["adj"] + &row["pts"] + &row["karma"];
         row.set("rating", rating);
@@ -2102,8 +2120,12 @@ pub fn compute(ch0: &V) -> V {
         let linked = s["linked"].s();
         let mut row = d! {"linked" => s["linked"].clone(), "untrained" => s["untrained"].clone(), "pts" => n(&x["pts"]), "karma" => n(&x["karma"]),
             "spec" => if x["spec"].truthy() { x["spec"].clone() } else { V::from("") }, "spec_paid" => if x["spec_paid"].truthy() { x["spec_paid"].clone() } else { V::from("") }};
-        let rank = &row["pts"] + &row["karma"];
+        // Life Path: the modules give the rank Karma raises from (no skill points)
+        let lp_rank = if lpm { lpr["skills"].get_or(nm, V::Int(0)) } else { V::Int(0) };
+        if lpm { row.set("pts", 0); }
+        let rank = &row["pts"] + &row["karma"] + &lp_rank;
         row.set("rank", rank);
+        row.set("lp", lp_rank.clone());
         if manual { row.set("pts", 0); row.set("karma", 0); row.set("rank", n(&x["set"])); }
         row.set("attr", if linked == "Magic" || linked == "Resonance" { r["magic_after_essence"].clone() } else if aa.has(linked) { av(linked) } else { V::Int(0) });
         row.set("hardwire", hardwire.get_or(nm, V::Int(0)));
@@ -2117,7 +2139,7 @@ pub fn compute(ch0: &V) -> V {
         let pool = if eff > 0 { &eff + &row["attr"] } else if s["untrained"].truthy() { vmax(&V::Int(0), &(&row["attr"] - 1)) } else { V::Int(0) };
         row.set("pool", pool.clone());
         row.set("pool_spec", if row["spec"].truthy() && row["rank"] > 0 { &pool + 2 } else { V::None });
-        let kc = if manual { V::Int(0) } else { karma_ranks(&row["rank"], &row["pts"]) + if row["spec"].truthy() && row["spec_paid"].s() == "Karma" { V::Int(5) } else { V::Int(0) } };
+        let kc = if manual { V::Int(0) } else { karma_ranks(&row["rank"], &(&row["pts"] + &lp_rank)) + if row["spec"].truthy() && row["spec_paid"].s() == "Karma" { V::Int(5) } else { V::Int(0) } };
         row.set("karma_cost", kc);
         let mx = 6 + apt.contains(&nm.to_string()) as i64 + go_skills.has(nm) as i64;          // Aptitude (Core p.71), Genetic Optimization (Body Shop p.95)
         row.set("max", mx);
@@ -2147,6 +2169,7 @@ pub fn compute(ch0: &V) -> V {
             else if f_ > (&row["max"] + if manual { 3 } else { 0 }) { "Above max rank" }
             else if f_ >= row["max"] && sk_at_max > 1 && !manual { "Only one skill at max (p.65)" }
             else if row["spec"].truthy() && !row["spec_paid"].truthy() && !manual { "Choose how spec is paid" }
+            else if lpm && row["spec"].truthy() && row["spec_paid"].s() == "Points" { "Life Path: pay the specialization with Karma" }
             else if row["spec"].truthy() && f_ == 0 { "Spec needs a rank" }
             else if f_ > 0 && req == "MAG" && !has(&MAGICIANS, &mtype) { "Needs a magician" }
             else if f_ > 0 && mtype == "Aspected Magician" && ASPECT_SKILLS.contains(&nm) && aspects > 1 { ASPECT_MSG }
@@ -2165,7 +2188,7 @@ pub fn compute(ch0: &V) -> V {
 
     // ---------- knowledge ----------
     let kn: Vec<&V> = ch["knowledge"].l().iter().filter(|k| k["name"].truthy()).collect();
-    let know_free = nv("Logic");
+    let know_free = if lpm { lpr["know"].clone() } else { nv("Logic") };          // Life Path: the modules' picks, not Logic (p.31)
     r.set("know_free", know_free.clone());
     let picks: Vec<V> = kn.iter().map(|k| V::Int(KNOWLEDGE_PICKS.iter().find(|(t, _)| k["type"].is_str() && *t == k["type"].s()).map(|x| x.1).unwrap_or(0))).collect();
     let used = pysum(picks.iter());
@@ -2268,6 +2291,14 @@ pub fn compute(ch0: &V) -> V {
     let is_l0 = |c: &V| l0_on && n(&c["connection"]) == 1 && n(&c["loyalty"]) == 0;
     let l0_n = ch["contacts"].l().iter().filter(|c| is_l0(c)).count() as i64;
     r.set("loyalty0_n", l0_n);
+    // Life Path: module contact points by type, the rest Karma (p.31)
+    let used_c = |c: &V| c["name"].truthy() || c["role"].truthy() || n(&c["connection"]) > 0 || n(&c["loyalty"]) > 0;
+    let lp_flow = if lpm {
+        let cl: Vec<V> = ch["contacts"].l().iter().filter(|c| used_c(c)).cloned().collect();
+        Some(crate::lifepath::contact_flow(&cl, lpr["sources"].l(), nv("Charisma").int()))
+    } else { None };
+    let mut lp_j = 0usize;
+    let mut contact_karma = V::Int(0);
     for c in ch["contacts"].l() {
         let l0 = is_l0(c);
         let pts = if l0 { V::Int(0) } else { n(&c["connection"]) + n(&c["loyalty"]) };
@@ -2279,8 +2310,21 @@ pub fn compute(ch0: &V) -> V {
             else if !c["role"].truthy() { "Needs a role" }
             else if l0 && V::Int(l0_n) > &nv("Charisma") + 2 && !fin { "At most Charisma + 2 Loyalty 0 contacts" }
             else if !l0 && (con < 1 || loy < 1) { "Connection and Loyalty at least 1" }
-            else if vmax(&con, &loy) > nv("Charisma") && !fin { "Rating above Charisma" } else { "OK" };
+            else if vmax(&con, &loy) > nv("Charisma") && !fin && !lpm { "Rating above Charisma" } else { "OK" };
+        let mut st = st.to_string();
         let mut row = c.clone();
+        if let Some((fl, _)) = &lp_flow {
+            if used_c(c) {
+                let (cov, karma, prob) = &fl[lp_j];
+                lp_j += 1;
+                if st == "OK" && !fin {
+                    if vmax(&con, &loy) > 8 { st = "Rating above 8 (Life Path)".into(); } else if !prob.is_empty() { st = prob.clone(); }
+                }
+                row.set("lp_points", *cov);
+                row.set("lp_karma", *karma);
+                if !fin { contact_karma = &contact_karma + *karma; }
+            }
+        }
         row.set("points", pts);
         row.set("status", st);
         cons.push(row);
@@ -2288,6 +2332,9 @@ pub fn compute(ch0: &V) -> V {
     let cpts = pysum(cons.iter().map(|c| &c["points"]));
     r.set("contacts", V::List(cons.clone()));
     r.set("contact_pts", cpts.clone());
+    r.set("contact_karma", contact_karma.clone());
+    r.set("lp_contact_unspent", lp_flow.as_ref().map(|x| x.1).unwrap_or(0));
+    r.set("lp_contact_supply", if lpm { pysum(lpr["sources"].l().iter().map(|x| &x["points"])) } else { V::Int(0) });
     // game master's optional rule (alternate SIN qualities): Criminal SINner taken at creation gives 3 more contact points
     let crim = gm_on(&ch, "alt_sin") && ch["negative"].l().iter().any(|q| q["name"].s() == gm_data("sin_qualities")[2].s());
     r.set("contact_avail", nv("Charisma") * 6 + if crim { gm_data("sin_criminal_contacts").int() } else { 0 });
@@ -2334,7 +2381,22 @@ pub fn compute(ch0: &V) -> V {
     r.set("magic_cp", magic_cp.clone());
     r.set("magic_karma", if pb { V::Int(5) * vmax(&V::Int(0), &(V::Int((spells.len() + forms.len()) as i64) - &pb_picks)) } else { V::Int(0) });
     let magician2 = mtype == "Full Magician" || mtype == "Aspected Magician";
-    let (sp_allowed, pp_allowed) = if pb {
+    // Life Path (Companion p.31): spells / complex forms equal to Magic / Resonance free, more at 5 Karma each up to x 2; an adept's
+    // power points = Magic; a mystic adept takes a power point or a spell per point of Magic ("Magic put into powers") and may buy more
+    // of either at 5 Karma (power points up to Magic: lp_pp)
+    let lp_pp = if lpm && mtype == "Mystic Adept" { n(&mg["lp_pp"]) } else { V::Int(0) };
+    if lpm {
+        let free_sp = if magician2 { mag_nat.clone() } else if mtype == "Mystic Adept" { vmax(&V::Int(0), &(&mag_nat - &mystic_pp)) } else { V::Int(0) };
+        let free_cf = if mtype == "Technomancer" { mag_nat.clone() } else { V::Int(0) };
+        let k = vmax(&V::Int(0), &(V::Int(spells.len() as i64) - &free_sp)) + vmax(&V::Int(0), &(V::Int(forms.len() as i64) - &free_cf)) + &lp_pp;
+        r.set("magic_karma", V::Int(5) * k);
+        r.set("lp_free_spells", free_sp);
+        r.set("lp_free_forms", free_cf);
+    }
+    let (sp_allowed, pp_allowed) = if lpm {
+        (if magician2 || mtype == "Mystic Adept" { &mag_nat * 2 } else { V::Int(0) },
+         if mtype == "Adept" { r["magic_after_essence"].clone() } else if mtype == "Mystic Adept" { &mystic_pp + &lp_pp } else { V::Int(0) })
+    } else if pb {
         (if magician2 { &mag_nat * 2 } else if mtype == "Mystic Adept" { vmax(&V::Int(0), &(&mag_nat - &pb_pp)) * 2 } else { V::Int(0) },
          if mtype == "Adept" || mtype == "Mystic Adept" { pb_pp.clone() } else { V::Int(0) })
     } else {
@@ -2348,7 +2410,7 @@ pub fn compute(ch0: &V) -> V {
         &pp_allowed * 0.5 + (&ma["adj"] + &ma["karma"]) * 0.5
     } else { pp_allowed };
     let pp_allowed = &pp_allowed + &r["init_pp"];          // initiate grades taken as power points (Core p.168)
-    let cf_allowed = if mtype == "Technomancer" { (if pb { mag_nat.clone() } else { magbase.clone() }) * 2 } else { V::Int(0) };
+    let cf_allowed = if mtype == "Technomancer" { (if pb || lpm { mag_nat.clone() } else { magbase.clone() }) * 2 } else { V::Int(0) };
     let pp_used = pysum(powers.iter().map(|p| &p["pp"]));
     r.set("spells_allowed", sp_allowed.clone());
     r.set("spells_chosen", spells.len());
@@ -2358,8 +2420,10 @@ pub fn compute(ch0: &V) -> V {
     r.set("forms_chosen", forms.len());
     r.set("power_init", pysum(powers.iter().map(|p| &p["init"])));
     let (ns, nf) = (V::Int(spells.len() as i64), V::Int(forms.len() as i64));
-    let magic_status = |ppa: &V| if ns > sp_allowed { "Too many spells" } else if pp_used > (ppa + 0.0001) { "Too many power points" }
-        else if nf > cf_allowed { "Too many complex forms" } else if !pb && mtype == "Mystic Adept" && mystic_pp > magbase { "Mystic PP > Magic" }
+    // the spell / complex form counts limit creation only: in play each new one costs 5 Karma on the Karma log (Core p.69)
+    let magic_status = |ppa: &V| if !finished && ns > sp_allowed { "Too many spells" } else if pp_used > (ppa + 0.0001) { "Too many power points" }
+        else if !finished && nf > cf_allowed { "Too many complex forms" } else if !pb && !lpm && mtype == "Mystic Adept" && mystic_pp > magbase { "Mystic PP > Magic" }
+        else if lpm && mtype == "Mystic Adept" && (&mystic_pp + &lp_pp) > mag_nat { "Power points above Magic (Life Path)" }
         else if pb && pb_pp > mag_nat { "PP bought > Magic" } else if pb && pb_picks > (&ns + &nf) { "More CP picks than spells/forms chosen" } else { "OK" };
     r.set("magic_status", magic_status(&pp_allowed));
     let keys: Vec<(String, String)> = powers.iter().map(|p| (p["name"].py().to_lowercase(), p["detail"].py().to_lowercase())).collect();
@@ -2422,6 +2486,9 @@ pub fn compute(ch0: &V) -> V {
         let tot = &cpsum + &magic_cp;
         r.set("method_total", format!("{} CP", tot.py()));
         r.set("method_status", if tot == 100 { "OK".to_string() } else if tot > 100 { "Over 100 CP".into() } else { format!("Unspent CP: {}", (V::Int(100) - &tot).py()) });
+    } else if lpm {
+        r.set("method_total", format!("{} modules", lpr["slots"].len()));
+        r.set("method_status", "OK");          // the Life Path's own problems are in its check (last)
     } else { r.set("method_total", DASH); r.set("method_status", "OK"); }
     r.set("cp_total", &cpsum + &magic_cp);
 
@@ -2430,7 +2497,7 @@ pub fn compute(ch0: &V) -> V {
     let k2n = n(&ch["karma_to_nuyen"]);
     let start = if ch["prime"].truthy() { if ch["prime_karma"].blank() { V::Int(100) } else { n(&ch["prime_karma"]) } } else { V::Int(50) };     // Core p.63, p.66
     let other_costs = (if meta.is_none() { V::Int(0) } else { meta["karma"].clone() }) + n(&coll["karma"]) + &r["ma_karma"] + &r["magic_karma"] + &r["th_cost"] + &r["init_cost"]
-        + gm_data("loyalty0_karma") * &r["loyalty0_n"];
+        + gm_data("loyalty0_karma") * &r["loyalty0_n"] + &r["contact_karma"];
     let mut kk = d! {"start" => start, "neg_bonus" => qbonus.clone(), "pos_cost" => qcost.clone(), "attributes" => r["attr_karma"].clone(),
         "skills" => r["skill_karma"].clone(), "knowledge" => r["know_karma"].clone(), "other_costs" => other_costs, "to_nuyen" => k2n.clone(), "other" => n(&ch["other_karma"])};
     let rem = &kk["start"] + &kk["neg_bonus"] - &kk["pos_cost"] - &kk["attributes"] - &kk["skills"] - &kk["knowledge"] - &kk["other_costs"] - &kk["to_nuyen"] - &kk["other"];
@@ -2565,7 +2632,10 @@ pub fn compute(ch0: &V) -> V {
         ("Quality rows".into(), if qual_bad { "See Qualities".into() } else { "OK".into() }),
         ("Net quality bonus ≤ 20".into(), if (&qbonus - &qcost) > 20 { format!("Net bonus {}", fmt_num(&(&qbonus - &qcost))) } else { "OK".into() }),
         // Core p.67: Charisma x 6 points to spend on contacts at creation, all of them (like the free knowledge picks)
-        ("Contacts".into(), if fin { "OK".into() } else if cpts > r["contact_avail"] { format!("Overspent {}/{}", cpts.py(), r["contact_avail"].py()) }
+        ("Contacts".into(), if fin { "OK".into() } else if lpm {
+                                let un = r["lp_contact_unspent"].int();
+                                if !cons_ok { "See Contacts".into() } else if un > 0 { format!("Unspent {un} contact points (Life Path)") } else { "OK".into() }
+                            } else if cpts > r["contact_avail"] { format!("Overspent {}/{}", cpts.py(), r["contact_avail"].py()) }
                             else if !cons_ok { "See Contacts".into() }
                             else if cpts < r["contact_avail"] { format!("Unspent {}/{}", cpts.py(), r["contact_avail"].py()) } else { "OK".into() }),
         ("Karma".into(), r["karma_status"].py()), ("Nuyen".into(), r["nuyen_status"].py()), ("Essence".into(), r["essence_status"].py()),
@@ -2580,6 +2650,8 @@ pub fn compute(ch0: &V) -> V {
             if fin { "OK".into() } else if ls.iter().all(|l| l["name"].py().is_empty()) { "No lifestyle".into() }
             else if ls.iter().any(|l| l["name"].py().is_empty()) { "A lifestyle row has no lifestyle chosen".into() }
             else if ls.iter().any(|l| n(&l["months"]) < 1) { "Prepay at least 1 month".into() } else { "OK".into() } })];
+    // Life Path (app only): its own check, after the others (pages read the others by position)
+    if lpm { checks.push(("Life Path".into(), if ch["career"]["finished"].truthy() { "OK".into() } else { lpr["status"].py() })); }
     if fin && !ch["career"]["carry_karma"].blank() {
         for c in checks.iter_mut() { if ["Karma", "Nuyen", "Qualities (max 6)", "Net quality bonus ≤ 20"].contains(&c.0.as_str()) { c.1 = "OK".into(); } }
     }
@@ -2590,6 +2662,7 @@ pub fn compute(ch0: &V) -> V {
         for c in checks.iter_mut() { if skip.contains(&c.0.as_str()) { c.1 = "OK".into(); } }
     }
     let legal = checks.iter().all(|c| c.1 == "OK");
+    r.set("lifepath", lpr.clone());
     r.set("checks", V::List(checks.iter().map(|(t, s)| l![t.as_str(), s.as_str()]).collect()));
     r.set("legal", legal);
     let car = career(&ch, &r);
@@ -2759,6 +2832,15 @@ pub fn career_gear_limits(ch: &V, r: &V, i: usize) -> V {
     let rating = n(&item["rating"]);
     if g.is_none() || !item["in_play"].truthy() {
         let lock = "Bought at creation: locked in career mode. Add a new row to buy more in play.";
+        // more of it can be bought in play (user's request, Dec 2026: ammo packs) while nothing is fitted to it and it isn't fitted itself
+        let fitted = mounted_on(ch).iter().any(|(&a, &h)| h == i || a == i);
+        if !g.is_none() && !fitted && !is_qty_one(item["name"].s()) && !is_sided(item["name"].s()) && !is_single(item["name"].s()) {
+            let (bal, unit) = (&r["career"]["nuyen"]["balance"], &row["unit"]);
+            let top = &qty + if *unit > 0 { V::Int(floordiv(bal, unit).num().max(0.0) as i64) } else { V::Int(0) };
+            let tip = format!("Bought at creation; more can be bought in play: one more costs {}¥ ({}¥ available){}. Down isn't allowed in career mode.",
+                              fmt_fixed(unit.num(), 0, true), fmt_fixed(bal.num(), 0, true), if top > qty { "" } else { " - not enough nuyen" });
+            return d! {"qty" => l![qty.clone(), vmax(&qty, &top), tip], "rating" => l![rating.clone(), rating, lock]};
+        }
         return d! {"qty" => l![qty.clone(), qty, lock], "rating" => l![rating.clone(), rating, lock]};
     }
     let bal = &r["career"]["nuyen"]["balance"];

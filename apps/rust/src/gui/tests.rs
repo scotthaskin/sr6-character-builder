@@ -1857,7 +1857,8 @@ fn random_identity_choices() {
     app.page = 0;
     assert_eq!(randoms(&mut app).len(), 1, "Identity page: the name's Random only");
     // no Magic / Resonance type yet: Magic & Resonance and Transhumanism are both listed
-    assert!(app.view()["nav"].as_array().unwrap().len() == SHOWN_PAGES && SHOWN_PAGES == PAGES.len() - 1, "Generate page hidden");
+    // (not Life Path: its page isn't listed)
+    assert!(app.view()["nav"].as_array().unwrap().len() == SHOWN_PAGES - 1 && SHOWN_PAGES == PAGES.len() - 1, "Generate page hidden");
     app.page = PAGES.len() - 1;
     assert_eq!(randoms(&mut app).len(), 6, "archetype, name, concept, metatype, magic type, method");
     let names: Vec<&str> = super::generate::ARCHETYPES.iter().map(|a| a.0).collect();
@@ -1868,7 +1869,7 @@ fn random_identity_choices() {
         let (concept, meta, method) = (app.ch["concept"].py(), app.ch["metatype"].py(), app.ch["method"].py());
         app.event(Ev::Click(ids[2])); app.view();
         assert!(names.contains(&app.ch["concept"].s()) && app.ch["concept"].py() != concept, "an archetype, a new one");
-        app.ch.set("method", if rules::METHODS.contains(&method.as_str()) && method != "Point Buy" { method.as_str() } else { "Priority" });          // Point Buy: any metatype
+        app.ch.set("method", if rules::METHODS.contains(&method.as_str()) && method != "Point Buy" && method != "Life Path" { method.as_str() } else { "Priority" });          // Point Buy, Life Path: any metatype
         app.after_change();
         let method = app.ch["method"].py();
         let ids = randoms(&mut app);
@@ -2203,7 +2204,7 @@ fn classic_interface_tabs() {
         app.menu(&format!("ctab:{k}"));
         let v = app.view();
         if classic::tab_shown(&app, k) { assert_eq!(v["classic"]["tab"], k, "tab {k}"); }
-        assert!(!v["blocks"].as_array().unwrap().is_empty() || k == classic::TABS.len() - 1, "tab {k} is empty");
+        assert!(!v["blocks"].as_array().unwrap().is_empty() || k == 13, "tab {k} is empty");          // 13: the Character Sheet
         assert!(v["classic"]["side"].as_array().is_some_and(|s| !s.is_empty()), "summary panel");
         assert!(v["classic"]["status"][0].as_str().unwrap().starts_with("Karma: "));
     }
@@ -3221,6 +3222,11 @@ fn navigation_order() {
     let nav: Vec<String> = app.view()["nav"].as_array().unwrap().iter().map(|n| n["text"].as_str().unwrap().to_string()).collect();
     assert_eq!(nav, ["Identity & Priorities", "Attributes", "Qualities", "Skills", "Gear", "Martial Arts", "Lifestyle", "Contacts", "Transhumanism",
                      "Matrix", "Condition", "Actions", "Career", "Advanced Options", "Summary & Validation", "Character Sheet"], "a Mundane: no Magic & Resonance");
+    // Life Path: its page right after Identity & Priorities
+    app.ch.set("method", "Life Path");
+    app.after_change();
+    let nav: Vec<String> = app.view()["nav"].as_array().unwrap().iter().map(|n| n["text"].as_str().unwrap().to_string()).collect();
+    assert_eq!(&nav[..3], ["Identity & Priorities", "Life Path", "Attributes"]);
 }
 
 /// Save as starts from the current file's folder and name; with no file yet, from the character's name
@@ -3446,4 +3452,204 @@ fn ammunition_rounds_left() {
     app.ch["gear"][0].set("rounds", 7); app.after_change();
     assert!(crate::sheet::html_sheet(&app.ch, &app.r, "t").contains("7 of 10 rounds left"));
     assert_eq!(rules::rounds_per_pack("Ares Predator VI"), None);
+}
+
+/// in play, more of a creation row (ammo packs) can be bought: the extra packs are paid in play, the creation cost stays (user's request, Dec 2026)
+#[test]
+fn buy_more_of_creation_gear_in_play() {
+    setup();
+    let ammo = "Ammo: Heavy Pistol/SMG, Regular (10 rounds)";
+    let mut app = App::new(None);
+    app.ch = rules::example_character();
+    app.ch["gear"].push(crate::d! {"name" => ammo, "rating" => "", "qty" => 2, "grade" => "", "rounds" => 15});
+    app.after_change();
+    let k = app.ch["gear"].len() - 1;
+    let (cost0, unit) = (app.r["gear_cost"].clone(), app.r["gear"][k]["unit"].clone());
+    app.ch["career"].set("finished", true); let r0 = rules::compute(&app.ch); rules::freeze_carry(&mut app.ch, &r0);
+    app.after_change(); app.mark_saved();
+    let play0 = app.r["gear_play_cost"].clone();
+    let lim = rules::career_gear_limits(&app.ch, &app.r, k);
+    assert!(lim["qty"][1].int() > 2, "creation ammo can go up in play: {:?}", lim["qty"].py());
+    super::pages::set_gear_num(&mut app, k, "qty", 3);
+    app.after_change();
+    assert_eq!(app.ch["gear"][k]["play_qty"].int(), 1);
+    assert_eq!(app.r["gear_cost"], cost0, "the creation cost stays");
+    assert_eq!(app.r["gear_play_cost"], &play0 + &unit, "the extra pack is paid in play");
+    assert_eq!(rules::rounds_left(&app.ch["gear"][k]), Some((25, 30)), "its rounds are added");
+    // gear with something fitted stays locked
+    let w = (0..app.ch["gear"].len()).find(|&h| rules::mounted_on(&app.ch).values().any(|&x| x == h)).unwrap();
+    let lw = rules::career_gear_limits(&app.ch, &app.r, w);
+    assert_eq!(lw["qty"][0], lw["qty"][1]);
+}
+
+/// a spell / complex form learned in play costs 5 Karma on the Karma log (Core p.69), asked like any spending; the creation count
+/// doesn't limit it (user's request, Dec 2026)
+#[test]
+fn spells_learned_in_play_cost_karma() {
+    setup();
+    let mut app = App::new(None);
+    app.ch = rules::example_character();
+    app.ch.set("magic_type", "Full Magician");
+    app.ch["career"].set("finished", true); let r0 = rules::compute(&app.ch); rules::freeze_carry(&mut app.ch, &r0);
+    app.ch["career"]["karma_log"].push(crate::d! {"date" => "", "reason" => "run", "earned" => 50, "type" => "", "what" => "", "from" => "", "to" => "", "override" => ""});
+    app.after_change(); app.mark_saved();
+    let k0 = app.r["career"]["karma"]["available"].clone();
+    let allowed = app.r["spells_allowed"].int() as usize;
+    let names: Vec<String> = rules::data().spell.d().unwrap().keys().take(allowed + 2).cloned().collect();
+    super::pages::picked(&mut app, PickFor::Spells, names.clone());
+    app.after_change();
+    assert_eq!(app.ch["magic"]["spells"].len(), names.len());
+    assert_eq!(&k0 - &app.r["career"]["karma"]["available"], V::Int(5 * names.len() as i64), "5 Karma each");
+    assert!(app.ch["career"]["karma_log"].l().iter().any(|e| e["type"].s() == "Spell" && e["what"].s() == names[0]));
+    assert_ne!(app.r["magic_status"].s(), "Too many spells", "the creation count doesn't limit spells learned in play");
+}
+
+/// Life Path (Sixth World Companion p.31-48; user's request, Dec 2026): the book's example street samurai (p.48) comes out as printed
+fn life_path_example() -> V {
+    use crate::{d, l};
+    let mut ch = rules::new_character();
+    for (k, v) in [("name", "Example troll"), ("metatype", "Troll"), ("magic_type", "Mundane"), ("method", "Life Path")] { ch.set(k, v); }
+    let q = |n: &str| d! {"name" => n, "detail" => "", "level" => "", "override" => ""};
+    ch.set("positive", l![q("Toughness"), q("Muscles"), q("High Pain Tolerance")]);
+    ch.set("negative", l![q("Uneducated"), q("Bounty")]);
+    let m = |name: &str, picks: V, quality: &str| d! {"name" => name, "picks" => picks, "quality" => quality};
+    ch.set("lifepath", d! {"nationality" => "UCAS", "born_q" => l!["Toughness"], "grow_skills" => l!["Athletics", "Close Combat", "Perception", "Stealth"],
+        "grow_area" => "Seattle", "grow_q" => l!["Uneducated"], "coming_skill" => "Firearms", "coming_attr" => "Agility", "coming_attr2" => "Reaction",
+        "coming_contact" => "Mafia Don", "coming_q" => l!["Muscles"],
+        "modules" => l![
+            m("Ganger", l![l!["Reaction"], l!["Firearms"], l!["Stealth"]], ""),
+            m("Organized Crime", l![l!["Body"], l!["Firearms"], l!["Athletics"], l!["Edge"]], ""),
+            m("Mentor", l![l!["Intuition"], l!["Reaction"], l!["Close Combat"]], ""),
+            m("Event: a lucrative theft", l![l!["Reaction"]], "Bounty"),
+            m("Guide", l![l!["Intuition"], l!["Athletics"], l!["Stealth"]], ""),
+            m("Ganger", l![l!["Body"], l!["Close Combat"], l!["Stealth"]], ""),
+            m("Event: body pushed to its limits", l![l!["Body"], l!["Intuition"], l!["Edge"]], "High Pain Tolerance"),
+            m("Military", l![l!["Body"], l!["Strength"], l!["Close Combat"]], "")]});
+    let c = |name: &str, role: &str, cl: i64, types: V| d! {"name" => name, "role" => role, "connection" => cl, "loyalty" => cl, "types" => types};
+    ch.set("contacts", l![c("Mafia Don", "Fixer", 5, l!["Street", "Criminal"]), c("Street Doc", "Street doc", 7, l!["Medical", "Street"]),
+                           c("Corporate Secretary", "Secretary", 1, l!["Corporate"])]);
+    ch.set("knowledge", l![d! {"name" => "English", "type" => "Native Language"}, d! {"name" => "Seattle Area Knowledge", "type" => "Knowledge"},
+        d! {"name" => "Seattle Gangs", "type" => "Knowledge"}, d! {"name" => "Seattle Underworld", "type" => "Knowledge"},
+        d! {"name" => "Seattle Streets", "type" => "Knowledge"}, d! {"name" => "Small Unit Tactics", "type" => "Knowledge"},
+        d! {"name" => "Seattle Wilderness", "type" => "Knowledge"}]);
+    ch
+}
+
+#[test]
+fn life_path_book_example() {
+    setup();
+    let ch = life_path_example();
+    let r = rules::compute(&ch);
+    assert_eq!(r["lifepath"]["status"].s(), "OK", "{:?}", r["lifepath"]["problems"].py());
+    let rating = |a: &str| r["attrs"][a]["rating"].int();
+    assert_eq!([rating("Body"), rating("Agility"), rating("Reaction"), rating("Strength"), rating("Willpower"), rating("Logic"), rating("Intuition"), rating("Charisma"), rating("Edge")],
+               [7, 5, 5, 3, 1, 1, 4, 1, 4], "the example's attributes (p.48)");
+    let rank = |s: &str| r["skills"][s]["rank"].int();
+    assert_eq!([rank("Athletics"), rank("Close Combat"), rank("Firearms"), rank("Perception"), rank("Stealth")], [4, 5, 6, 2, 5]);
+    assert_eq!(r["gives"]["resources"].int(), 225000);
+    assert_eq!(r["contact_karma"].int(), 0, "the module points pay for all three contacts");
+    assert_eq!(r["lp_contact_unspent"].int(), 0);
+    assert!(r["contacts"].l().iter().all(|c| c["status"].s() == "OK"), "{:?}", r["contacts"].py());
+    assert_eq!(r["know_free"].int(), 6);
+    assert_eq!(r["know_status"].s(), "OK");
+    // 50 Karma, less the qualities; the example then raises Willpower to 3 and Strength to 4 (45 Karma)
+    let k = &r["karma"];
+    assert_eq!(k["attributes"].int(), 0);
+    let checks: Vec<(String, String)> = r["checks"].l().iter().map(|c| (c[0].py(), c[1].py())).collect();
+    assert_eq!(checks.last().unwrap().0, "Life Path");
+    for (t, s) in &checks { if !["Karma", "Nuyen", "Lifestyle (at least 1 month)", "Gear", "Quality rows", "Missions limits (if Missions play)"].contains(&t.as_str()) { assert_eq!(s, "OK", "{t}"); } }
+    let mut ch2 = ch.clone();
+    ch2["attributes"]["Willpower"].set("karma", 2);
+    ch2["attributes"]["Strength"].set("karma", 1);
+    let r2 = rules::compute(&ch2);
+    assert_eq!(r2["karma"]["attributes"].int(), 45, "Willpower 1 to 3 (25) and Strength 3 to 4 (20), as in the example");
+    assert_eq!(r2["attrs"]["Strength"]["rating"].int(), 4);
+    // a ninth module, a module taken three times, a missing choice: problems
+    let mut ch3 = ch.clone();
+    ch3["lifepath"]["modules"].push(crate::d! {"name" => "Ganger", "picks" => crate::l![], "quality" => ""});
+    let r3 = rules::compute(&ch3);
+    assert!(r3["lifepath"]["problems"].l().iter().any(|p| p.s().contains("Taken more than twice")));
+    assert!(r3["lifepath"]["problems"].l().iter().any(|p| p.s().contains("Choose 8 adult modules")));
+    // contacts above Charisma paid with Karma instead of points: not allowed; within Charisma: 1 Karma per point
+    let mut ch4 = ch.clone();
+    ch4["contacts"].push(crate::d! {"name" => "Bartender", "role" => "Bartender", "connection" => 1, "loyalty" => 1, "types" => crate::l!["Street"]});
+    let r4 = rules::compute(&ch4);
+    assert!(r4["contacts"].l().iter().any(|c| c["status"].s().contains("No contact points")), "{:?}", r4["contacts"].py());
+}
+
+/// the Life Path pages (user's request, Dec 2026): its page listed only for Life Path, the priorities replaced by a note, a module added with
+/// the picker and its choices drawn, the point columns gone, contacts with types
+#[test]
+fn life_path_pages() {
+    setup();
+    let mut app = App::new(None);
+    app.ch = life_path_example();
+    app.after_change();
+    assert!(app.page_shown(LIFEPATH_PAGE));
+    app.page = LIFEPATH_PAGE;
+    let ui = shown(&mut app);
+    let texts: Vec<String> = ui.cells().iter().map(|c| c.text.clone()).collect();
+    assert!(texts.iter().any(|t| t == "8 of 8 chosen"), "{texts:?}");
+    assert!(texts.iter().any(|t| t == "+1 to Body, Agility, Reaction, Strength"), "Ganger's first choice");
+    assert!(texts.iter().any(|t| t.starts_with("BOD 7 · AGI 5 · REA 5")));
+    // the priorities aren't shown on the Identity page
+    app.page = 0;
+    let ui = shown(&mut app);
+    assert!(ui.cells().iter().any(|c| c.text == "Open the Life Path page"));
+    assert!(!ui.cells().iter().any(|c| c.text == "Priorities"));
+    // Attributes: no point columns; Skills: the Life Path rank column
+    app.page = 1;
+    let ui = shown(&mut app);
+    assert!(!ui.cells().iter().any(|c| c.text == "Attribute pts" || c.text == "Metatype Adj pts"));
+    app.page = 2;
+    let ui = shown(&mut app);
+    assert!(ui.cells().iter().any(|c| c.text == "Life Path") && !ui.cells().iter().any(|c| c.text == "Skill pts"));
+    // Contacts: types and the Karma column
+    app.page = 4;
+    let ui = shown(&mut app);
+    assert!(ui.cells().iter().any(|c| c.text == "Type 2") && ui.cells().iter().any(|c| c.text == "Karma"));
+    // the picker adds modules; removing one leaves seven and a problem
+    app.ch["lifepath"]["modules"].lm().pop();
+    app.after_change();
+    super::pages::picked(&mut app, PickFor::LifeModules, vec!["Military".into()]);
+    app.after_change();
+    assert_eq!(app.ch["lifepath"]["modules"].len(), 8);
+    assert!(app.r["lifepath"]["slots"][7]["status"].s().starts_with("Choose"), "its choices aren't made yet");
+    // another method: no Life Path page, back on Identity
+    app.ch.set("method", "Priority");
+    app.after_change();
+    app.page = LIFEPATH_PAGE;
+    app.view();
+    assert_eq!(app.page, 0);
+    assert!(!app.page_shown(LIFEPATH_PAGE));
+    // a Priority character isn't changed by Life Path (no "Life Path" check)
+    assert!(app.r["checks"].l().iter().all(|c| c[0].s() != "Life Path"));
+}
+
+/// Life Path magic (Companion p.31): a magician's free spells = Magic, more at 5 Karma up to Magic x 2; an aspected magician starts at Magic 2
+#[test]
+fn life_path_spells() {
+    setup();
+    let mut ch = life_path_example();
+    ch.set("magic_type", "Aspected Magician");
+    let r = rules::compute(&ch);
+    assert_eq!(r["attrs"]["Magic/Resonance"]["rating"].int(), 2);
+    assert_eq!(r["attrs"]["Edge"]["rating"].int(), 3, "no mundane +1 Edge");
+    let names: Vec<String> = rules::data().spell.d().unwrap().keys().take(3).cloned().collect();
+    for nm in &names { ch["magic"]["spells"].push(nm.as_str()); }
+    let r = rules::compute(&ch);
+    assert_eq!(r["lp_free_spells"].int(), 2);
+    assert_eq!(r["magic_karma"].int(), 5, "one spell past the free two");
+    assert_eq!(r["spells_allowed"].int(), 4);
+    assert_eq!(r["magic_status"].s(), "OK");
+}
+
+/// the printed sheet lists the life modules
+#[test]
+fn life_path_on_the_sheet() {
+    setup();
+    let ch = life_path_example();
+    let r = rules::compute(&ch);
+    let html = crate::sheet::html_sheet(&ch, &r, "test");
+    assert!(html.contains("<b>Life Path</b>") && html.contains("Organized Crime"), "the modules on the sheet");
 }

@@ -18,6 +18,7 @@ pub mod names;
 pub mod side;
 pub mod actions;
 pub mod classic;
+pub mod lifepath_ui;
 #[cfg(test)]
 mod tests;
 
@@ -35,12 +36,12 @@ pub const COMMIT_DELAY: Duration = Duration::from_millis(700);
 pub const WORK_RATE: i64 = 2000;          // Shadowrun Missions Guide v2.4 p.20: 1 Karma <-> 2,000¥
 /// the pages listed in the navigation and the Go menu: the last one (Generate Character, in progress) is hidden for now
 /// (user's request, Dec 2026: hidden, not removed)
-pub const SHOWN_PAGES: usize = 17;          // pages listed (all but the Generate page)
+pub const SHOWN_PAGES: usize = 18;          // pages listed (all but the Generate page)
 /// the Magic & Resonance page (index in PAGES); not shown for a Mundane (user's request, Dec 2026)
 pub const MAGIC_PAGE: usize = 5;
-pub const PAGES: [&str; 18] = ["Identity & Priorities", "Attributes", "Skills", "Qualities", "Contacts", "Magic & Resonance",
+pub const PAGES: [&str; 19] = ["Identity & Priorities", "Attributes", "Skills", "Qualities", "Contacts", "Magic & Resonance",
                                "Gear", "Advanced Options", "Summary & Validation", "Career", "Matrix", "Condition", "Character Sheet", "Martial Arts", "Lifestyle",
-                               "Transhumanism", "Actions", "Generate Character"];
+                               "Transhumanism", "Actions", "Life Path", "Generate Character"];
 /// the Martial Arts page (index in PAGES; user's request, Dec 2026: its own page, listed after Contacts). Added at the end so the
 /// other pages keep their numbers (and Ctrl+number shortcuts)
 pub const MARTIAL_PAGE: usize = 13;
@@ -52,9 +53,12 @@ pub const LIFESTYLE_PAGE: usize = 14;
 pub const TRANSHUMAN_PAGE: usize = 15;
 /// the Actions page (user's request, Dec 2026: the Major and Minor Actions, actions.rs), listed after Condition
 pub const ACTIONS_PAGE: usize = 16;
+/// the Life Path page (user's request, Dec 2026: Sixth World Companion p.31-48, lifepath_ui.rs), listed right after Identity &
+/// Priorities and shown only while the creation method is Life Path
+pub const LIFEPATH_PAGE: usize = 17;
 // user's order (Dec 2026): Identity, Attributes, Qualities, Skills, Magic, Gear, Martial Arts, Lifestyle, Contacts, Transhumanism, Matrix,
 // Condition, Career, Advanced Options, Summary & Validation, Character Sheet
-pub const NAV_ORDER: [usize; 17] = [0, 1, 3, 2, 5, 6, MARTIAL_PAGE, LIFESTYLE_PAGE, 4, TRANSHUMAN_PAGE, 10, 11, ACTIONS_PAGE, 9, 7, 8, 12];
+pub const NAV_ORDER: [usize; 18] = [0, LIFEPATH_PAGE, 1, 3, 2, 5, 6, MARTIAL_PAGE, LIFESTYLE_PAGE, 4, TRANSHUMAN_PAGE, 10, 11, ACTIONS_PAGE, 9, 7, 8, 12];
 pub const DLG_BASE: i32 = 1_000_000;          // dialog widget ids start here (page widgets below)
 pub const SIDE_BASE: i32 = 2_000_000;          // the career side panel's widget ids (side.rs)
 
@@ -98,7 +102,7 @@ pub enum Act {
 pub enum PriceThen { Buy { name: String, host: Option<usize> }, Sell { gone: Vec<usize>, paid: V, name: String },
                      /// repairing a vehicle, drone or device on the Condition page (user's request, Dec 2026): the cost goes on the nuyen log
                      Repair { row: usize, name: String } }
-pub enum PickFor { Quality(String), Spells, Powers, Forms, MartialArts, Knowledge, Metamagics }
+pub enum PickFor { Quality(String), Spells, Powers, Forms, MartialArts, Knowledge, Metamagics, LifeModules }
 
 pub enum Dlg {
     Message { title: String, text: String },
@@ -595,9 +599,21 @@ impl App {
                     ui.label("Name"); text(ui, &mut c["name"], "who they are", 300.0); ui.focus_last(); ui.end_row();
                     ui.label("Role"); combo_edit(ui, "crole", &mut c["role"], &[vec![String::new()], pages::CONTACT_ROLES.iter().map(|x| x.to_string()).collect()].concat(), 300.0); ui.end_row();
                     ui.label("Connection"); int(ui, &mut c["connection"], 1, 12, false); ui.end_row();
-                    ui.label("Loyalty"); int(ui, &mut c["loyalty"], 1, 6, false); ui.end_row();
+                    let lpm = crate::lifepath::is_lp(&self.ch);
+                    ui.label("Loyalty"); int(ui, &mut c["loyalty"], 1, if lpm { 8 } else { 6 }, false); ui.end_row();
+                    if lpm {          // Life Path: the contact's types (Companion p.31)
+                        let opts = [vec![String::new()], crate::lifepath::contact_types()].concat();
+                        let mut ts: Vec<V> = c["types"].l().to_vec();
+                        while ts.len() < 2 { ts.push(V::from("")); }
+                        let before = ts.clone();
+                        ui.label("Type"); combo(ui, "ct1", &mut ts[0], &opts, 200.0); ui.end_row();
+                        ui.label("Second type"); combo(ui, "ct2", &mut ts[1], &opts, 200.0); ui.end_row();
+                        if ts != before { c.set("types", V::List(ts.into_iter().filter(|x| x.truthy()).collect())); }
+                    }
                 });
-                if !career {          // the creation budget (Core p.67): Charisma x 6 points, neither rating above Charisma
+                if !career && crate::lifepath::is_lp(&self.ch) {
+                    ui.hint("Life Path: the modules' contact points pay for contacts of their types; the Contacts page shows what's left and the Karma.");
+                } else if !career {          // the creation budget (Core p.67): Charisma x 6 points, neither rating above Charisma
                     let pts = rules::n(&c["connection"]) + rules::n(&c["loyalty"]);
                     let left = &(&self.r["contact_avail"] - &self.r["contact_pts"]) - &pts;
                     ui.label(format!("Points: {} · left after adding: {} of {}", num(&pts), num(&left), num(&self.r["contact_avail"])));
@@ -792,9 +808,10 @@ impl App {
     pub fn page_shown(&self, k: usize) -> bool {
         let mt = self.ch["magic_type"].s();
         NAV_ORDER.contains(&k) && !(k == MAGIC_PAGE && mt == "Mundane") && !(k == TRANSHUMAN_PAGE && !(mt.is_empty() || mt == "Mundane"))
+            && !(k == LIFEPATH_PAGE && !crate::lifepath::is_lp(&self.ch))
     }
     pub fn view(&mut self) -> serde_json::Value {
-        if (self.page == MAGIC_PAGE || self.page == TRANSHUMAN_PAGE) && !self.page_shown(self.page) { self.page = 0; }          // became Mundane (or opened one) there
+        if (self.page == MAGIC_PAGE || self.page == TRANSHUMAN_PAGE || self.page == LIFEPATH_PAGE) && !self.page_shown(self.page) { self.page = 0; }          // became Mundane (or opened one) there
         use serde_json::json;
         #[cfg(not(target_arch = "wasm32"))]
         self.update_news();

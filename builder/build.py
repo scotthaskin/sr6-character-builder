@@ -154,6 +154,14 @@ from cap_parts import CAP_KIND, HOST_ACCEPTS, CAP_KIND_LABEL
 LIMB_INC = {a_: f"Cyberlimb attribute increase ({a_})" for a_ in ("Strength", "Agility")}          # Core p.289          # which ware fits which Capacity host (Body Shop p.46)
 from qty_one import QTY_ONE      # gear whose quantity is always 1 (user's choice, Dec 2026)
 from metamagics import METAMAGICS, METAMAGIC_WHO_MSG          # metamagics learned at initiation (user's request, Dec 2026)
+import lifepath as LP_          # Life Path creation (Sixth World Companion p.31-48; app only, user's request Dec 2026)
+_lp_ok = set(ATTRS) | {"Edge", "Magic", "Resonance", "NUYEN", "*skill", "*attribute", "*physical", "*mental", "*drain"} | {s_[0] for s_ in SKILLS}
+for m_ in LP_.LIFE_MODULES:
+    for c_ in m_["choose"]:
+        for o_ in c_[2]: assert o_ in _lp_ok, (m_["name"], o_)
+    for t_ in m_["ctypes"]: assert t_ in LP_.CONTACT_TYPES + ["Any"], (m_["name"], t_)
+assert all(s_ in {x[0] for x in SKILLS} for s_ in LP_.GROWING_SKILLS)
+assert len({m_["name"] for m_ in LP_.LIFE_MODULES}) == len(LP_.LIFE_MODULES)
 # Gear that adds to Defense Rating on top of body armor: one of each group worn / in use at a time (user's request, Dec 2026; armor
 # doesn't stack unless noted, Core p.266). Helmets and the Ballistic Mask are one group: the mask's Cumulative quality excludes helmets
 # (Firing Squad p.47). The two cumulative armors may be worn together (each is cumulative with other worn armor, p.49-50), one of each.
@@ -2113,7 +2121,8 @@ fx(M["B16"], f'=IF({MPB},IF(OR(B4="Adept",B4="Mystic Adept"),N(H4),0),IF(B4="Ade
 fx(M["C16"], "=SUM(E45:E59)", "0.00")
 label(M["A17"], "Complex forms", True)
 fx(M["B17"], f'=IF(B4="Technomancer",IF({MPB},{MAGR},B5)*2,0)')
-fx(M["C17"], (f'=IF(C15>B15,"Too many spells",IF(C16>B16+0.0001,"Too many power points",IF(COUNTIF(A64:A75,"?*")>B17,"Too many complex forms",'
+# the spell / complex form counts limit creation only: in play each new one costs 5 Karma on the Karma log (Core p.69)
+fx(M["C17"], (f'=IF(AND(C15>B15,Career!$B$4<>"Yes"),"Too many spells",IF(C16>B16+0.0001,"Too many power points",IF(AND(COUNTIF(A64:A75,"?*")>B17,Career!$B$4<>"Yes"),"Too many complex forms",'
                f'IF(AND(NOT({MPB}),B4="Mystic Adept",N(B11)>B5),"Mystic PP > Magic",'
                f'IF(AND({MPB},N(H4)>{MAGR}),"PP bought > Magic",IF(AND({MPB},N(H5)>C15+B18),"More CP picks than spells/forms chosen","OK"))))))'))
 label(M["A18"], "Complex forms chosen", True)

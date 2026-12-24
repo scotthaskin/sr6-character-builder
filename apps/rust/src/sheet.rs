@@ -87,6 +87,16 @@ pub fn html_sheet(ch: &V, r: &V, version: &str) -> String {
     parts += "<table width=\"100%\" cellspacing=\"0\" cellpadding=\"3\">";
     for ch4 in cells.chunks(4) { parts += &format!("<tr>{}</tr>", ch4.join("")); }
     parts += "</table>";
+    // Life Path (Companion p.31-48): the life modules, in the order lived
+    if crate::lifepath::is_lp(ch) {
+        let lp = &ch["lifepath"];
+        let mods: Vec<String> = lp["modules"].l().iter().map(|m| m["name"].py()).filter(|x| !x.is_empty()).collect();
+        let mut line = format!("<b>Life Path</b> (Sixth World Companion p.31): Born This Way{}, Growing Up{}, Coming of Age",
+            if lp["nationality"].truthy() { format!(" ({})", esc(&lp["nationality"].py())) } else { String::new() },
+            if lp["grow_area"].truthy() { format!(" ({})", esc(&lp["grow_area"].py())) } else { String::new() });
+        for m in &mods { line += &format!(", {}", esc(m)); }
+        parts += &format!("<p>{line}.</p>");
+    }
     // attributes + derived side by side
     let att_rows: Vec<Vec<String>> = dt.all_attrs.iter().map(|x| {
         let rating = if fin { &c["attrs"][x.as_str()]["current"] } else { &a[x.as_str()]["rating"] };

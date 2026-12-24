@@ -8,7 +8,7 @@ use std::rc::Rc;
 pub fn show(app: &mut App, ui: &mut Ui) {
     match app.page {
         0 => identity(app, ui), 1 => attributes(app, ui), 2 => skills(app, ui), 3 => qualities(app, ui), 4 => contacts(app, ui),
-        5 => magic(app, ui), 6 => gear(app, ui), 7 => extras(app, ui), 8 => summary(app, ui), 9 => career(app, ui), 10 => super::matrix::page(app, ui), 11 => super::condition::page(app, ui), 12 => sheet_page(app, ui), 13 => martial_arts(app, ui), 14 => lifestyle_page(app, ui), 15 => transhumanism(app, ui), 16 => super::actions::page(app, ui), _ => super::generate::page(app, ui),
+        5 => magic(app, ui), 6 => gear(app, ui), 7 => extras(app, ui), 8 => summary(app, ui), 9 => career(app, ui), 10 => super::matrix::page(app, ui), 11 => super::condition::page(app, ui), 12 => sheet_page(app, ui), 13 => martial_arts(app, ui), 14 => lifestyle_page(app, ui), 15 => transhumanism(app, ui), 16 => super::actions::page(app, ui), 17 => super::lifepath_ui::page(app, ui), _ => super::generate::page(app, ui),
     }
     if let Some(k) = app.st.undo_req.take() { app.undo_purchase(&k); }          // after drawing: it changes the character
 }
@@ -39,7 +39,7 @@ pub fn issues(page: usize, r: &V) -> bool {
     let any = |ix: &[usize]| ix.iter().any(|&i| chk(r, i) != "OK");
     match page {
         0 => any(&[0]), 1 => any(&[1, 2, 3, 4]), 2 => any(&[5, 6, 7, 8, 9]), 3 => any(&[10, 11, 12]), 4 => any(&[13]), 5 => any(&[18]),
-        6 => any(&[17]) || r["nuyen_status"].s() != "OK", 14 => any(&[22]), 15 => r["th_status"].s() != "OK", 7 => any(&[19, 20, 21]), 8 => !r["legal"].truthy(),
+        6 => any(&[17]) || r["nuyen_status"].s() != "OK", 17 => r["lifepath"]["status"].is_str() && r["lifepath"]["status"].s() != "OK" && !r["career"]["finished"].truthy(), 14 => any(&[22]), 15 => r["th_status"].s() != "OK", 7 => any(&[19, 20, 21]), 8 => !r["legal"].truthy(),
         9 => r["career"]["finished"].truthy() && (r["career"]["karma_status"].s() != "OK" || r["career"]["nuyen_status"].s() != "OK"
              || r["career"]["karma_rows"].l().iter().any(|x| !(x["status"].s() == "OK" || x["status"].s().is_empty()))),
         _ => false,
@@ -98,7 +98,7 @@ pub fn identity_rows(app: &mut App, ui: &mut Ui, generate: bool) {
         combo(ui, "meta", &mut app.ch["metatype"], &metas, 300.0);
         if generate && ui.button("Random").tip("A random metatype; with Priority or Sum-to-Ten and a metatype priority chosen, one available at that priority").clicked() {
             let lt = app.ch["priorities"]["metatype"].py();
-            let by_prio = !manual && app.ch["method"].s() != "Point Buy" && "ABCDE".contains(lt.as_str()) && !lt.is_empty();
+            let by_prio = !manual && !matches!(app.ch["method"].s(), "Point Buy" | "Life Path") && "ABCDE".contains(lt.as_str()) && !lt.is_empty();
             let cur = app.ch["metatype"].py();
             let c: Vec<String> = dt.metatype.keys().into_iter().filter(|m| *m != cur && (!by_prio || !dt.metatype[m.as_str()][lt.as_str()].is_none())).collect();
             if !c.is_empty() { app.ch["metatype"] = V::from(c[rb(c.len())].as_str()); }
@@ -235,6 +235,19 @@ pub(crate) fn identity(app: &mut App, ui: &mut Ui) {
     }
     // the priorities: hidden once creation is finished (user's request, Dec 2026; they no longer change anything)
     if career { return; }
+    // Life Path (Companion p.31-48; app only): no priorities; the life modules are chosen on their own page
+    if crate::lifepath::is_lp(&app.ch) && !manual {
+        ui.separator();
+        ui.heading("Life Path");
+        ui.hint("Life Path (Sixth World Companion p.31-48) takes over most of creation: no priorities, attribute, skill or adjustment points. \
+                 Choose the metatype and Mundane / Awakened / Emerged above, then the life modules on the Life Path page. The spreadsheet \
+                 doesn't do Life Path: this method is the app's only.");
+        ui.horizontal(|ui| {
+            if ui.button("Open the Life Path page").clicked() { app.page = super::LIFEPATH_PAGE; }
+            ui.status(r["lifepath"]["status"].s());
+        });
+        return;
+    }
     ui.separator();
     ui.heading("Priorities");
     let pb = app.ch["method"].s() == "Point Buy";
@@ -302,6 +315,9 @@ pub(crate) fn attributes(app: &mut App, ui: &mut Ui) {
                   attribute may be at its max. Karma ranks cost 5 × each new rank. Max mod comes from Exceptional / Impaired (Attribute) qualities and Genetic Optimization. Aug bonus comes from ware and adept powers; Augmented is capped at Rating + 4.");
     }
     let normal = !career && !manual;
+    // Life Path (Companion p.31): no attribute or adjustment points; the modules give the base, Karma raises it
+    let lpm = crate::lifepath::is_lp(&app.ch);
+    if lpm && !career { ui.hint("Life Path: the modules give each attribute's starting rating (Base, from the Life Path page); raise them with Karma ranks."); }
     // a Mundane has no Magic / Resonance (greyed out), unless an Astral talent lets them put points into Magic (Deus ex Arcana p.116)
     let no_magic = app.ch["magic_type"].s() == "Mundane" && !rules::mundane_allows(&app.ch).0;
     ui.grid(true, |ui| {
@@ -309,6 +325,7 @@ pub(crate) fn attributes(app: &mut App, ui: &mut Ui) {
         for h in ["Attribute", "Augmented Rating", "Rating", "Effective Max", "Attribute pts", "Metatype Adj pts", "Karma ranks", "Max Mod",
                   "Aug bonus", "Metatype Max", "Base", "Karma cost", "Other bonus", "Status"] {
             if career && (h == "Attribute pts" || h == "Metatype Adj pts" || h == "Karma ranks" || h == "Karma cost") { continue; }
+            if lpm && (h == "Attribute pts" || h == "Metatype Adj pts") { continue; }
             ui.strong(h);
         }
         ui.end_row();
@@ -328,8 +345,10 @@ pub(crate) fn attributes(app: &mut App, ui: &mut Ui) {
             else { ui.strong(num(&aa["rating"])); }
             ui.label(num(&aa["eff_max"]));
             if !career {
-                if pm { ui.enabled(normal, |ui| { int(ui, &mut app.ch["attributes"][a.as_str()]["pts"], 0, 20, false); }); } else { ui.label(""); }
-                ui.enabled(normal, |ui| { int(ui, &mut app.ch["attributes"][a.as_str()]["adj"], 0, 20, false); });
+                if !lpm {
+                    if pm { ui.enabled(normal, |ui| { int(ui, &mut app.ch["attributes"][a.as_str()]["pts"], 0, 20, false); }); } else { ui.label(""); }
+                    ui.enabled(normal, |ui| { int(ui, &mut app.ch["attributes"][a.as_str()]["adj"], 0, 20, false); });
+                }
                 ui.enabled(normal, |ui| { int(ui, &mut app.ch["attributes"][a.as_str()]["karma"], 0, 20, false); });
             }
             // plain text on every row (user's request, Dec 2026): qualities set it for Physical / Mental attributes; nothing in the books changes
@@ -348,8 +367,10 @@ pub(crate) fn attributes(app: &mut App, ui: &mut Ui) {
         }
     });
     if !career { ui.grid(false, |ui| {
+        if !lpm {
         ui.label("Adjustment points used / available:"); ui.label(format!("{} / {}", num(&r["adj_used"]), num(&r["adj_avail"]))); ui.status(chk(&r, 1)); ui.end_row();
         ui.label("Attribute points used / available:"); ui.label(format!("{} / {}", num(&r["attr_pts_used"]), num(&r["attr_pts_avail"]))); ui.status(chk(&r, 2)); ui.end_row();
+        }
         ui.label("Karma spent on attributes:"); ui.label(num(&r["attr_karma"])); ui.end_row();
         ui.label("Attributes at max (only one allowed):"); ui.label(num(&r["attrs_at_max"])); ui.end_row();
     }); }
@@ -566,7 +587,9 @@ pub(crate) fn skills(app: &mut App, ui: &mut Ui) {
         let mut hs = vec!["Skill", "Rank", "Specialization", "Dice pool", "Pool w/ spec", "Linked", "Attribute",
                           "Untrained?", "Karma cost", "Augmented by"];
         if career { hs.retain(|h| *h != "Karma cost"); }          // creation Karma: not shown in play (user's request, Dec 2026)
-        if !career { for (k, h) in ["Skill pts", "Karma +ranks", "Spec paid with"].into_iter().enumerate() { hs.insert(5 + k, h); } }          // creation only (user's request, Dec 2026)
+        // Life Path: the modules' rank instead of skill points (Companion p.31)
+        let lpm = crate::lifepath::is_lp(&app.ch);
+        if !career { for (k, h) in [if lpm { "Life Path" } else { "Skill pts" }, "Karma +ranks", "Spec paid with"].into_iter().enumerate() { hs.insert(5 + k, h); } }          // creation only (user's request, Dec 2026)
         if career { hs.push("Career specialization / expertise"); }
         hs.push("Status");
         if career { hs.push(""); }
@@ -605,9 +628,10 @@ pub(crate) fn skills(app: &mut App, ui: &mut Ui) {
                 ui.label(p.join(" / "));
             } else { ui.strong(num(&x["pool"])); ui.label(if x["pool_spec"].is_none() { String::new() } else { num(&x["pool_spec"]) }); }
             if !career {
-                ui.enabled(normal, |ui| { int(ui, &mut app.ch["skills"][nm.as_str()]["pts"], 0, 12, false); });
+                if lpm { ui.label(if x["lp"].truthy() { num(&x["lp"]) } else { String::new() }); }
+                else { ui.enabled(normal, |ui| { int(ui, &mut app.ch["skills"][nm.as_str()]["pts"], 0, 12, false); }); }
                 ui.enabled(normal, |ui| { int(ui, &mut app.ch["skills"][nm.as_str()]["karma"], 0, 12, false); });
-                ui.enabled(normal, |ui| { combo(ui, ("paid", &nm), &mut app.ch["skills"][nm.as_str()]["spec_paid"], &strs(&["", "Points", "Karma"]), 80.0); });
+                ui.enabled(normal, |ui| { combo(ui, ("paid", &nm), &mut app.ch["skills"][nm.as_str()]["spec_paid"], &if lpm { strs(&["", "Karma"]) } else { strs(&["", "Points", "Karma"]) }, 80.0); });
             }
             ui.label(s["linked"].py());
             ui.label(num(&x["attr"]));
@@ -646,8 +670,9 @@ pub(crate) fn skills(app: &mut App, ui: &mut Ui) {
             app.log_raise("Expertise", &nm, V::from(""), &format!("Expertise: {spec} (Skills page)"), &spec);
         }
     }
+    let lpm = crate::lifepath::is_lp(&app.ch);
     if !career { ui.horizontal(|ui| {
-        ui.label(format!("Skill points used / available: {} / {}", num(&r["skill_pts_used"]), num(&r["skill_pts_avail"]))); ui.status(chk(&r, 5));
+        if !lpm { ui.label(format!("Skill points used / available: {} / {}", num(&r["skill_pts_used"]), num(&r["skill_pts_avail"]))); ui.status(chk(&r, 5)); }
         ui.space(30.0); ui.label(format!("Karma on skills: {}", num(&r["skill_karma"])));
         ui.space(30.0); ui.label(format!("Skills at max: {}", num(&r["skills_at_max"])));
     }); }
@@ -688,7 +713,8 @@ pub(crate) fn skills(app: &mut App, ui: &mut Ui) {
                 filter: Some(("kind".into(), vec!["All".into(), "Knowledge".into(), "Language".into()], 0)),
                 columns: [("Skill", "name"), ("Kind", "kind")].iter().map(|(a, b)| (a.to_string(), b.to_string())).collect() }, target: PickFor::Knowledge });
         }
-        if !career { ui.label(format!("Free {} · used {} · extra Karma {}", num(&r["know_free"]), num(&r["know_used"]), num(&r["know_karma"]))); }
+        if !career { ui.label(format!("Free {}{} · used {} · extra Karma {}", num(&r["know_free"]), if crate::lifepath::is_lp(&app.ch) { " (from the life modules, not Logic)" } else { "" },
+                                      num(&r["know_used"]), num(&r["know_karma"]))); }
         // free picks are a creation matter: unspent ones aren't flagged in play
         if !(career && r["know_status"].s().starts_with("Unspent")) { ui.status(r["know_status"].s()); }
     });
@@ -895,12 +921,24 @@ pub fn picked(app: &mut App, target: PickFor, names: Vec<String>) {
             if career && key == "negative" { app.msg("Negative quality earned in play: no Karma (Core p.69)"); }
             app.st.q_search.clear();
         }
-        PickFor::Spells => { for nm in names { if !app.ch["magic"]["spells"].l().iter().any(|x| x.s() == nm) { app.ch["magic"]["spells"].push(nm); } } app.st.sp_search.clear(); }
+        // in play a new spell / complex form costs 5 Karma on the Karma log (Core p.69; p.68 table footnote: not bought at creation), asked like any spending
+        PickFor::Spells => { for nm in names { if !app.ch["magic"]["spells"].l().iter().any(|x| x.s() == nm) {
+            app.ch["magic"]["spells"].push(nm.as_str());
+            if career { app.log_raise("Spell", &nm, V::from(""), "Learned on the Magic page", ""); } } } app.st.sp_search.clear(); }
         PickFor::Metamagics => { for nm in names { app.ch["magic"]["metamagics"].push(d! {"name" => nm}); } }
-        PickFor::Forms => { for nm in names { if !app.ch["magic"]["forms"].l().iter().any(|x| x.s() == nm) { app.ch["magic"]["forms"].push(nm); } } app.st.cf_search.clear(); }
+        PickFor::Forms => { for nm in names { if !app.ch["magic"]["forms"].l().iter().any(|x| x.s() == nm) {
+            app.ch["magic"]["forms"].push(nm.as_str());
+            if career { app.log_raise("Complex form", &nm, V::from(""), "Learned on the Magic page", ""); } } } app.st.cf_search.clear(); }
         PickFor::Knowledge => {          // a language suggestion comes in as a Language, anything else as Knowledge
             let langs = rules::language_suggestions();
             for nm in names { let t = if langs.contains(&nm) { "Language" } else { "Knowledge" }; app.ch["knowledge"].push(d! {"name" => nm, "type" => t, "notes" => ""}); }
+        }
+        PickFor::LifeModules => {
+            for nm in names {
+                if !app.ch["lifepath"].is_dict() { app.ch.set("lifepath", d! {"modules" => V::list()}); }
+                if !app.ch["lifepath"]["modules"].is_list() { app.ch["lifepath"].set("modules", V::list()); }
+                app.ch["lifepath"]["modules"].push(d! {"name" => nm, "picks" => V::list(), "quality" => ""});
+            }
         }
         PickFor::MartialArts => { for nm in names { app.ch["martial_arts"].push(d! {"style" => nm, "extra" => 0, "names" => ""}); } }
         PickFor::Powers => {
@@ -938,18 +976,43 @@ pub(crate) fn contacts(app: &mut App, ui: &mut Ui) {
     ui.heading("Contacts");
     ui.hint(if career { "Contacts are earned and improved in play. Every contact needs a name, a role, and Connection and Loyalty of at least 1." }
             else { "Spend all Charisma × 6 contact points at creation (Core p.67): Connection + Loyalty = points, neither rating above Charisma. Every contact needs a name, a role, and Connection and Loyalty of at least 1." });
+    // Life Path (Companion p.31): contacts have types; the modules' contact points pay for them, the rest is Karma
+    let lpm = crate::lifepath::is_lp(&app.ch);
+    if lpm && !career {
+        ui.hint("Life Path (Companion p.31): the life modules give the contact points, each module's only for contacts of its types (events: upgrades \
+                 of any contact; Coming of Age: its one contact). A new contact costs 2 points (Connection and Loyalty 1), each rating point after \
+                 that 1; ratings up to 8, not limited by Charisma. What the points don't cover costs 1 Karma per rating point, only up to Charisma. \
+                 A contact may have two types.");
+        ui.label(format!("Contact points from the modules: {} · unspent {} · Karma on contacts {}", r["lp_contact_supply"].int(), r["lp_contact_unspent"].int(), num(&r["contact_karma"])));
+    }
+    let types: Vec<String> = crate::lifepath::contact_types();
     let mut del = None;
     ui.grid(true, |ui| {
         // contact points are a creation budget: the Points column isn't shown in play (user's request, Dec 2026)
-        for h in ["Name", "Role", "Connection", "Loyalty", "Points", "Status", ""] { if !(career && h == "Points") { ui.strong(h); } }
+        for h in ["Name", "Role", "Type", "Type 2", "Connection", "Loyalty", "Points", "Karma", "Status", ""] {
+            if career && (h == "Points" || h == "Karma") { continue; }
+            if !lpm && (h == "Type" || h == "Type 2" || h == "Karma") { continue; }
+            ui.strong(h);
+        }
         ui.end_row();
         for i in 0..app.ch["contacts"].len() {
             let c = &mut app.ch["contacts"][i];
             text(ui, &mut c["name"], "", 220.0);
             text(ui, &mut c["role"], "Fixer, Street doc…", 220.0);
+            if lpm {
+                let mut ts: Vec<V> = c["types"].l().to_vec();
+                while ts.len() < 2 { ts.push(V::from("")); }
+                let before = ts.clone();
+                let opts = [vec![String::new()], types.clone()].concat();
+                for k in 0..2 { combo(ui, ("ctype", i, k), &mut ts[k], &opts, 120.0); }
+                if ts != before { c.set("types", V::List(ts.into_iter().filter(|x| x.truthy()).collect())); }
+            }
             int(ui, &mut c["connection"], 0, 12, false);
-            int(ui, &mut c["loyalty"], 0, 6, false);
-            if !career { ui.label(num(&r["contacts"][i]["points"])); }
+            int(ui, &mut c["loyalty"], 0, if lpm { 8 } else { 6 }, false);
+            if !career {
+                if lpm { ui.label(num(&r["contacts"][i].get_or("lp_points", V::Int(0)))); ui.label(num(&r["contacts"][i].get_or("lp_karma", V::Int(0)))); }
+                else { ui.label(num(&r["contacts"][i]["points"])); }
+            }
             ui.status(r["contacts"][i]["status"].s());
             if ui.button(X).tip("Remove").clicked() { del = Some(i); }
             ui.end_row();
@@ -958,7 +1021,7 @@ pub(crate) fn contacts(app: &mut App, ui: &mut Ui) {
     if let Some(i) = del { app.ch["contacts"].lm().remove(i); }
     ui.horizontal(|ui| {
         if ui.button("Add contact…").clicked() { app.dialogs.push(Dlg::Contact { c: d! {"name" => "", "role" => "", "connection" => 1, "loyalty" => 1} }); }
-        if !career { ui.label(format!("Points used / available: {} / {}", num(&r["contact_pts"]), num(&r["contact_avail"]))); }
+        if !career && !lpm { ui.label(format!("Points used / available: {} / {}", num(&r["contact_pts"]), num(&r["contact_avail"]))); }
         ui.status(chk(&r, 13));
     });
 }
@@ -1108,7 +1171,7 @@ pub fn change_type(app: &mut App, new: &str) {
     rules::clear_for_type(&mut app.ch, new);
     app.ch.set("magic_type", new);
     // no longer Mundane: the magic priority E no longer fits, so it's blanked to be chosen again
-    if was == "Mundane" && app.ch["priorities"]["magic"].s() == "E" && !app.ch["manual"].truthy() && app.ch["method"].s() != "Point Buy" {
+    if was == "Mundane" && app.ch["priorities"]["magic"].s() == "E" && !app.ch["manual"].truthy() && !matches!(app.ch["method"].s(), "Point Buy" | "Life Path") {
         app.ch["priorities"].set("magic", "");
     }
 }
@@ -1121,7 +1184,7 @@ pub fn go_mundane(app: &mut App, via_priority: bool) {
 
 fn magic_priority_e(app: &mut App) {
     let method = app.ch["method"].s().to_string();
-    if app.ch["manual"].truthy() || method == "Point Buy" { return; }
+    if app.ch["manual"].truthy() || method == "Point Buy" || method == "Life Path" { return; }
     let old = app.ch["priorities"]["magic"].py();
     if old == "E" { return; }
     if method != "Sum-to-Ten" {
@@ -1140,7 +1203,7 @@ pub(crate) fn magic(app: &mut App, ui: &mut Ui) {
     let career = app.career();
     ui.heading("Magic & Resonance");
     undo_spend(app, ui, "karma");
-    if career { ui.hint("In play, a new spell, ritual or complex form costs 5 Karma (Core p.69): add it here and log it on the Career page's Karma log."); }
+    if career { ui.hint("In play, a new spell, ritual or complex form costs 5 Karma (Core p.69): adding one here puts it on the Karma log and asks first."); }
     // a Mundane has no magic or resonance: everything here is greyed out (user's request Dec 2026)
     let mundane = app.ch["magic_type"].s() == "Mundane";
     // what the type can't use is hidden; anything already entered there stays shown so it can be removed
@@ -1155,7 +1218,7 @@ pub(crate) fn magic(app: &mut App, ui: &mut Ui) {
             ui.strong("Overview");
             ui.grid(false, |ui| {
                 ui.label("Magic / Resonance type"); ui.strong(if app.ch["magic_type"].truthy() { app.ch["magic_type"].py() } else { rules::DASH.into() }); ui.end_row();
-                if !app.career() { ui.label("Priority rating (free picks)"); ui.label(num(&r["magic_priority_rating"])); ui.end_row(); }          // creation only (user's request, Dec 2026)
+                if !app.career() && !crate::lifepath::is_lp(&app.ch) { ui.label("Priority rating (free picks)"); ui.label(num(&r["magic_priority_rating"])); ui.end_row(); }          // creation only (user's request, Dec 2026)
                 ui.label("Current rating after Essence"); ui.label(num(&r["magic_after_essence"])); ui.end_row();
                 if u_spells || app.ch["magic"]["tradition"].truthy() {
                     ui.label("Tradition (magicians)"); combo(ui, "trad", &mut app.ch["magic"]["tradition"], &[vec![String::new()], strs(&rules::TRADITIONS)].concat(), 260.0); ui.end_row();
@@ -1175,6 +1238,20 @@ pub(crate) fn magic(app: &mut App, ui: &mut Ui) {
         });
         });
         ui.col(|ui| {
+            // Life Path (Companion p.31): spells / complex forms equal to Magic / Resonance free, more at 5 Karma up to x 2; a mystic
+            // adept's power points come from Magic put into powers, and more may be bought at 5 Karma (up to Magic)
+            if crate::lifepath::is_lp(&app.ch) && !career {
+                ui.group(|ui| {
+                    ui.strong("Life Path (Companion p.31)");
+                    ui.grid(false, |ui| {
+                        if u_spells { ui.label("Free spells (Magic, less Magic put into powers)"); ui.label(num(&r["lp_free_spells"])); ui.end_row(); }
+                        if u_forms { ui.label("Free complex forms (Resonance)"); ui.label(num(&r["lp_free_forms"])); ui.end_row(); }
+                        if u_mystic || n(&app.ch["magic"]["lp_pp"]).truthy() { ui.label("Power points bought with Karma (5 each)"); int(ui, &mut app.ch["magic"]["lp_pp"], 0, 12, false); ui.end_row(); }
+                        ui.label("Karma on spells / forms / power points"); ui.label(num(&r["magic_karma"])); ui.end_row();
+                    });
+                    ui.hint("More spells or complex forms than the free ones cost 5 Karma each, up to Magic / Resonance × 2.");
+                });
+            }
             if app.ch["method"].s() == "Point Buy" && !career {
                 ui.group(|ui| {
                     ui.strong("Point Buy only (Companion p.29)");
@@ -2060,6 +2137,16 @@ pub(super) fn set_gear_num(app: &mut App, i: usize, key: &str, v: i64) {
             app.ch["gear"][i]["paid"] = n(&it["paid"]) + extra;
         }
     }
+    // a row bought at creation, raised in play: the extra units are bought in play (play_qty, paid play_paid at the book price)
+    if app.career() && key == "qty" && !it["in_play"].truthy() && i < app.r["gear"].len() {
+        let (old, new) = (qty_of(&it), v.max(1));
+        if new > old {
+            let add = &app.r["gear"][i]["unit"] * &V::Int(new - old);
+            let pq = n(&it["play_qty"]) + V::Int(new - old);
+            let pp = if it["play_paid"].blank() && !n(&it["play_qty"]).truthy() { add } else { n(&it["play_paid"]) + add };
+            app.ch["gear"][i].set("play_qty", pq); app.ch["gear"][i].set("play_paid", pp);
+        }
+    }
     // a stack growing in play: what's fitted to it goes on the new items too, at the price paid for it per item
     if app.career() && key == "qty" {
         let (old, new) = (qty_of(&it), if v < 1 { 1 } else { v });
@@ -2290,7 +2377,7 @@ pub fn gear_remove_price(app: &mut App, i: usize, with_fitted: Option<bool>) {
     match with_fitted { Some(true) => gone.extend(fitted), Some(false) => for k in fitted { app.ch["gear"][k]["contents"] = V::from(""); }, None => {} }
     let paid = pysum(gone.iter().map(|&k| {
         let x = &app.ch["gear"][k];
-        if !x["in_play"].truthy() { V::Int(0) } else if !x["paid"].blank() { n(&x["paid"]) } else if k < app.r["gear"].len() { app.r["gear"][k]["total"].clone() } else { V::Int(0) }
+        if !x["in_play"].truthy() { n(&x["play_paid"]) } else if !x["paid"].blank() { n(&x["paid"]) } else if k < app.r["gear"].len() { app.r["gear"][k]["total"].clone() } else { V::Int(0) }
     }).collect::<Vec<_>>().iter());
     let it = &app.ch["gear"][i];
     let label = it["label"].s().trim().to_string();
@@ -2713,6 +2800,15 @@ pub(crate) fn career(app: &mut App, ui: &mut Ui) {
             if g["label"].truthy() { what = format!("{what} \u{201c}{}\u{201d}", g["label"].py()); }
             if n(&g["qty"]) > 1 { what = format!("{what} ×{}", num(&g["qty"])); }
             ui.label(""); ui.label(what); ui.label("Gear"); ui.label("");
+            ui.label(if cost.truthy() { money(&(V::Int(0) - &cost)) } else { String::new() }); ui.label("");
+            tot_n = &tot_n - &cost;
+            ui.end_row();
+        }
+        // more bought in play of gear from creation (play_qty units, paid play_paid)
+        for (i, g) in app.ch["gear"].l().iter().enumerate() {
+            if !(fin && !g["in_play"].truthy() && n(&g["play_qty"]) > 0 && r["gear"][i]["found"].truthy()) { continue; }
+            let cost = if g["play_paid"].blank() { &r["gear"][i]["unit"] * &n(&g["play_qty"]) } else { n(&g["play_paid"]) };
+            ui.label(""); ui.label(format!("Bought {} more {}", num(&g["play_qty"]), g["name"].py())); ui.label("Gear"); ui.label("");
             ui.label(if cost.truthy() { money(&(V::Int(0) - &cost)) } else { String::new() }); ui.label("");
             tot_n = &tot_n - &cost;
             ui.end_row();

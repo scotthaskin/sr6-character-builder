@@ -1,5 +1,6 @@
 pub mod value;
 pub mod rules;
+pub mod lifepath;
 pub mod sheet;
 pub mod roll20;
 pub mod foundry;

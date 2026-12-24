@@ -13,11 +13,16 @@ use std::collections::BTreeMap;
 use std::rc::Rc;
 
 /// the tabs: title, and the page-list app's page whose issues mark the tab
-pub const TABS: [(&str, usize); 14] = [
+pub const TABS: [(&str, usize); 15] = [
     ("Common", 0), ("Skills", 2), ("Contacts and Martial Arts", 4), ("Magic and Resonance", MAGIC_PAGE), ("Transhumanism", TRANSHUMAN_PAGE), ("Cyberware and Bioware", 6),
     ("Street Gear", 6), ("Vehicles and Drones", 6), ("Matrix", 10), ("Condition", 11), ("Options", 7), ("Karma and Nuyen", 9),
-    ("Validation", 8), ("Character Sheet", 12),
+    ("Validation", 8), ("Character Sheet", 12), ("Life Path", LIFEPATH_PAGE),
 ];
+/// Life Path (Companion p.31-48, app only): a tab of its own while the creation method is Life Path, shown after Common (added last so
+/// the other tabs keep their numbers)
+const LIFEPATH_TAB: usize = 14;
+/// the order the tabs are shown in
+const TAB_ORDER: [usize; 15] = [0, LIFEPATH_TAB, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13];
 const MAGIC_TAB: usize = 3;
 /// Transhumanism (Companion p.146): a tab of its own, only for a Mundane or before a type is chosen (user's request, Dec 2026)
 const TRANSHUMAN_TAB: usize = 4;
@@ -32,6 +37,7 @@ const VEHICLES: [&str; 1] = ["Vehicles"];
 pub fn tab_shown(app: &App, k: usize) -> bool {
     let mt = app.ch["magic_type"].s();
     k < TABS.len() && !(k == MAGIC_TAB && mt == "Mundane") && !(k == TRANSHUMAN_TAB && !(mt.is_empty() || mt == "Mundane"))
+        && !(k == LIFEPATH_TAB && !crate::lifepath::is_lp(&app.ch))
 }
 pub fn go_tab(app: &mut App, k: usize) { if tab_shown(app, k) { app.st.c_tab = k; } }
 
@@ -61,6 +67,7 @@ pub fn show(app: &mut App, ui: &mut Ui) {
         10 => pages::extras(app, ui),
         11 => karma_nuyen(app, ui),
         12 => pages::summary(app, ui),
+        LIFEPATH_TAB => super::lifepath_ui::page(app, ui),
         _ => pages::sheet_page(app, ui),
     }
     if closing && !app.st.c_popup_new { app.st.c_popup = false; }
@@ -436,7 +443,7 @@ fn draw_side(app: &mut App, ui: &mut Ui) {
 /// what the classic front end needs besides the page-list app's view
 pub fn view_extra(app: &App, side: Option<&Vec<ui::Block>>) -> serde_json::Value {
     let r = &app.r;
-    let tabs: Vec<serde_json::Value> = TABS.iter().enumerate().filter(|(i, _)| tab_shown(app, *i))
+    let tabs: Vec<serde_json::Value> = TAB_ORDER.iter().map(|&i| (i, &TABS[i])).filter(|(i, _)| tab_shown(app, *i))
         .map(|(i, (t, p))| serde_json::json!({"text": t, "i": i, "bad": pages::issues(*p, r) || (*t == "Street Gear" && pages::issues(LIFESTYLE_PAGE, r))})).collect();          // its Lifestyle sub-tab
     let (k, nu) = if app.career() { (r["career"]["karma"]["available"].clone(), r["career"]["nuyen"]["balance"].clone()) }
                   else { (r["karma"]["remaining"].clone(), r["nuyen"]["remaining"].clone()) };
