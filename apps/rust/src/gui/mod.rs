@@ -137,7 +137,8 @@ pub struct Settings { pub recent: Vec<String>, pub lastdir: String,
                       pub side_hidden: bool,
                       /// the side panel during creation (user's request, Dec 2026: off by default there, on in play; each remembered)
                       pub side_creation: bool,
-                      /// experimental features shown (Interface menu, off by default; user's request, Dec 2026): the Life Path creation
+                      /// experimental features shown (Interface menu; user's request, Dec 2026): off whenever the app starts, not saved
+                      /// (user's request, Dec 2026); the Life Path creation
                       /// method (the Generate Character page was too until it moved out, Dec 2026)
                       pub experimental: bool,
                       /// the Generate Character page's choices (gen.rs default_opts(); user's request, Dec 2026)
@@ -148,18 +149,26 @@ fn settings_path() -> std::path::PathBuf {
     std::path::Path::new(&base).join("SR6Builder").join("rust-app.json")
 }
 impl Settings {
+    /// the settings from the file's contents; experimental features always start off (user's request, Dec 2026: not saved)
+    pub(crate) fn from_value(v: &V) -> Settings {
+        let strs = |k: &str| v[k].l().iter().map(|x| x.py()).collect::<Vec<String>>();
+        Settings { recent: strs("recent"), lastdir: v["lastdir"].s().to_string(), gear_order: strs("gear_order"), gear_closed: strs("gear_closed"),
+                   check_updates: v["check_updates"].is_none() || v["check_updates"].truthy(), classic: v["classic"].truthy(), side_hidden: v["side_hidden"].truthy(), side_creation: v["side_creation"].truthy(), experimental: false, gen: v["gen"].clone() }
+    }
     fn load() -> Settings {
         if cfg!(test) { return Settings::default(); }          // tests don't read the user's settings either
         let v = crate::fsx::read_to_string(&settings_path().to_string_lossy()).ok().and_then(|t| V::parse(&t).ok()).unwrap_or(V::None);
-        let strs = |k: &str| v[k].l().iter().map(|x| x.py()).collect::<Vec<String>>();
-        Settings { recent: strs("recent"), lastdir: v["lastdir"].s().to_string(), gear_order: strs("gear_order"), gear_closed: strs("gear_closed"),
-                   check_updates: v["check_updates"].is_none() || v["check_updates"].truthy(), classic: v["classic"].truthy(), side_hidden: v["side_hidden"].truthy(), side_creation: v["side_creation"].truthy(), experimental: v["experimental"].truthy(), gen: v["gen"].clone() }
+        Settings::from_value(&v)
+    }
+    /// what's written to the file (experimental features aren't)
+    pub(crate) fn to_value(&self) -> V {
+        let l = |x: &Vec<String>| V::List(x.iter().map(V::from).collect());
+        d! {"recent" => l(&self.recent), "lastdir" => self.lastdir.as_str(), "gear_order" => l(&self.gear_order), "gear_closed" => l(&self.gear_closed), "check_updates" => self.check_updates, "classic" => self.classic, "side_hidden" => self.side_hidden, "side_creation" => self.side_creation, "gen" => self.gen.clone()}
     }
     pub(crate) fn save(&self) {
         if cfg!(test) { return; }          // tests don't touch the user's settings
         let p = settings_path();
-        let l = |x: &Vec<String>| V::List(x.iter().map(V::from).collect());
-        let v = d! {"recent" => l(&self.recent), "lastdir" => self.lastdir.as_str(), "gear_order" => l(&self.gear_order), "gear_closed" => l(&self.gear_closed), "check_updates" => self.check_updates, "classic" => self.classic, "side_hidden" => self.side_hidden, "side_creation" => self.side_creation, "experimental" => self.experimental, "gen" => self.gen.clone()};
+        let v = self.to_value();
         let _ = crate::fsx::write(&p.to_string_lossy(), v.to_json(Some(1)));
     }
 }
@@ -704,8 +713,8 @@ impl App {
                               self.settings.save(); }
             "books" => { let t = crate::books::report(); self.info("Rulebook PDFs", &t); }
             "rebooks" => { crate::books::rescan(); let t = crate::books::report(); self.info("Rulebook PDFs", &t); }
-            // Interface menu: experimental features (user's request, Dec 2026; an app setting, off by default)
-            "experimental" => { self.settings.experimental = !self.settings.experimental; self.settings.save(); }
+            // Interface menu: experimental features (user's request, Dec 2026): for this run only, off whenever the app starts
+            "experimental" => { self.settings.experimental = !self.settings.experimental; }
             "quit" => self.maybe_save_then(Next::Quit),
             "undo" => self.undo(),
             "redo" => self.redo(),

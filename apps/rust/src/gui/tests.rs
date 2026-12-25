@@ -3810,13 +3810,19 @@ fn life_path_contacts_paid_with() {
     assert!(ui.cells().iter().any(|c| c.text.ends_with("Karma 2")));
 }
 
-/// Interface > Experimental features (user's request, Dec 2026; off by default): Life Path is hidden while it's off (a Life Path
+/// Interface > Experimental features (user's request, Dec 2026; off whenever the app starts, not saved): Life Path is hidden while it's off (a Life Path
 /// character keeps its method and page); the Generate Character page is always listed, last (out of experimental, Dec 2026)
 #[test]
 fn experimental_features_menu() {
     setup();
     let mut app = App::new(None);
     assert!(!app.settings.experimental && app.view()["experimental"] == false, "off by default");
+    // off whenever the app starts (user's request, Dec 2026): a saved "on" is ignored and it's never written
+    let saved = crate::value::V::parse(r#"{"experimental": true, "lastdir": "/x"}"#).unwrap();
+    let st = super::Settings::from_value(&saved);
+    assert!(!st.experimental && st.lastdir == "/x", "starts off even if a file says on");
+    let mut on = super::Settings::from_value(&saved); on.experimental = true;
+    assert!(!on.to_value().has("experimental"), "not saved");
     let methods = |app: &mut App| -> Vec<String> {
         app.page = 0;
         let ui = shown(app);
