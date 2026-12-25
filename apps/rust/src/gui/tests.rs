@@ -4040,8 +4040,12 @@ fn generate_batch_in_the_background() {
     assert!(ui.cells().iter().any(|c| c.text.starts_with("Generating: 0 of 3")), "progress shown");
     assert!(ui.cells().iter().any(|c| c.text == "Stop"));
     let o = super::generate::opts(&mut app).clone();
+    let mut o = o; o.set("batch_pdf", true);          // and a PDF of each (user's request, Dec 2026)
     super::generate::run_batch(&b, &app.ch.clone(), &o, 11, dir.to_str().unwrap());
-    assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 3);
+    let files: Vec<String> = std::fs::read_dir(&dir).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().to_string()).collect();
+    assert_eq!(files.iter().filter(|f| f.ends_with(".sr6")).count(), 3, "{files:?}");
+    assert_eq!(files.iter().filter(|f| f.ends_with(".pdf")).count(), 3, "{files:?}");
+    for f in files.iter().filter(|f| f.ends_with(".pdf")) { assert!(std::fs::read(dir.join(f)).unwrap().starts_with(b"%PDF")); }
     assert_eq!((b.done.load(Relaxed), b.legal.load(Relaxed)), (3, 3));
     shown(&mut app);
     assert!(app.st.gen_batch.is_none() && !app.pending());
@@ -4138,6 +4142,28 @@ fn generate_attribute_minimum_and_maximize() {
         }
     }
     println!("focus short: {short:?}");          // short by one when the last step costs more Karma than is left (Strength 10: 50)
+    // Edge minimum / maximum (user's request, Dec 2026): legal; maximum reaches the metatype's maximum (or one short), with the
+    // highest-Edge metatype; minimum leaves it at the start unless the adjustment points can go nowhere else (a note says so)
+    let best_edge = rules::data().data["metatypes"].l().iter().map(|m| m["Edge"].int()).max().unwrap();
+    for ai in 0..arches.len() {
+        for mode in ["Minimum", "Maximum"] {
+            let mut o = super::gen::default_opts(); o.set("arch", ai as i64); o.set("edge", mode);
+            let out = super::gen::generate(&base, &o, 8);
+            assert!(out.problems.is_empty(), "Edge {mode} {}: {:?}", arches[ai]["name"].py(), out.problems);
+            let e = &rules::compute(&out.ch)["attrs"]["Edge"];
+            if mode == "Maximum" {
+                // above what the archetype usually gets, or at its maximum (Magic and Resources never give way for it)
+                let mut o2 = super::gen::default_opts(); o2.set("arch", ai as i64);
+                let usual = rules::compute(&super::gen::generate(&base, &o2, 8).ch)["attrs"]["Edge"]["rating"].int();
+                assert!(e["rating"].int() > usual || e["rating"].int() >= e["eff_max"].int(), "{}: Edge {} of {} (usually {usual})", arches[ai]["name"].py(), e["rating"].py(), e["eff_max"].py());
+                if e["rating"].int() < e["eff_max"].int() - 1 { println!("Edge maximum short: {} {} of {}", arches[ai]["name"].py(), e["rating"].py(), e["eff_max"].py()); }
+                assert_eq!(rules::data().metatype[out.ch["metatype"].s()]["Edge"].int(), best_edge, "{}: {}", arches[ai]["name"].py(), out.ch["metatype"].py());
+            } else {
+                let pushed = out.notes.iter().any(|x| x.contains("can go nowhere else"));
+                assert!(e["rating"].int() == e["base"].int() || pushed, "{}: Edge {} (base {})", arches[ai]["name"].py(), e["rating"].py(), e["base"].py());
+            }
+        }
+    }
     // more than points can pay: Karma, and a problem when even that isn't enough
     let mut o = super::gen::default_opts(); o.set("arch", 6); o.set("attr_min", 6);
     let out = super::gen::generate(&base, &o, 5);

@@ -182,6 +182,10 @@ pub fn page(app: &mut App, ui: &mut Ui) {
             if !o["focus_skill"].is_str() { o.set("focus_skill", "None"); }
             combo(ui, "gfskill", &mut o["focus_skill"], &fs, 200.0);
             ui.tip_last("Raised to 6 (the creation maximum; the other skills stay at 5 or less), with Karma if the points don't reach it, and a specialization if it has none."); ui.end_row();
+            ui.label("Edge");
+            if !o["edge"].is_str() { o.set("edge", super::gen::EDGE_LEVELS[0]); }
+            combo(ui, "gedge", &mut o["edge"], &strs_of(&super::gen::EDGE_LEVELS), 200.0);
+            ui.tip_last("Minimum: Edge stays at its starting value and the adjustment points go elsewhere (a human's can only go to Edge or Magic). Maximum: Edge to the metatype's maximum (adjustment points, then Karma); with the metatype not kept, the metatype with the highest Edge maximum is chosen. The rest of the character is made as usual."); ui.end_row();
             ui.label("Attributes at least"); int(ui, &mut o["attr_min"], 1, 6, false);
             ui.tip_last("Every attribute but Magic / Resonance at least this: attribute points go there first, then Karma. At most one below the metatype's maximum (only one attribute may be at its maximum)"); ui.end_row();
             ui.label("Spare Karma on"); combo(ui, "gkarma", &mut o["karma"], &strs_of(&super::gen::KARMA_USE), 260.0);
@@ -294,6 +298,8 @@ pub fn page(app: &mut App, ui: &mut Ui) {
             ui.label("  or");
             int(ui, &mut o["batch"], 1, 10_000, false);
             let nb = n_of(&o["batch"]);
+            check(ui, &mut o["batch_pdf"], "and a PDF of each");
+            ui.tip_last("Also saves each character sheet as a PDF beside its .sr6 file (same name)");
             let busy = app.st.gen_batch.is_some();
             if ui.button_e(!busy, &format!("Generate {nb} to a folder…")).tip("Saves each as \"Archetype - Name.sr6\" in a folder you choose; the open character isn't changed").clicked() { generate_batch(app, nb); }
         });
@@ -411,7 +417,14 @@ pub fn run_batch(b: &Batch, base: &V, o: &V, seed: u64, dir: &str) {
         let mut c = 2;
         while p.exists() { p = std::path::Path::new(dir).join(format!("{name} ({c}).sr6")); c += 1; }
         let ps = p.to_string_lossy().to_string();
-        match rules::save(&out.ch, &ps, APP_VERSION) {
+        // a PDF of the character sheet beside it, when asked for (user's request, Dec 2026)
+        let saved = rules::save(&out.ch, &ps, APP_VERSION).and_then(|()| {
+            if !o["batch_pdf"].truthy() { return Ok(()); }
+            let html = crate::sheet::html_sheet(&out.ch, &rules::compute(&out.ch), APP_VERSION);
+            let title = out.ch["name"].py();
+            std::fs::write(p.with_extension("pdf"), crate::pdf::sheet_pdf(&html, &title, &format!("{APP_NAME} {APP_VERSION}"))).map_err(|e| e.to_string())
+        });
+        match saved {
             Ok(()) => { if out.problems.is_empty() { b.legal.fetch_add(1, Relaxed); } else if bad.len() < 50 { bad.push(format!("!  {name}: {}", out.problems.join("; "))); } }
             Err(e) => { bad.push(format!("!  Couldn't save {ps}: {e}")); b.done.fetch_add(1, Relaxed); break; }
         }
