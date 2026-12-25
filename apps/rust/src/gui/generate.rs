@@ -182,10 +182,21 @@ pub fn page(app: &mut App, ui: &mut Ui) {
             if !o["focus_skill"].is_str() { o.set("focus_skill", "None"); }
             combo(ui, "gfskill", &mut o["focus_skill"], &fs, 200.0);
             ui.tip_last("Raised to 6 (the creation maximum; the other skills stay at 5 or less), with Karma if the points don't reach it, and a specialization if it has none."); ui.end_row();
+            // Edge: the archetype's, or kept between at least / at most (user's request, Dec 2026)
             ui.label("Edge");
-            if !o["edge"].is_str() { o.set("edge", super::gen::EDGE_LEVELS[0]); }
-            combo(ui, "gedge", &mut o["edge"], &strs_of(&super::gen::EDGE_LEVELS), 200.0);
-            ui.tip_last("Minimum: Edge stays at its starting value and the adjustment points go elsewhere (a human's can only go to Edge or Magic). Maximum: Edge to the metatype's maximum (adjustment points, then Karma); with the metatype not kept, the metatype with the highest Edge maximum is chosen. The rest of the character is made as usual."); ui.end_row();
+            ui.horizontal(|ui| {
+                if o["edge_fit"].is_none() { o.set("edge_fit", true); }
+                check(ui, &mut o["edge_fit"], "Fits the archetype");
+                ui.tip_last("The Edge the archetype usually has. Untick to set the least and the most Edge.");
+                let on = !o["edge_fit"].truthy();
+                ui.enabled(on, |ui| {
+                    ui.label("at least"); int(ui, &mut o["edge_min"], 1, 7, false);
+                    ui.tip_last("Edge at least this: adjustment points, then Karma (7: a metatype with Edge maximum 7, a human, unless the metatype is kept)");
+                    ui.label("at most"); int(ui, &mut o["edge_max"], 1, 7, false);
+                    ui.tip_last("Edge no more than this; the adjustment points go elsewhere (a human's can only go to Edge or Magic, so they may still end up in Edge)");
+                });
+            });
+            ui.end_row();
             ui.label("Attributes at least"); int(ui, &mut o["attr_min"], 1, 6, false);
             ui.tip_last("Every attribute but Magic / Resonance at least this: attribute points go there first, then Karma. At most one below the metatype's maximum (only one attribute may be at its maximum)"); ui.end_row();
             ui.label("Spare Karma on"); combo(ui, "gkarma", &mut o["karma"], &strs_of(&super::gen::KARMA_USE), 260.0);

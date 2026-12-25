@@ -4142,25 +4142,28 @@ fn generate_attribute_minimum_and_maximize() {
         }
     }
     println!("focus short: {short:?}");          // short by one when the last step costs more Karma than is left (Strength 10: 50)
-    // Edge minimum / maximum (user's request, Dec 2026): legal; maximum reaches the metatype's maximum (or one short), with the
-    // highest-Edge metatype; minimum leaves it at the start unless the adjustment points can go nowhere else (a note says so)
+    // Edge kept between at least / at most (user's request, Dec 2026): legal; 7 / 7 reaches the metatype's maximum (or above the
+    // archetype's usual Edge), with the highest-Edge metatype; at most 1 leaves it at the start unless the adjustment points can
+    // go nowhere else (a note says so); 3-4 lands in the range or says why not; "Fits the archetype" ticked = as before
     let best_edge = rules::data().data["metatypes"].l().iter().map(|m| m["Edge"].int()).max().unwrap();
     for ai in 0..arches.len() {
-        for mode in ["Minimum", "Maximum"] {
-            let mut o = super::gen::default_opts(); o.set("arch", ai as i64); o.set("edge", mode);
+        for (lo, hi) in [(1, 1), (7, 7), (3, 4)] {
+            let mut o = super::gen::default_opts(); o.set("arch", ai as i64);
+            o.set("edge_fit", false); o.set("edge_min", lo); o.set("edge_max", hi);
             let out = super::gen::generate(&base, &o, 8);
-            assert!(out.problems.is_empty(), "Edge {mode} {}: {:?}", arches[ai]["name"].py(), out.problems);
+            let name = arches[ai]["name"].py();
+            assert!(out.problems.is_empty(), "Edge {lo}-{hi} {name}: {:?}", out.problems);
             let e = &rules::compute(&out.ch)["attrs"]["Edge"];
-            if mode == "Maximum" {
-                // above what the archetype usually gets, or at its maximum (Magic and Resources never give way for it)
+            let (rt, noted) = (e["rating"].int(), |w: &str| out.notes.iter().any(|x| x.contains(w)));
+            if lo == 7 {
                 let mut o2 = super::gen::default_opts(); o2.set("arch", ai as i64);
                 let usual = rules::compute(&super::gen::generate(&base, &o2, 8).ch)["attrs"]["Edge"]["rating"].int();
-                assert!(e["rating"].int() > usual || e["rating"].int() >= e["eff_max"].int(), "{}: Edge {} of {} (usually {usual})", arches[ai]["name"].py(), e["rating"].py(), e["eff_max"].py());
-                if e["rating"].int() < e["eff_max"].int() - 1 { println!("Edge maximum short: {} {} of {}", arches[ai]["name"].py(), e["rating"].py(), e["eff_max"].py()); }
-                assert_eq!(rules::data().metatype[out.ch["metatype"].s()]["Edge"].int(), best_edge, "{}: {}", arches[ai]["name"].py(), out.ch["metatype"].py());
+                assert!(rt > usual || rt >= e["eff_max"].int(), "{name}: Edge {rt} of {} (usually {usual})", e["eff_max"].py());
+                if rt < e["eff_max"].int() - 1 { println!("Edge maximum short: {name} {rt} of {}", e["eff_max"].py()); }
+                assert_eq!(rules::data().metatype[out.ch["metatype"].s()]["Edge"].int(), best_edge, "{name}: {}", out.ch["metatype"].py());
             } else {
-                let pushed = out.notes.iter().any(|x| x.contains("can go nowhere else"));
-                assert!(e["rating"].int() == e["base"].int() || pushed, "{}: Edge {} (base {})", arches[ai]["name"].py(), e["rating"].py(), e["base"].py());
+                assert!(rt <= hi || noted("can go nowhere else"), "{name}: Edge {rt}, at most {hi}");
+                assert!(rt >= lo || noted("below its"), "{name}: Edge {rt}, at least {lo}");
             }
         }
     }

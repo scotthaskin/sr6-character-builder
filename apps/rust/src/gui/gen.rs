@@ -38,15 +38,13 @@ impl Rng {
 /// the choices on the Generate Character page (saved in the app settings, so they stay from one run to the next)
 pub fn default_opts() -> V {
     d! {"arch" => -1, "keep" => d!{"name" => false, "concept" => false, "metatype" => false, "magic" => false},
-        "focus" => "Specialist", "attr_min" => 1, "focus_attr" => "None", "focus_skill" => "None", "edge" => "Fits the archetype", "karma" => "Skills", "nuyen" => "Lifestyle months", "gear_kind" => "Fits the archetype", "life" => "Fits the archetype", "months" => 6, "convert" => true,
+        "focus" => "Specialist", "attr_min" => 1, "focus_attr" => "None", "focus_skill" => "None", "edge_fit" => true, "edge_min" => 1, "edge_max" => 7, "karma" => "Skills", "nuyen" => "Lifestyle months", "gear_kind" => "Fits the archetype", "life" => "Fits the archetype", "months" => 6, "convert" => true,
         "aug" => "Normal", "ess_floor" => 0, "alpha" => false, "weapons" => "Normal",
         "sin" => true, "commlink" => true, "medkit" => true, "no_illegal" => false, "no_license" => false,
         "quals" => "Few", "negative" => true, "contacts" => 3, "spread" => "Even",
         "books_off" => V::list(), "ware_off" => V::list(), "seed" => "", "batch" => 5, "batch_pdf" => false, "force" => V::list()}
 }
 pub const FOCUS: [&str; 3] = ["Specialist", "Balanced", "Generalist"];
-/// Edge (user's request, Dec 2026): as the archetype has it, as low as it goes, or as high
-pub const EDGE_LEVELS: [&str; 3] = ["Fits the archetype", "Minimum", "Maximum"];
 pub const KARMA_USE: [&str; 5] = ["Skills", "Attributes", "Skills and attributes", "Positive quality, then skills", "Positive quality, skills and attributes"];
 pub const NUYEN_USE: [&str; 3] = ["Lifestyle months", "More gear", "Better lifestyle"];
 /// what kind of gear spare nuyen buys with "More gear" (user's request, Dec 2026)
@@ -284,13 +282,23 @@ impl<'a> Gen<'a> {
     fn focus_attr(&self) -> Option<String> { let f = self.o["focus_attr"].py(); data().attrs.contains(&f).then_some(f) }
     /// the skill to maximize ("Focus skill"), if any
     fn focus_skill(&self) -> Option<String> { let f = self.o["focus_skill"].py(); data().skill[f.as_str()].is_dict().then_some(f) }
+    /// Edge between at least / at most (the page's Edge row with "Fits the archetype" unticked; user's request, Dec 2026)
+    fn edge_range(&self) -> Option<(i64, i64)> {
+        if self.o["edge_fit"].is_none() || self.o["edge_fit"].truthy() { return None; }
+        let lo = n(&self.o["edge_min"]).int().clamp(1, 7);
+        Some((lo, n(&self.o["edge_max"]).int().clamp(lo, 7)))
+    }
+    /// the Edge the archetype usually has
+    fn edge_usual(&self) -> i64 { n(&self.a["edge"]).int().max(2) }
+    /// the Edge aimed at: the archetype's, kept within the range, up to the metatype's maximum
+    fn edge_want(&self, emax: i64) -> i64 { match self.edge_range() { Some((lo, hi)) => self.edge_usual().clamp(lo, hi).min(emax), None => self.edge_usual() } }
     /// a metatype's maximum for an attribute (Magic / Resonance: its magic_max)
     fn meta_max(m: &V, a: &str) -> i64 { if a == "Magic/Resonance" { n(&m.get_or("magic_max", V::Int(6))).int() } else { n(&m[a]).int() } }
     /// with a focus attribute and the metatype not kept: the metatype with the highest maximum for it (the archetype's own
     /// metatypes first, then the cheapest in Karma; a SURGE-free choice, Core p.64, Companion p.91)
     fn focus_meta(&mut self) -> Option<String> {
         // a focus attribute, else maximum Edge: the metatype with the highest maximum for it
-        let f = self.focus_attr().or_else(|| (self.o["edge"].s() == "Maximum").then(|| "Edge".to_string()))?;
+        let f = self.focus_attr().or_else(|| self.edge_range().filter(|(lo, _)| *lo > 6).map(|_| "Edge".to_string()))?;
         let mts = data().data["metatypes"].l();
         let best = mts.iter().map(|m| Self::meta_max(m, &f)).max()?;
         let own = strs(&self.a["meta"]);
@@ -331,22 +339,24 @@ impl<'a> Gen<'a> {
         for (k, c) in rest.iter().zip(left.iter()) { p.push((k.clone(), *c)); }
         let get = |p: &Vec<(String, char)>, k: &str| p.iter().find(|x| x.0 == k).map(|x| x.1).unwrap();
         // a human's metatype letter: at most D (only Edge takes adjustment points), swapped with the worse of attributes / skills
-        if self.ch["metatype"].s() == "Human" && get(&p, "metatype") < 'D' && self.o["edge"].s() != "Maximum" {
+        let md_ = &data().metatype[self.ch["metatype"].s()];
+        let edge_up = self.edge_range().is_some() && md_.is_dict() && self.edge_want(n(&md_["Edge"]).int()) > self.edge_usual();
+        if self.ch["metatype"].s() == "Human" && get(&p, "metatype") < 'D' && !edge_up {
             let worst = ["attributes", "skills", "resources"].iter().copied().max_by_key(|k| get(&p, k)).unwrap_or("attributes");
             if get(&p, worst) > get(&p, "metatype") {
                 let (m, w) = (get(&p, "metatype"), get(&p, worst));
                 for x in p.iter_mut() { if x.0 == "metatype" { x.1 = w; } else if x.0 == worst { x.1 = m; } }
             }
         }
-        // maximum Edge: the metatype gets the letter of attributes / skills that gives it the most adjustment points (they raise
-        // Edge; a human: C at best, Core p.63)
-        if self.o["edge"].s() == "Maximum" {
+        // Edge raised above the archetype's: the metatype gets the letter of attributes / skills that gives it the most
+        // adjustment points (they raise Edge; a human: C at best, Core p.63)
+        if edge_up {
             let md = &data().metatype[self.ch["metatype"].s()];
             let adj_at = |c: char| n(&md[c.to_string().as_str()]).int();
             let cur = adj_at(get(&p, "metatype"));
-            // what the points are needed for: Edge from 1 to its maximum, Magic / Resonance up to 6
+            // what the points are needed for: Edge from 1 to the Edge wanted, Magic / Resonance up to 6
             let mag = if mt == "Mundane" { 0 } else { (6 - n(&pr.l().iter().find(|x| x["letter"].s() == get(&p, "magic").to_string()).map(|x| x[mt.as_str()].clone()).unwrap_or(V::None)).int()).max(0) };
-            let need = n(&md["Edge"]).int() - 1 + mag;
+            let need = self.edge_want(n(&md["Edge"]).int()) - 1 + mag;
             // only attributes / skills give way (never Magic or Resources), and for a metatype whose only other use for the points
             // is Magic (a human) only a letter that leaves none unspent; otherwise Edge goes as far as the points and Karma allow
             let cands: Vec<&str> = ["attributes", "skills"].iter().copied().filter(|k| adj_at(get(&p, k)) > cur).collect();
@@ -417,24 +427,26 @@ impl<'a> Gen<'a> {
         // adjustment points: Magic / Resonance up to 6 first for the Awakened and technomancers, then Edge to the archetype's
         // level, then attributes whose metatype maximum is above 6, then Edge
         let mut adj = n(&r["adj_avail"]).int();
-        let edge_mode = self.o["edge"].s().to_string();
-        let want_edge = match edge_mode.as_str() { "Maximum" => mmax("Edge"), "Minimum" => 0, _ => n(&self.a["edge"]).int().max(2) };
+        let range = self.edge_range();
+        let want_edge = self.edge_want(mmax("Edge"));
+        let edge_hi = range.map(|r| r.1).unwrap_or(99);
+        let edge_first = range.is_some() && want_edge > self.edge_usual();
         let elig: Vec<String> = order.iter().filter(|a| mmax(a) > 6).cloned().collect();
         let fcap = |a: &str| if focus.as_deref() == Some(a) { mmax(a) } else { mmax(a) - 1 };
         while adj > 0 {
             // maximum Edge: Edge before Magic / Resonance
-            if edge_mode == "Maximum" && rating(&self.ch, "Edge") < mmax("Edge") { self.inc("attributes", "Edge", "adj"); adj -= 1; continue; }
+            if edge_first && rating(&self.ch, "Edge") < want_edge { self.inc("attributes", "Edge", "adj"); adj -= 1; continue; }
             if awakened && at.has(ma) && rating(&self.ch, ma) < 6.min(mmax(ma)) { self.inc("attributes", ma, "adj"); adj -= 1; continue; }
             if rating(&self.ch, "Edge") < want_edge.min(mmax("Edge")) { self.inc("attributes", "Edge", "adj"); adj -= 1; continue; }
             let c: Vec<&String> = elig.iter().filter(|a| rating(&self.ch, a) < n(&tgt[a.as_str()]).int().min(fcap(a))).collect();
             let c = if c.is_empty() { elig.iter().filter(|a| rating(&self.ch, a) < mmax(a) - 1).collect() } else { c };
             if let Some(x) = c.first() { let x = x.to_string(); self.inc("attributes", &x, "adj"); adj -= 1; continue; }
-            if edge_mode != "Minimum" && rating(&self.ch, "Edge") < mmax("Edge") - 1 { self.inc("attributes", "Edge", "adj"); adj -= 1; continue; }
+            if rating(&self.ch, "Edge") < (mmax("Edge") - 1).min(edge_hi) { self.inc("attributes", "Edge", "adj"); adj -= 1; continue; }
             if awakened && at.has(ma) && rating(&self.ch, ma) < 6 { self.inc("attributes", ma, "adj"); adj -= 1; continue; }
-            // minimum Edge, but the points can go nowhere else (a human's go only to Edge and Magic / Resonance, Core p.63)
-            if edge_mode == "Minimum" && rating(&self.ch, "Edge") < mmax("Edge") {
+            // Edge at most a value, but the points can go nowhere else (a human's go only to Edge and Magic / Resonance, Core p.63)
+            if range.is_some() && rating(&self.ch, "Edge") < mmax("Edge") {
                 self.inc("attributes", "Edge", "adj"); adj -= 1;
-                if adj == 0 { let e = rating(&self.ch, "Edge"); self.notes.push(format!("Edge {e}: the metatype's adjustment points can go nowhere else")); }
+                if adj == 0 { let e = rating(&self.ch, "Edge"); self.notes.push(format!("Edge {e}, above its \"at most\": the metatype's adjustment points can go nowhere else")); }
                 continue;
             }
             break;
@@ -499,13 +511,14 @@ impl<'a> Gen<'a> {
             let x = &self.compute()["attrs"][f.as_str()];
             if x.is_dict() && n(&x["rating"]).int() < n(&x["eff_max"]).int() { self.notes.push(format!("Focus attribute {f}: {} of {} (not enough points or Karma)", n(&x["rating"]).py(), n(&x["eff_max"]).py())); }
         }
-        if self.o["edge"].s() == "Maximum" {
+        if let Some((lo, _)) = self.edge_range() {
+            let want = self.edge_want(n(&self.compute()["attrs"]["Edge"]["eff_max"]).int());
             loop {
                 let x = &self.compute()["attrs"]["Edge"];
-                if n(&x["rating"]).int() >= n(&x["eff_max"]).int() || !try_inc(self, "attributes", "Edge", "karma") { break; }
+                if n(&x["rating"]).int() >= want || !try_inc(self, "attributes", "Edge", "karma") { break; }
             }
-            let x = &self.compute()["attrs"]["Edge"];
-            if n(&x["rating"]).int() < n(&x["eff_max"]).int() { self.notes.push(format!("Edge {} of {} (not enough adjustment points or Karma)", n(&x["rating"]).py(), n(&x["eff_max"]).py())); }
+            let e = n(&self.compute()["attrs"]["Edge"]["rating"]).int();
+            if e < lo { self.notes.push(format!("Edge {e}, below its \"at least\" {lo} (not enough adjustment points or Karma)")); }
         }
         if let Some(f) = self.focus_skill() {
             if !self.skill_ok(&f) { return; }
