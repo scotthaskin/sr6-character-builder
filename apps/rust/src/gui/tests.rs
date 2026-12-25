@@ -3823,6 +3823,12 @@ fn experimental_features_menu() {
     assert!(!st.experimental && st.lastdir == "/x", "starts off even if a file says on");
     let mut on = super::Settings::from_value(&saved); on.experimental = true;
     assert!(!on.to_value().has("experimental"), "not saved");
+    // the Generate page's choices aren't kept between runs either (user's request, Dec 2026)
+    let saved = crate::value::V::parse(r#"{"gen": {"batch": 7}}"#).unwrap();
+    let mut st = super::Settings::from_value(&saved);
+    assert!(st.gen.is_none(), "a saved generator setting is ignored");
+    st.gen = crate::value::V::parse(r#"{"batch": 7}"#).unwrap();
+    assert!(!st.to_value().has("gen"), "the generator's choices aren't saved");
     let methods = |app: &mut App| -> Vec<String> {
         app.page = 0;
         let ui = shown(app);

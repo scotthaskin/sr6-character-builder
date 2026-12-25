@@ -149,21 +149,22 @@ fn settings_path() -> std::path::PathBuf {
     std::path::Path::new(&base).join("SR6Builder").join("rust-app.json")
 }
 impl Settings {
-    /// the settings from the file's contents; experimental features always start off (user's request, Dec 2026: not saved)
+    /// the settings from the file's contents; experimental features always start off and the Generate page's choices at their
+    /// defaults (user's requests, Dec 2026: neither is saved; an older file's keys are ignored)
     pub(crate) fn from_value(v: &V) -> Settings {
         let strs = |k: &str| v[k].l().iter().map(|x| x.py()).collect::<Vec<String>>();
         Settings { recent: strs("recent"), lastdir: v["lastdir"].s().to_string(), gear_order: strs("gear_order"), gear_closed: strs("gear_closed"),
-                   check_updates: v["check_updates"].is_none() || v["check_updates"].truthy(), classic: v["classic"].truthy(), side_hidden: v["side_hidden"].truthy(), side_creation: v["side_creation"].truthy(), experimental: false, gen: v["gen"].clone() }
+                   check_updates: v["check_updates"].is_none() || v["check_updates"].truthy(), classic: v["classic"].truthy(), side_hidden: v["side_hidden"].truthy(), side_creation: v["side_creation"].truthy(), experimental: false, gen: V::None }
     }
     fn load() -> Settings {
         if cfg!(test) { return Settings::default(); }          // tests don't read the user's settings either
         let v = crate::fsx::read_to_string(&settings_path().to_string_lossy()).ok().and_then(|t| V::parse(&t).ok()).unwrap_or(V::None);
         Settings::from_value(&v)
     }
-    /// what's written to the file (experimental features aren't)
+    /// what's written to the file (experimental features and the Generate page's choices aren't)
     pub(crate) fn to_value(&self) -> V {
         let l = |x: &Vec<String>| V::List(x.iter().map(V::from).collect());
-        d! {"recent" => l(&self.recent), "lastdir" => self.lastdir.as_str(), "gear_order" => l(&self.gear_order), "gear_closed" => l(&self.gear_closed), "check_updates" => self.check_updates, "classic" => self.classic, "side_hidden" => self.side_hidden, "side_creation" => self.side_creation, "gen" => self.gen.clone()}
+        d! {"recent" => l(&self.recent), "lastdir" => self.lastdir.as_str(), "gear_order" => l(&self.gear_order), "gear_closed" => l(&self.gear_closed), "check_updates" => self.check_updates, "classic" => self.classic, "side_hidden" => self.side_hidden, "side_creation" => self.side_creation}
     }
     pub(crate) fn save(&self) {
         if cfg!(test) { return; }          // tests don't touch the user's settings
