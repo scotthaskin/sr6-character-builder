@@ -99,20 +99,28 @@ pub fn set_arch(app: &mut App, a: Option<usize>) {
 }
 
 /// every choice back to its default (user's request, Dec 2026): the options, the Must include table, the archetype (Any) and the
-/// seed (blank); the open character and the last report / Undo generation are left alone
+/// seed (blank), and the character fields on the page (name, concept, metatype, SURGE collective, Magic / Resonance type: blank;
+/// creation method: Priority; user's request, Dec 2026); the character before is kept for Undo. A blank type removes nothing
+/// (it allows everything), so the rest of the character is untouched until the next Generate.
 pub fn reset(app: &mut App) {
     app.settings.gen = super::gen::default_opts();
     app.st.gen_arch = None;
     app.settings.save();
-    app.msg("Generator choices reset to their defaults");
+    let before = (app.ch.clone(), app.path.clone(), app.dirty);
+    for k in ["name", "concept", "metatype", "collective", "magic_type"] { app.ch.set(k, ""); }
+    if !app.ch["manual"].truthy() { app.ch.set("method", "Priority"); }
+    if app.ch.to_json(None) != before.0.to_json(None) { app.st.gen_prev = Some(before); app.dirty = true; app.recompute(); }
+    app.st.gen_report.clear();
+    app.st.name_hist.clear();
+    app.msg("Generator reset to its defaults");
 }
 
 pub fn page(app: &mut App, ui: &mut Ui) {
     ui.horizontal(|ui| {
         ui.heading("Generate Character");
-        if ui.button("Reset to defaults").tip("Every choice on this page back to its default: the options, the Must include table, the archetype (Any) and the seed. The open character isn't changed.").clicked() {
+        if ui.button("Reset to defaults").tip("Every choice on this page back to its default: the options, the Must include table, the archetype (Any), the seed, and the character's name, concept, metatype, SURGE collective, Magic / Resonance type and creation method (Undo generate / reset brings them back)").clicked() {
             app.dialogs.push(Dlg::Ask { title: "Reset the generator".into(),
-                text: "Put every choice on the Generate Character page back to its default? The options, the Must include table, the archetype and the seed are reset; the open character isn't changed.".into(),
+                text: "Put every choice on the Generate Character page back to its default? The options, the Must include table, the archetype and the seed are reset, and the character's name, concept, metatype, SURGE collective and Magic / Resonance type are cleared (creation method: Priority). Undo generate / reset brings the character fields back.".into(),
                 buttons: vec![("Reset".into(), Act::ResetGenerator), ("Cancel".into(), Act::Nothing)] });
         }
     });
@@ -257,8 +265,8 @@ pub fn page(app: &mut App, ui: &mut Ui) {
             ui.tip_last("The same seed and choices make the same character again");
         });
         ui.horizontal(|ui| {
-            if ui.button("Generate character").tip("Replaces the open character's build with a generated one (Undo generation puts it back)").clicked() { generate_one(app); }
-            if app.st.gen_prev.is_some() && ui.button("Undo generation").tip("Back to the character open before").clicked() {
+            if ui.button("Generate character").tip("Replaces the open character's build with a generated one (Undo generate / reset puts it back)").clicked() { generate_one(app); }
+            if app.st.gen_prev.is_some() && ui.button("Undo generate / reset").tip("Back to the character as it was before the last Generate or Reset to defaults").clicked() {
                 if let Some((ch, path, dirty)) = app.st.gen_prev.take() { app.ch = ch; app.path = path; app.dirty = dirty; app.recompute(); app.st.gen_report.clear(); }
             }
             let o = opts(app);
@@ -319,7 +327,7 @@ fn force_table(app: &mut App, ui: &mut Ui) {
     });
 }
 
-/// generate into the open character (the one before is kept for Undo generation)
+/// generate into the open character (the one before is kept for Undo)
 pub fn generate_one(app: &mut App) {
     let o = run_opts(app);
     let seed = seed_of(&o);

@@ -1150,12 +1150,22 @@ impl<'a> Gen<'a> {
             if !status_ok(&r["gear"][self.ch["gear"].len() - 1]["status"]) { self.ch["gear"].lm().pop(); }
         }
         if self.o["alpha"].truthy() {
+            // a host and the ware fitted in it change grade together (Capacity ware must match its host's grade); undone if the
+            // money falls below 5,000¥ or any row's status gets worse
             for i in 0..self.ch["gear"].len() {
                 if !rules::WARE_CATS.contains(&gear_data(self.ch["gear"][i]["name"].s())["cat"].s()) || rules::is_accessory(&self.ch["gear"][i]) { continue; }
-                let before = self.ch["gear"][i].clone();
-                self.ch["gear"][i].set("grade", "Alphaware");
+                let host = self.ch["gear"][i]["name"].py();
+                let r0 = self.compute();
+                let bad0 = r0["gear"].l().iter().filter(|x| !status_ok(&x["status"])).count();
+                let before = self.ch["gear"].clone();
+                for k in 0..self.ch["gear"].len() {
+                    let x = &self.ch["gear"][k];
+                    let fitted = k != i && rules::is_accessory(x) && txt(&x["contents"]) == host && rules::WARE_CATS.contains(&gear_data(x["name"].s())["cat"].s());
+                    if k == i || fitted { self.ch["gear"][k].set("grade", "Alphaware"); }
+                }
                 let r = self.compute();
-                if n(&r["nuyen"]["remaining"]).num() < 5000.0 || !status_ok(&r["gear"][i]["status"]) { self.ch["gear"][i] = before; }
+                let bad = r["gear"].l().iter().filter(|x| !status_ok(&x["status"])).count();
+                if n(&r["nuyen"]["remaining"]).num() < 5000.0 || bad > bad0 { self.ch.set("gear", before); }
             }
         }
     }

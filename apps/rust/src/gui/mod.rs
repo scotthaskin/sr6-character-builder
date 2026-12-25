@@ -173,7 +173,7 @@ pub struct PageState {
     pub o_search: String, pub o_type: String, pub o_sel: Option<usize>,
     pub q_sel: Option<(String, usize)>,
     pub gen_arch: Option<usize>,          // Generate Character page
-    /// the character open before the last generation (Undo generation): (character, file, unsaved changes)
+    /// the character open before the last Generate or Reset to defaults (the Generate page's Undo): (character, file, unsaved changes)
     pub gen_prev: Option<(V, Option<String>, bool)>,
     /// the last generation's report: lines starting "+" (legal), "!" (a problem), else a note
     pub gen_report: Vec<String>,

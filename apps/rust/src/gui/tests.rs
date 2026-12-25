@@ -3925,14 +3925,18 @@ fn generate_page_makes_a_character() {
     assert!(app.r["legal"].truthy() && app.dirty);
     assert!(app.st.gen_report[0].starts_with('+'), "{:?}", app.st.gen_report);
     let ui = shown(&mut app);
-    let undo = ui.cells().iter().find(|c| c.text == "Undo generation").map(|c| c.id).expect("undo");
+    let undo = ui.cells().iter().find(|c| c.text == "Undo generate / reset").map(|c| c.id).expect("undo");
     assert!(ui.cells().iter().any(|c| c.text == "Must include"));
     app.event(Ev::Click(undo)); app.view();
-    assert_eq!(app.ch.to_json(None), before.to_json(None), "Undo generation puts the character back");
-    // Reset to defaults (asks first): options, Must include, archetype and seed back to the defaults; the character stays
+    assert_eq!(app.ch.to_json(None), before.to_json(None), "Undo puts the character back");
+    // Reset to defaults (asks first): options, Must include, archetype and seed back to the defaults, the character fields on the
+    // page cleared (method Priority); Undo brings them back
+    super::generate::generate_one(&mut app);
     super::generate::opts(&mut app).set("focus", "Generalist");
     super::generate::opts(&mut app)["force"].push(d! {"kind" => "Skill", "name" => "Piloting", "rating" => 3, "qty" => 1, "on" => "", "detail" => ""});
-    let ch = app.ch.to_json(None);
+    app.ch.set("method", "Sum-to-Ten");
+    let generated = app.ch.to_json(None);
+    assert!(app.ch["name"].truthy() && app.ch["metatype"].truthy() && app.ch["magic_type"].truthy());
     let reset = shown(&mut app).cells().iter().find(|c| c.text == "Reset to defaults").map(|c| c.id).expect("reset button");
     app.event(Ev::Click(reset)); app.view();
     assert!(matches!(app.dialogs.last(), Some(super::Dlg::Ask { .. })), "asks first");
@@ -3940,7 +3944,12 @@ fn generate_page_makes_a_character() {
     super::generate::reset(&mut app);
     assert_eq!(app.settings.gen.to_json(None), super::gen::default_opts().to_json(None));
     assert_eq!(app.st.gen_arch, None);
-    assert_eq!(app.ch.to_json(None), ch, "the character isn't changed");
+    for k in ["name", "concept", "metatype", "collective", "magic_type"] { assert_eq!(app.ch[k].s(), "", "{k} cleared"); }
+    assert_eq!(app.ch["method"].s(), "Priority");
+    let ui = shown(&mut app);
+    let undo = ui.cells().iter().find(|c| c.text == "Undo generate / reset").map(|c| c.id).expect("undo after reset");
+    app.event(Ev::Click(undo)); app.view();
+    assert_eq!(app.ch.to_json(None), generated, "Undo brings the character fields back");
 }
 
 #[test]
@@ -3966,6 +3975,14 @@ fn generate_heavy_augmentation_and_ware_kinds() {
     assert!(out.problems.is_empty(), "{:?}", out.problems);
     assert!(!out.ch["gear"].l().iter().any(|g| rules::data().gear[g["name"].s()]["cat"].s() == "Bioware"), "no bioware");
     assert!(out.ch["gear"].l().iter().any(|g| rules::data().gear[g["name"].s()]["cat"].s() == "Cyberware"), "cyberware still");
+    // alphaware with spare nuyen on More gear: the ware fitted in a host (smartlink in cybereyes) takes the host's grade
+    let mut o = super::gen::default_opts(); o.set("arch", 6); o.set("nuyen", "More gear"); o.set("alpha", true);
+    for seed in 1..=4u64 {
+        let out = super::gen::generate(&base, &o, seed);
+        assert!(out.problems.is_empty(), "seed {seed}: {:?}", out.problems);
+        let r = rules::compute(&out.ch);
+        for (i, g) in r["gear"].l().iter().enumerate() { assert_eq!(g["status"].py(), "OK", "seed {seed}: {}", out.ch["gear"][i]["name"].py()); }
+    }
 }
 
 #[test]
