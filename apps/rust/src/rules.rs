@@ -605,6 +605,15 @@ pub fn cap_fits(item_name: &str, host_name: &str) -> bool {
     if !kind.is_str() { return true; }
     d["host_accepts"][host_name].l().iter().any(|k| k.s() == kind.s())
 }
+/// eye (ear) ware implanted on its own while the character has cybereyes (cyberears): it must go into their Capacity
+/// (user's ruling, Dec 2026)
+fn eye_ear_unfitted(ch: &V, name: &str) -> Option<String> {
+    let d = &data().data;
+    let kind = d["cap_kind"][name].s();
+    if kind != "eye" && kind != "ear" { return None; }
+    let host = ch["gear"].l().iter().any(|g| d["host_accepts"][g["name"].s()].l().iter().any(|k| k.s() == kind));
+    host.then(|| format!("You have {}: {kind} ware goes in their Capacity (choose them as its host)", if kind == "eye" { "cybereyes" } else { "cyberears" }))
+}
 /// where a Capacity item goes ("a cyberhand, forearm or arm"), for the status
 fn cap_goes_in(item_name: &str) -> String { let d = &data().data; d["cap_kind_label"][d["cap_kind"][item_name].s()].py() }
 
@@ -1606,6 +1615,8 @@ fn gear_row(item: &V, ch: &V, ctx: &Ctx, i: usize) -> V {
             let j = ctx.on[&i];
             format!("Goes in {}, not {}", cap_goes_in(&name), ch["gear"][j]["name"].py())
         }
+        // user's ruling (Dec 2026): with cybereyes (cyberears), eye (ear) ware goes into their Capacity, not on its own with Essence
+        else if let Some(msg) = (kind == CAPACITY && contents.is_empty() && !item["capacity"].truthy()).then(|| eye_ear_unfitted(ch, &name)).flatten() { msg }
         // user's choice (Nov 2026): gear in a piece of ware has the same grade as it (blank = Standard); ware only, not
         // armor or optics mods (the sheet checks it on the Ware tab only)
         else if is_cap_item(g) && !is_armor_mod(g) && !is_sensor_mod(g) && name != CUSTOM_FIT && !contents.is_empty() && ctx.on.get(&i).map(|&j| grade_of(&ch["gear"][j]) != grade_name).unwrap_or(false) {

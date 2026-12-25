@@ -101,6 +101,14 @@ fn row(name: &str, rating: i64, qty: i64) -> V {
     d! {"name" => name, "rating" => if rating > 0 { V::Int(rating) } else { V::from("") }, "qty" => if qty > 1 { V::Int(qty) } else { V::from("") },
         "grade" => "", "capacity" => false, "contents" => "", "in_play" => false}
 }
+/// ware whose use is an attribute bonus or Initiative dice (Wired reflexes, Reaction enhancers, Muscle replacement ...)
+fn gives_boost(g: &V) -> bool { rules::AUG_CATS.contains(&g["cat"].s()) && (g["battr"].truthy() || n(&g["ib"]).num() > 0.0 || n(&g["ir"]).num() > 0.0) }
+/// what such ware gives: every augmented attribute and the Initiative dice
+fn aug_sig(r: &V) -> Vec<i64> {
+    let mut v: Vec<i64> = data().attrs.iter().map(|a| n(&r["attrs"][a.as_str()]["augmented"]).int()).collect();
+    v.push(rules::init_dice(r));
+    v
+}
 fn status_ok(st: &V) -> bool { let t = st.s(); t.is_empty() || t == "OK" || t == "—" || t.starts_with("OK") }
 fn bad_checks(r: &V) -> Vec<String> { r["checks"].l().iter().filter(|c| c[1].s() != "OK").map(|c| format!("{}: {}", c[0].py(), c[1].py())).collect() }
 
@@ -1068,6 +1076,7 @@ impl<'a> Gen<'a> {
             }
         }
         if ["Heavy", "Maximize"].contains(&self.o["aug"].s()) { self.augment(); }
+        self.trim_ware();
         self.spend_karma();
         self.spend_nuyen();
     }
@@ -1098,17 +1107,67 @@ impl<'a> Gen<'a> {
         let bad0 = r0["gear"].l().iter().filter(|x| !status_ok(&x["status"])).count();
         let fails = |r: &V| -> Vec<String> { r["checks"].l().iter().filter(|c| c[1].s() != "OK" && !c[0].s().starts_with("Nuyen")).map(|c| c[0].py()).collect() };
         let checks0 = fails(&r0);
+        let snap = self.ch["gear"].clone();
+        let boosts = gives_boost(g);
+        let sig0 = aug_sig(&r0);
+        // Capacity ware: into a host the character has first (no Essence; with cybereyes / cyberears, eye / ear ware must go
+        // there, user's ruling Dec 2026), else on its own
+        let cap = rules::is_cap_item(g) && rules::WARE_CATS.contains(&g["cat"].s());
         for r in ratings {
             if !self.allow.ok(nm, r) { continue; }
-            let mut x = row(nm, r, 1); x.set("_opt", true);
-            self.ch["gear"].push(x);
-            let rr = self.compute();
-            let bad = rr["gear"].l().iter().filter(|x| !status_ok(&x["status"])).count();
-            // nothing newly wrong: no gear row, no creation check (e.g. an adept's power points after the Essence loss)
-            if bad <= bad0 && fails(&rr).iter().all(|c| checks0.contains(c)) && n(&rr["nuyen"]["remaining"]).num() >= keep && n(&rr["essence"]).num() >= ess_min - 1e-9 { return true; }
-            self.ch["gear"].lm().pop();
+            for in_host in if cap { vec![true, false] } else { vec![false] } {
+                let mut x = row(nm, r, 1); x.set("_opt", true);
+                self.ch["gear"].push(x);
+                if in_host && self.host_existing(self.ch["gear"].len() - 1, "").is_none() { self.ch.set("gear", snap.clone()); continue; }
+                let rr = self.compute();
+                let bad = rr["gear"].l().iter().filter(|x| !status_ok(&x["status"])).count();
+                // ware that only raises attributes / Initiative dice must raise something (an attribute's augmentation tops out at +4)
+                if boosts && aug_sig(&rr) == sig0 { self.ch.set("gear", snap.clone()); continue; }
+                // nothing newly wrong: no gear row, no creation check (e.g. an adept's power points after the Essence loss)
+                if bad <= bad0 && fails(&rr).iter().all(|c| checks0.contains(c)) && n(&rr["nuyen"]["remaining"]).num() >= keep && n(&rr["essence"]).num() >= ess_min - 1e-9 {
+                    if boosts { self.trim_ware(); }
+                    return true;
+                }
+                self.ch.set("gear", snap.clone());
+            }
         }
         false
+    }
+    /// no money on ware that gives nothing (user's request, Dec 2026): an attribute's augmentation tops out at +4 (Core p.36),
+    /// Initiative at 5D6, so e.g. Reaction enhancers 4 with Wired reflexes 1 give no more than Reaction enhancers 3. Each piece of
+    /// boosting ware goes down to the lowest Rating giving the same attributes and dice, and one giving nothing is left out
+    /// (not what must be included, nor a host something is fitted to)
+    fn trim_ware(&mut self) {
+        let mut i = 0;
+        while i < self.ch["gear"].len() {
+            let it = self.ch["gear"][i].clone();
+            let g = gear_data(it["name"].s());
+            if !gives_boost(g) || it["_forced"].truthy() { i += 1; continue; }
+            let r0 = self.compute();
+            let sig0 = aug_sig(&r0);
+            let bad0 = r0["gear"].l().iter().filter(|x| !status_ok(&x["status"])).count();
+            let lo = n(&g["rmin"]).int().max(1);
+            let mut rt = n(&it["rating"]).int();
+            while n(&g["rmax"]).int() > 0 && rt > lo {
+                self.ch["gear"][i].set("rating", rt - 1);
+                let r = self.compute();
+                if aug_sig(&r) != sig0 || r["gear"].l().iter().filter(|x| !status_ok(&x["status"])).count() > bad0 { self.ch["gear"][i].set("rating", rt); break; }
+                rt -= 1;
+            }
+            if rt != n(&it["rating"]).int() { self.notes.push(format!("{} lowered to Rating {rt}: more adds nothing (augmentation tops out at +4)", it["name"].py())); }
+            let fitted = self.ch["gear"].l().iter().any(|x| rules::is_accessory(x) && txt(&x["contents"]) == it["name"].s());
+            if !fitted {
+                let before = self.ch.clone();
+                self.ch["gear"].lm().remove(i);
+                let r = self.compute();
+                if aug_sig(&r) == sig0 && r["gear"].l().iter().filter(|x| !status_ok(&x["status"])).count() <= bad0 {
+                    self.notes.push(format!("Left out {}: it adds nothing (augmentation tops out at +4)", it["name"].py()));
+                    continue;
+                }
+                self.ch = before;
+            }
+            i += 1;
+        }
     }
     /// heavy augmentation: ware for the archetype's work, then for anyone, down to Essence 1 (or the floor asked for, if higher);
     /// Maximize (user's request, Dec 2026): as much as possible, down to Essence 0.1 (or the floor), a month of the lifestyle

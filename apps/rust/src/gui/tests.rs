@@ -325,7 +325,8 @@ fn capacity_hosts() {
     assert_eq!((g(0)["cap_used"].int(), g(0)["cap_max"].int()), (3, 4));
     assert_eq!(g(1)["status"].s(), "OK");
     assert_eq!(g(1)["ess"].num(), 0.0, "in the eyes: no Essence");
-    assert!(g(6)["ess"].num() > 0.0 && g(6)["status"].s() == "OK", "on its own: Essence, fine");
+    // on its own: Essence; with cybereyes it belongs in them (user's ruling, Dec 2026)
+    assert!(g(6)["ess"].num() > 0.0 && g(6)["status"].s().starts_with("You have cybereyes"), "{}", g(6)["status"].py());
     assert_eq!((g(3)["cap_used"].int(), g(3)["cap_max"].int()), (11, 8));
     assert_eq!(g(4)["status"].s(), "Not enough Capacity in Cyberlimb: Arm (synthetic) (11 of 8 used)");
     // Bulk modification 4 adds Capacity: 11 of 12 fits
@@ -4141,4 +4142,66 @@ fn generate_attribute_minimum_and_maximize() {
     let mut o = super::gen::default_opts(); o.set("arch", 6); o.set("attr_min", 6);
     let out = super::gen::generate(&base, &o, 5);
     assert!(out.problems.iter().any(|p| p.starts_with("Attributes at least 6")) || out.notes.iter().any(|p| p.contains("only one attribute")), "{:?}", out.problems);
+}
+
+/// with cybereyes (cyberears), eye (ear) ware goes into their Capacity, not on its own with Essence (user's ruling, Dec 2026)
+#[test]
+fn eye_and_ear_ware_in_cybereyes_and_cyberears() {
+    setup();
+    let g = |n: &str, c: &str| crate::d! {"name" => n, "rating" => "", "qty" => "", "grade" => "", "capacity" => false, "contents" => c, "in_play" => false};
+    let st = |ch: &V, i: usize| rules::compute(ch)["gear"][i]["status"].py();
+    let mut ch = rules::new_character();
+    ch.set("gear", crate::l![g("Low-light vision (eye)", ""), g("Orientation system", "")]);
+    assert_eq!(st(&ch, 0), "OK", "no cybereyes: on its own is fine");
+    assert_eq!(st(&ch, 1), "OK");
+    ch["gear"].push(g("Cybereyes 2", "")); ch["gear"].push(g("Cyberears 2", ""));
+    assert!(st(&ch, 0).starts_with("You have cybereyes: eye ware goes in their Capacity"), "{}", st(&ch, 0));
+    assert!(st(&ch, 1).starts_with("You have cyberears: ear ware goes in their Capacity"), "{}", st(&ch, 1));
+    ch["gear"][0].set("contents", "Cybereyes 2"); ch["gear"][1].set("contents", "Cyberears 2");
+    assert_eq!(st(&ch, 0), "OK"); assert_eq!(st(&ch, 1), "OK");
+    let r = rules::compute(&ch);
+    assert_eq!(r["gear"][0]["ess"].num(), 0.0, "no Essence in the host");
+    // the generator puts eye ware into the cybereyes it has
+    let base = rules::new_character();
+    let arches = super::gen::archetypes();
+    for ai in 0..arches.len() {
+        let mut o = super::gen::default_opts(); o.set("arch", ai as i64); o.set("aug", "Maximize");
+        let out = super::gen::generate(&base, &o, 9);
+        assert!(out.problems.is_empty(), "{}: {:?}", arches[ai]["name"].py(), out.problems);
+    }
+}
+
+/// the generator spends nothing on ware that gives nothing (user's request, Dec 2026): attribute augmentation tops out at +4
+/// (Wired reflexes 1 with Reaction enhancers 4: the fourth adds nothing), Initiative at 5D6
+#[test]
+fn generator_buys_no_useless_ware() {
+    setup();
+    let base = rules::new_character();
+    let arches = super::gen::archetypes();
+    let sig = |r: &V| -> Vec<i64> { let mut v: Vec<i64> = rules::data().attrs.iter().map(|a| r["attrs"][a.as_str()]["augmented"].int()).collect(); v.push(rules::init_dice(r)); v };
+    let t = std::time::Instant::now();
+    for aug in ["Normal", "Heavy", "Maximize"] {
+        for ai in 0..arches.len() {
+            let mut o = super::gen::default_opts(); o.set("arch", ai as i64); o.set("aug", aug);
+            let out = super::gen::generate(&base, &o, 11);
+            assert!(out.problems.is_empty(), "{aug} {}: {:?}", arches[ai]["name"].py(), out.problems);
+            let r = rules::compute(&out.ch);
+            let s0 = sig(&r);
+            for i in 0..out.ch["gear"].len() {
+                let it = &out.ch["gear"][i];
+                let g = &rules::data().gear[it["name"].s()];
+                if !(rules::AUG_CATS.contains(&g["cat"].s()) && (g["battr"].truthy() || g["ib"].num() > 0.0)) { continue; }
+                let rt = it["rating"].int();
+                if g["rmax"].int() > 0 && rt > g["rmin"].int().max(1) {
+                    let mut c = out.ch.clone(); c["gear"][i].set("rating", rt - 1);
+                    assert_ne!(sig(&rules::compute(&c)), s0, "{aug} {}: {} Rating {rt} could be lower", arches[ai]["name"].py(), it["name"].py());
+                }
+                let mut c = out.ch.clone(); c["gear"].lm().remove(i);
+                if !out.ch["gear"].l().iter().any(|x| rules::is_accessory(x) && x["contents"].s() == it["name"].s()) {
+                    assert_ne!(sig(&rules::compute(&c)), s0, "{aug} {}: {} adds nothing", arches[ai]["name"].py(), it["name"].py());
+                }
+            }
+        }
+    }
+    println!("useless-ware check: {:?}", t.elapsed());
 }

@@ -2545,6 +2545,9 @@ for ws, _AR, F0, L0, T0 in ((ARM, AREA_ROWS_AR, ARF, ARLR, ART), (WP, AREA_ROWS_
         cap_ifs = (f'IF(AND(A{r}="{CUSTOM_FIT}",D{r}<>""),"Custom fitting has no grade",'          # user's choice (Nov 2026)
                    f'IF(AND({cap_item},W{r}<>"",OR(COUNTIF($A${F0}:$A${L0},W{r})=0,IFERROR(INDEX($CC${F0}:$CC${L0},{hm_}),"")="")),"No ware with Capacity named "&W{r},'
                    f'IF(AND({cap_item},W{r}<>"",CE{r}<>"",ISERROR(SEARCH("|"&CE{r}&"|",INDEX($CF${F0}:$CF${L0},{hm_})))),"Goes in "&VLOOKUP(A{r},{CAPKIND_T},3,FALSE())&", not "&INDEX($A${F0}:$A${L0},{hm_}),'
+                   # user's ruling (Dec 2026): with cybereyes (cyberears), eye (ear) ware goes into their Capacity, not on its own with Essence
+                   f'IF(AND({cap_item},W{r}="",E{r}<>"Yes",OR(CE{r}="eye",CE{r}="ear"),SUMPRODUCT(--ISNUMBER(SEARCH("|"&CE{r}&"|",$CF${F0}:$CF${L0})))>0),'
+                   f'"You have "&IF(CE{r}="eye","cybereyes: eye","cyberears: ear")&" ware goes in their Capacity (choose them as its host)",'
                    # user's choice (Nov 2026): gear in a piece of ware has the same grade as it (blank = Standard)
                    f'IF(AND({cap_item},A{r}<>"{CUSTOM_FIT}",W{r}<>"",IFERROR({grade}<>IF(INDEX($D${F0}:$D${L0},{hm_})="","Standard",INDEX($D${F0}:$D${L0},{hm_})),FALSE())),'
                    f'"Must be the same grade as "&W{r}&" ("&IF(INDEX($D${F0}:$D${L0},{hm_})="","Standard",INDEX($D${F0}:$D${L0},{hm_}))&")",'
@@ -2553,7 +2556,7 @@ for ws, _AR, F0, L0, T0 in ((ARM, AREA_ROWS_AR, ARF, ARLR, ART), (WP, AREA_ROWS_
         lim_ = lambda a_, c_: (f'IF(AND(A{r}="{LIMB_INC[a_]}",W{r}<>"",IFERROR(N(INDEX(${c_}${F0}:${c_}${L0},{hm_}))>Build!$I${ATT_ROWS[a_]}+4,FALSE())),'
                                f'"Limb {a_} "&INDEX(${c_}${F0}:${c_}${L0},{hm_})&": at most "&(Build!$I${ATT_ROWS[a_]}+4)&" (your {a_} + 4)",')
         cap_ifs += (lim_("Strength", "CJ") + lim_("Agility", "CK")) if ws is AU else ""
-        cap_close = ")))))))" if ws is AU else ""
+        cap_close = "))))))))" if ws is AU else ""
         # Electronics tab: commlink upgrades / hacks (Hack & Slash p.43-44) on a commlink of the Commlinks tab (column W)
         comm_ifs = ""
         if ws is ELX:
