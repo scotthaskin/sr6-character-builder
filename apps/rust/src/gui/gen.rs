@@ -38,15 +38,31 @@ impl Rng {
 /// the choices on the Generate Character page (saved in the app settings, so they stay from one run to the next)
 pub fn default_opts() -> V {
     d! {"arch" => -1, "keep" => d!{"name" => false, "concept" => false, "metatype" => false, "magic" => false},
-        "focus" => "Specialist", "karma" => "Skills", "nuyen" => "Lifestyle months", "life" => "Fits the archetype", "months" => 6, "convert" => true,
+        "focus" => "Specialist", "attr_min" => 1, "focus_attr" => "None", "focus_skill" => "None", "karma" => "Skills", "nuyen" => "Lifestyle months", "gear_kind" => "Fits the archetype", "life" => "Fits the archetype", "months" => 6, "convert" => true,
         "aug" => "Normal", "ess_floor" => 0, "alpha" => false, "weapons" => "Normal",
         "sin" => true, "commlink" => true, "medkit" => true, "no_illegal" => false, "no_license" => false,
         "quals" => "Few", "negative" => true, "contacts" => 3, "spread" => "Even",
         "books_off" => V::list(), "ware_off" => V::list(), "seed" => "", "batch" => 5, "force" => V::list()}
 }
 pub const FOCUS: [&str; 3] = ["Specialist", "Balanced", "Generalist"];
-pub const KARMA_USE: [&str; 4] = ["Skills", "Attributes", "Skills and attributes", "Positive quality, then skills"];
+pub const KARMA_USE: [&str; 5] = ["Skills", "Attributes", "Skills and attributes", "Positive quality, then skills", "Positive quality, skills and attributes"];
 pub const NUYEN_USE: [&str; 3] = ["Lifestyle months", "More gear", "Better lifestyle"];
+/// what kind of gear spare nuyen buys with "More gear" (user's request, Dec 2026)
+pub const GEAR_KINDS: [&str; 8] = ["Fits the archetype", "Augmentation", "Weapons", "Armor", "Matrix and electronics", "Vehicles and drones", "Magical", "Tools and survival"];
+/// the catalog areas of each kind (Augmentation: the ware pools instead)
+fn kind_areas(kind: &str) -> &'static [&'static str] {
+    match kind {
+        "Weapons" => &["Blades", "Clubs", "Exotic Melee Weapons", "Unarmed Weapons", "Hold-out Pistols", "Light Pistols", "Heavy Pistols", "Machine Pistols",
+                       "Submachine Guns", "Rifles", "Shotguns", "Sniper Rifles", "Machine Guns", "Tasers", "Bows & Crossbows", "Throwing Weapons", "Special Weapons"],
+        "Armor" => &["Armor", "Armor Accessories", "Shields"],
+        "Matrix and electronics" => &["Commlinks", "Cyberdecks", "Electronics", "Software"],
+        "Vehicles and drones" => &["Bikes", "Cars", "Trucks & Vans", "Boats & Submarines", "Rotorcraft & VTOL", "Fixed-wing Aircraft", "Microdrones", "Minidrones",
+                                   "Small Drones", "Medium Drones", "Large Drones"],
+        "Magical" => &["Magical"],
+        "Tools and survival" => &["Tools", "Misc"],
+        _ => &[],
+    }
+}
 pub const LIFE_LEVELS: [&str; 7] = ["Fits the archetype", "Street", "Squatter", "Low", "Middle", "High", "Luxury"];
 /// the kinds of ware the Generate page can leave out (gear categories; rules::AUG_CATS)
 pub const WARE_KINDS: [(&str, &str); 6] = [("Cyberware", "Cyberware"), ("Bioware", "Bioware"), ("Geneware", "Geneware"), ("Cyberlimb", "Cyberlimbs"),
@@ -64,9 +80,9 @@ const AUG_ANY: [&str; 13] = ["Cybereyes 2", "Datajack", "Synaptic booster", "Ort
 /// leftover money: useful gear for anyone, after the archetype's extras
 const SPARE_GEAR: [(&str, i64); 10] = [("Medkit", 6), ("Biomonitor", 0), ("Trauma patch", 0), ("Antidote patch", 0), ("Respirator", 6), ("Lined coat", 0),
     ("White noise generator", 6), ("Jammer, area", 4), ("Grapple gun", 0), ("Survival kit", 0)];
-pub const AUG_LEVELS: [&str; 4] = ["None", "Light", "Normal", "Heavy"];
+pub const AUG_LEVELS: [&str; 5] = ["None", "Light", "Normal", "Heavy", "Maximize"];
 pub const WEAPON_LEVELS: [&str; 3] = ["Light", "Normal", "Heavy"];
-pub const QUAL_LEVELS: [&str; 3] = ["None", "Few", "Several"];
+pub const QUAL_LEVELS: [&str; 4] = ["None", "Few", "Several", "Many"];
 pub const SPREADS: [&str; 3] = ["Few strong", "Even", "Many weak"];
 /// what can be forced into the character (the "Must include" table)
 pub const FORCE_KINDS: [&str; 8] = ["Gear", "Quality", "Skill", "Spell", "Adept power", "Complex form", "Martial art", "Contact"];
@@ -195,7 +211,9 @@ fn attempt(base: &V, o: &V, seed: u64) -> GenOut {
         g.identity(base);
         g.priorities();
         g.attributes();
+        g.attr_min_karma();
         g.skills();
+        g.focus_karma();
         g.knowledge();
         g.qualities();
         g.contacts();
@@ -206,6 +224,7 @@ fn attempt(base: &V, o: &V, seed: u64) -> GenOut {
         if n(&r["nuyen"]["remaining"]).num() >= 0.0 || g.ch["priorities"]["resources"].s() == "A" || up == 2 { break; }
     }
     g.spend();
+    g.attr_min_check();
     let r = rules::compute(&g.ch);
     for c in bad_checks(&r) { if !g.problems.contains(&c) { g.problems.push(c); } }
     // the generator's own marks off the rows
@@ -236,7 +255,7 @@ impl<'a> Gen<'a> {
         self.ch.set("method", method);
         let mt = if keep["magic"].truthy() && base["magic_type"].truthy() { base["magic_type"].py() } else { self.a["magic"].py() };
         self.ch.set("magic_type", mt.as_str());
-        let meta = if keep["metatype"].truthy() && base["metatype"].truthy() { base["metatype"].py() } else {
+        let meta = if keep["metatype"].truthy() && base["metatype"].truthy() { base["metatype"].py() } else if let Some(m) = self.focus_meta() { m } else {
             let m = strs(&self.a["meta"]);
             // the first (the archetype's own) about half the time, the others share the rest
             if m.len() == 1 || self.rng.chance(50) { m[0].clone() } else { m[1 + self.rng.below(m.len() - 1)].clone() }
@@ -249,6 +268,26 @@ impl<'a> Gen<'a> {
         self.ch.set("name", name.as_str());
         let concept = if keep["concept"].truthy() && base["concept"].truthy() { base["concept"].py() } else { self.a["name"].py() };
         self.ch.set("concept", concept.as_str());
+    }
+
+    /// the attribute to maximize (the page's "Focus attribute"; user's request, Dec 2026), if any
+    fn focus_attr(&self) -> Option<String> { let f = self.o["focus_attr"].py(); data().attrs.contains(&f).then_some(f) }
+    /// the skill to maximize ("Focus skill"), if any
+    fn focus_skill(&self) -> Option<String> { let f = self.o["focus_skill"].py(); data().skill[f.as_str()].is_dict().then_some(f) }
+    /// a metatype's maximum for an attribute (Magic / Resonance: its magic_max)
+    fn meta_max(m: &V, a: &str) -> i64 { if a == "Magic/Resonance" { n(&m.get_or("magic_max", V::Int(6))).int() } else { n(&m[a]).int() } }
+    /// with a focus attribute and the metatype not kept: the metatype with the highest maximum for it (the archetype's own
+    /// metatypes first, then the cheapest in Karma; a SURGE-free choice, Core p.64, Companion p.91)
+    fn focus_meta(&mut self) -> Option<String> {
+        let f = self.focus_attr()?;
+        let mts = data().data["metatypes"].l();
+        let best = mts.iter().map(|m| Self::meta_max(m, &f)).max()?;
+        let own = strs(&self.a["meta"]);
+        let mut c: Vec<&V> = mts.iter().filter(|m| Self::meta_max(m, &f) == best).collect();
+        c.sort_by_key(|m| (own.iter().position(|x| x == m["name"].s()).unwrap_or(99), n(&m["karma"]).int()));
+        let m = c.first()?["name"].py();
+        self.notes.push(format!("Metatype {m}: the highest {f} maximum ({best})"));
+        Some(m)
     }
 
     // ------------------------------------------------------------------ priorities
@@ -288,6 +327,16 @@ impl<'a> Gen<'a> {
                 for x in p.iter_mut() { if x.0 == "metatype" { x.1 = w; } else if x.0 == worst { x.1 = m; } }
             }
         }
+        // a metatype not offered at its letter (a metavariant chosen for a focus attribute): swap with the worse of attributes /
+        // skills whose letter offers it
+        let md = &data().metatype[self.ch["metatype"].s()];
+        if md.is_dict() && md[get(&p, "metatype").to_string().as_str()].is_none() {
+            let ok = ["attributes", "skills"].iter().copied().filter(|k| md[get(&p, k).to_string().as_str()].is_num()).max_by_key(|k| get(&p, k));
+            if let Some(k) = ok {
+                let (m, w) = (get(&p, "metatype"), get(&p, k));
+                for x in p.iter_mut() { if x.0 == "metatype" { x.1 = w; } else if x.0 == k { x.1 = m; } }
+            }
+        }
         let mut pd = V::dict();
         for (k, c) in p { pd.set(&k, c.to_string()); }
         self.ch.set("priorities", pd);
@@ -306,6 +355,9 @@ impl<'a> Gen<'a> {
         match self.o["aug"].s() {
             "None" => t *= 0.8,
             "Heavy" => { t *= 1.3; if self.magic_type() == "Mundane" { t += 300_000.0; } }          // money for the ware augment() adds
+            // as much ware as possible: the best Resources letter left (not for the Awakened: ware would cost their Magic and power
+            // points, so most of the money would be left over)
+            "Maximize" => { if self.magic_type() == "Mundane" { t += 1e9; } else { t *= 1.3; } }
             _ => {}
         }
         t
@@ -315,8 +367,12 @@ impl<'a> Gen<'a> {
     fn attributes(&mut self) {
         let r = self.compute();
         let at = r["attrs"].clone();
-        let tgt = self.a["attrs"].clone();
-        let order: Vec<String> = tgt.keys().into_iter().chain(data().attrs.iter().filter(|x| !tgt.has(x)).cloned()).collect();
+        let mut tgt = self.a["attrs"].clone();
+        let focus = self.focus_attr();
+        if let Some(f) = &focus { if at.has(f) { tgt.set(f, n(&at[f.as_str()]["meta_max"]).int()); } }
+        let mut order: Vec<String> = tgt.keys().into_iter().chain(data().attrs.iter().filter(|x| !tgt.has(x)).cloned()).collect();
+        // the focus attribute first: it's the one allowed at its maximum
+        if let Some(f) = &focus { if let Some(i) = order.iter().position(|x| x == f) { let x = order.remove(i); order.insert(0, x); } }
         let ma = "Magic/Resonance";
         let mt = self.magic_type();
         let awakened = mt != "Mundane";
@@ -326,21 +382,28 @@ impl<'a> Gen<'a> {
         // adjustment points: Magic / Resonance up to 6 first for the Awakened and technomancers, then Edge to the archetype's
         // level, then attributes whose metatype maximum is above 6, then Edge
         let mut adj = n(&r["adj_avail"]).int();
-        let want_edge = n(&self.a["edge"]).int().max(2);
+        let want_edge = if focus.as_deref() == Some("Edge") { mmax("Edge") } else { n(&self.a["edge"]).int().max(2) };
         let elig: Vec<String> = order.iter().filter(|a| mmax(a) > 6).cloned().collect();
+        let fcap = |a: &str| if focus.as_deref() == Some(a) { mmax(a) } else { mmax(a) - 1 };
         while adj > 0 {
             if awakened && at.has(ma) && rating(&self.ch, ma) < 6.min(mmax(ma)) { self.inc("attributes", ma, "adj"); adj -= 1; continue; }
             if rating(&self.ch, "Edge") < want_edge.min(mmax("Edge")) { self.inc("attributes", "Edge", "adj"); adj -= 1; continue; }
-            let c: Vec<&String> = elig.iter().filter(|a| rating(&self.ch, a) < n(&tgt[a.as_str()]).int().min(mmax(a) - 1)).collect();
+            let c: Vec<&String> = elig.iter().filter(|a| rating(&self.ch, a) < n(&tgt[a.as_str()]).int().min(fcap(a))).collect();
             let c = if c.is_empty() { elig.iter().filter(|a| rating(&self.ch, a) < mmax(a) - 1).collect() } else { c };
             if let Some(x) = c.first() { let x = x.to_string(); self.inc("attributes", &x, "adj"); adj -= 1; continue; }
             if rating(&self.ch, "Edge") < mmax("Edge") - 1 { self.inc("attributes", "Edge", "adj"); adj -= 1; continue; }
             if awakened && at.has(ma) && rating(&self.ch, ma) < 6 { self.inc("attributes", ma, "adj"); adj -= 1; continue; }
             break;
         }
-        // attribute points toward the targets (one attribute may reach its maximum), the rest where it helps most
+        // attribute points toward the targets (one attribute may reach its maximum), the rest where it helps most; first every
+        // attribute up to the page's "Attributes at least" (user's request, Dec 2026)
         let mut pts = n(&r["attr_pts_avail"]).int();
         let mut at_max = 0;
+        let lo = self.attr_min();
+        for a in order.iter().filter(|a| a.as_str() != ma) {
+            let want = lo.min(mmax(a) - 1).max(rating(&self.ch, a));
+            while pts > 0 && rating(&self.ch, a) < want { self.inc("attributes", a, "pts"); pts -= 1; }
+        }
         while pts > 0 {
             let cap = |a: &str, at_max: i64| if at_max == 0 && a == order[0] { mmax(a) } else { mmax(a) - 1 };
             let short: Vec<(i64, i64, String)> = tgt.keys().into_iter().filter(|a| rating(&self.ch, a) < n(&tgt[a.as_str()]).int().min(cap(a, at_max)))
@@ -351,6 +414,74 @@ impl<'a> Gen<'a> {
             };
             self.inc("attributes", &pick, "pts"); pts -= 1;
             if rating(&self.ch, &pick) == mmax(&pick) { at_max += 1; }
+        }
+    }
+    /// the page's "Attributes at least": every attribute (not Magic / Resonance) at least this, up to one below its maximum
+    /// (only one attribute may be at its maximum at creation, Core p.65)
+    fn attr_min(&self) -> i64 { n(&self.o["attr_min"]).int().clamp(1, 6) }
+    /// the attributes still below "Attributes at least" after the points: raised with Karma (5 x the new rating, Core p.68),
+    /// as far as the Karma goes; the rest is reported
+    fn attr_min_karma(&mut self) {
+        let lo = self.attr_min();
+        if lo <= 1 { return; }
+        for a in data().attrs.clone() {
+            if a == "Magic/Resonance" { continue; }
+            loop {
+                let r = self.compute();
+                let x = &r["attrs"][a.as_str()];
+                let (rt, want) = (n(&x["rating"]).int(), lo.min(n(&x["eff_max"]).int() - 1));
+                if rt >= want { break; }
+                let before = self.ch.clone();
+                self.inc("attributes", &a, "karma");
+                if n(&self.compute()["karma"]["remaining"]).num() < 0.0 { self.ch = before; break; }
+            }
+        }
+    }
+    /// the focus attribute and skill: what the points didn't reach, with Karma (5 x the new rating, Core p.68), and a
+    /// specialization for the skill when it has none (+2 dice, Core p.92); undone if a creation check would fail
+    fn focus_karma(&mut self) {
+        let try_inc = |g: &mut Self, sect: &str, k: &str, f: &str| -> bool {
+            let before = g.ch.clone();
+            let bad0 = bad_checks(&g.compute()).into_iter().filter(|c| !c.starts_with("Karma")).count();
+            g.inc(sect, k, f);
+            let r = g.compute();
+            if n(&r["karma"]["remaining"]).num() < 0.0 || bad_checks(&r).into_iter().filter(|c| !c.starts_with("Karma")).count() > bad0 { g.ch = before; false } else { true }
+        };
+        if let Some(f) = self.focus_attr() {
+            loop {
+                let x = &self.compute()["attrs"][f.as_str()];
+                if !x.is_dict() || n(&x["rating"]).int() >= n(&x["eff_max"]).int() || !try_inc(self, "attributes", &f, "karma") { break; }
+            }
+            let x = &self.compute()["attrs"][f.as_str()];
+            if x.is_dict() && n(&x["rating"]).int() < n(&x["eff_max"]).int() { self.notes.push(format!("Focus attribute {f}: {} of {} (not enough points or Karma)", n(&x["rating"]).py(), n(&x["eff_max"]).py())); }
+        }
+        if let Some(f) = self.focus_skill() {
+            if !self.skill_ok(&f) { return; }
+            loop {
+                let rk = n(&self.compute()["skills"][f.as_str()]["rank"]).int();
+                if rk >= 6 || !try_inc(self, "skills", &f, "karma") { break; }
+            }
+            if !self.ch["skills"][f.as_str()]["spec"].truthy() {
+                if let Some(sp) = data().skill[f.as_str()]["specs"].l().first() {
+                    let before = self.ch.clone();
+                    self.ch["skills"][f.as_str()].update(&d! {"spec" => sp.clone(), "spec_paid" => "Karma"});
+                    let r = self.compute();
+                    if n(&r["karma"]["remaining"]).num() < 0.0 || bad_checks(&r).iter().any(|c| c.starts_with("Skills") || c.starts_with("Active")) { self.ch = before; }
+                }
+            }
+            let rk = n(&self.compute()["skills"][f.as_str()]["rank"]).int();
+            if rk < 6 { self.notes.push(format!("Focus skill {f}: rank {rk} of 6 (not enough points or Karma)")); }
+        }
+    }
+    fn attr_min_check(&mut self) {
+        let lo = self.attr_min();
+        if lo <= 1 { return; }
+        let r = self.compute();
+        for a in data().attrs.iter().filter(|a| a.as_str() != "Magic/Resonance") {
+            let x = &r["attrs"][a.as_str()];
+            let (rt, mx) = (n(&x["rating"]).int(), n(&x["eff_max"]).int());
+            if rt < lo.min(mx - 1) { self.problems.push(format!("Attributes at least {lo}: {a} is {rt} (not enough points or Karma)")); }
+            else if rt < lo { self.notes.push(format!("{a} {rt}: its maximum is {mx}, and only one attribute may be at its maximum")); }
         }
     }
     fn inc(&mut self, sect: &str, k: &str, f: &str) { let v = n(&self.ch[sect][k][f]).int(); self.ch[sect][k].set(f, v + 1); }
@@ -399,6 +530,13 @@ impl<'a> Gen<'a> {
                 }
             }
             _ => {}
+        }
+        if let Some(f) = self.focus_skill() {
+            if self.skill_ok(&f) {
+                sk.retain(|x| x.0 != f);
+                for x in sk.iter_mut() { x.1 = x.1.min(5); }          // only one skill at 6 at creation (Core p.65)
+                sk.insert(0, (f, 6));
+            } else { self.problems.push(format!("Focus skill {f}: the Magic / Resonance type can't have it")); }
         }
         for f in self.forced("Skill") {
             let (nm, r) = (f["name"].py(), n(&f["rating"]).int().max(1));
@@ -455,7 +593,7 @@ impl<'a> Gen<'a> {
 
     // ------------------------------------------------------------------ qualities
     fn qualities(&mut self) {
-        let (np, nn) = match self.o["quals"].s() { "None" => (0, 0), "Several" => (2, 2), _ => (1, 1) };
+        let (np, nn) = match self.o["quals"].s() { "None" => (0, 0), "Several" => (2, 2), "Many" => (3, 2), _ => (1, 1) };          // Many: with the SIN, the six allowed (Core p.66)
         let nn = if self.o["negative"].truthy() { nn } else { 0 };
         let mt = self.magic_type();
         let det = self.a["detail"].clone();
@@ -929,7 +1067,7 @@ impl<'a> Gen<'a> {
                 if (k as f64) <= n(&r["karma"]["remaining"]).num() { self.ch.set("karma_to_nuyen", k); self.notes.push(format!("{k} Karma turned into nuyen")); }
             }
         }
-        if self.o["aug"].s() == "Heavy" { self.augment(); }
+        if ["Heavy", "Maximize"].contains(&self.o["aug"].s()) { self.augment(); }
         self.spend_karma();
         self.spend_nuyen();
     }
@@ -972,9 +1110,12 @@ impl<'a> Gen<'a> {
         }
         false
     }
-    /// heavy augmentation: ware for the archetype's work, then for anyone, down to Essence 1 (or the floor asked for, if higher)
+    /// heavy augmentation: ware for the archetype's work, then for anyone, down to Essence 1 (or the floor asked for, if higher);
+    /// Maximize (user's request, Dec 2026): as much as possible, down to Essence 0.1 (or the floor), a month of the lifestyle
+    /// kept, then any other ware the options allow, the most Essence first
     fn augment(&mut self) {
-        let ess_min = n(&self.o["ess_floor"]).num().max(1.0);
+        let max = self.o["aug"].s() == "Maximize";
+        let ess_min = n(&self.o["ess_floor"]).num().max(if max { 0.1 } else { 1.0 });
         let mut pool: Vec<&str> = vec![];
         for r in self.roles() {
             let p: &[&str] = match r { "combat" => &AUG_COMBAT, "stealth" => &AUG_STEALTH, "social" => &AUG_SOCIAL, _ => &AUG_TECH };
@@ -984,11 +1125,29 @@ impl<'a> Gen<'a> {
         // two more months of the lifestyle stay paid for
         let life = { let l = self.ch["lifestyle"].py(); data().data["lifestyles"].l().iter().find(|x| x["name"].py() == l).map(|x| n(&x["cost"]).num()).unwrap_or(0.0) };
         let mut added = vec![];
-        for nm in pool {
+        let keep = if max { life } else { 2.0 * life };
+        for nm in pool.iter() {
             if n(&self.compute()["essence"]).num() < ess_min + 0.1 { break; }
-            if self.try_add(nm, 0, 2.0 * life, ess_min) { added.push(nm.to_string()); }
+            if self.try_add(nm, 0, keep, ess_min) { added.push(nm.to_string()); }
         }
-        if !added.is_empty() { self.notes.push(format!("Heavy augmentation: added {}", added.join(", "))); }
+        if max {
+            // every other ware item, the most Essence first (skipping what the money or Essence left can't pay for at its lowest Rating)
+            let mut rest: Vec<(f64, String)> = data().data["gear"].l().iter()
+                .filter(|g| rules::AUG_CATS.contains(&g["cat"].s()) && n(&g["ess"]).num() + n(&g["ess_r"]).num() > 0.0 && !pool.contains(&g["name"].s()))
+                .map(|g| (n(&g["ess"]).num() + n(&g["ess_r"]).num() * n(&g["rmax"]).num().max(1.0), g["name"].py())).collect();
+            rest.sort_by(|a, b| b.0.partial_cmp(&a.0).unwrap_or(std::cmp::Ordering::Equal));
+            for (_, nm) in rest {
+                let r = self.compute();
+                let ess = n(&r["essence"]).num();
+                if ess < ess_min + 0.05 { break; }
+                let g = gear_data(&nm);
+                let lo = n(&g["rmin"]).int().max(if n(&g["rmax"]).int() > 0 { 1 } else { 0 });
+                if cost_of(&nm, lo) > n(&r["nuyen"]["remaining"]).num() - keep { continue; }
+                if n(&g["ess"]).num() + n(&g["ess_r"]).num() * lo as f64 > ess - ess_min + 1e-9 { continue; }
+                if self.try_add(&nm, 0, keep, ess_min) { added.push(nm); }
+            }
+        }
+        if !added.is_empty() { self.notes.push(format!("{} augmentation: added {}", if max { "Maximum" } else { "Heavy" }, added.join(", "))); }
     }
     /// the lifestyle level asked for (or the archetype's) for one month
     fn set_lifestyle(&mut self) {
@@ -1018,7 +1177,7 @@ impl<'a> Gen<'a> {
             }
         }
         let skills_first = !how.starts_with("Attributes");
-        let attrs_too = how != "Skills" && !how.starts_with("Positive");
+        let attrs_too = how != "Skills" && how != "Positive quality, then skills";          // (user's request, Dec 2026: the last option)
         let attrs_only = how == "Attributes";
         for _ in 0..60 {
             let r = self.compute();
@@ -1123,7 +1282,7 @@ impl<'a> Gen<'a> {
         let keep = 5000.0;
         let mut added = vec![];
         if self.o["aug"].s() != "None" {
-            let ess_min = n(&self.o["ess_floor"]).num().max(if self.o["aug"].s() == "Heavy" { 1.0 } else { 3.0 });
+            let ess_min = n(&self.o["ess_floor"]).num().max(match self.o["aug"].s() { "Maximize" => 0.1, "Heavy" => 1.0, _ => 3.0 });
             let mut pool: Vec<&str> = vec![];
             for r in self.roles() {
                 let p: &[&str] = match r { "combat" => &AUG_COMBAT, "stealth" => &AUG_STEALTH, "social" => &AUG_SOCIAL, _ => &AUG_TECH };
@@ -1136,8 +1295,45 @@ impl<'a> Gen<'a> {
         for (nm, r) in SPARE_GEAR { if self.try_add(nm, r, keep, 0.0) { added.push(nm.to_string()); } }
         if !added.is_empty() { self.notes.push(format!("Spare nuyen: added {}", added.join(", "))); }
     }
+    /// spare money on gear of the kind asked for (before the archetype's extras): Augmentation = ware for the archetype's work,
+    /// then for anyone (mundanes only: on the Awakened it would cost Magic), down to the augmentation level's Essence; any other
+    /// kind = one item from each of its catalog areas in random order, the dearest the money above 5,000¥ pays for, at most 6;
+    /// only items whose status is OK (no accessory without a host, no focus on a mundane)
+    fn kind_gear(&mut self, kind: &str) {
+        let keep = 5000.0;
+        let mut added = vec![];
+        if kind == "Augmentation" {
+            if self.magic_type() != "Mundane" { self.notes.push("Spare nuyen on augmentation: not for the Awakened (it would cost Magic)".into()); return; }
+            if self.o["aug"].s() == "None" { self.notes.push("Spare nuyen on augmentation: the augmentation level is None".into()); return; }
+            let ess_min = n(&self.o["ess_floor"]).num().max(match self.o["aug"].s() { "Maximize" => 0.1, "Heavy" => 1.0, "Light" => 4.0, _ => 3.0 });
+            let mut pool: Vec<&str> = vec![];
+            for r in self.roles() {
+                let p: &[&str] = match r { "combat" => &AUG_COMBAT, "stealth" => &AUG_STEALTH, "social" => &AUG_SOCIAL, _ => &AUG_TECH };
+                for x in p { if !pool.contains(x) { pool.push(x); } }
+            }
+            for x in AUG_ANY { if !pool.contains(&x) { pool.push(x); } }
+            for nm in pool { if self.try_add(nm, 0, keep, ess_min) { added.push(nm.to_string()); } }
+            if added.is_empty() { self.notes.push(format!("Spare nuyen on augmentation: nothing more fits (Essence at least {ess_min} for this augmentation level)")); }
+        } else {
+            let mut areas: Vec<&str> = kind_areas(kind).to_vec();
+            self.rng.shuffle(&mut areas);
+            for area in areas {
+                if added.len() >= 6 { break; }
+                let left = n(&self.compute()["nuyen"]["remaining"]).num() - keep;
+                if left <= 0.0 { break; }
+                let mut c: Vec<(f64, String)> = data().data["gear"].l().iter()
+                    .filter(|g| g["area"].s() == area && !self.ch["gear"].l().iter().any(|x| x["name"].s() == g["name"].s()))
+                    .map(|g| (cost_of(g["name"].s(), n(&g["rmin"]).int()), g["name"].py())).filter(|(c, _)| *c > 0.0 && *c <= left).collect();
+                c.sort_by(|a, b| b.0.partial_cmp(&a.0).unwrap_or(std::cmp::Ordering::Equal));
+                for (_, nm) in c.into_iter().take(8) { if self.try_add(&nm, 0, keep, 0.0) { added.push(nm); break; } }
+            }
+        }
+        if !added.is_empty() { self.notes.push(format!("Spare nuyen on {}: added {}", kind.to_lowercase(), added.join(", "))); }
+    }
     /// spare money on the archetype's extras, then better ware grades (alphaware when allowed), each while it leaves money
     fn more_gear(&mut self) {
+        let kind = self.o["gear_kind"].s().to_string();
+        if !kind.is_empty() && kind != GEAR_KINDS[0] { self.kind_gear(&kind); }
         let extras: Vec<V> = self.a["extras"].l().to_vec();
         for e in extras {
             let Some(nm) = self.pick_name(&e) else { continue };

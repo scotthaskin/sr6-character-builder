@@ -171,9 +171,31 @@ pub fn page(app: &mut App, ui: &mut Ui) {
         ui.grid(false, |ui| {
             ui.label("Skills"); combo(ui, "gfocus", &mut o["focus"], &strs_of(&super::gen::FOCUS), 200.0);
             ui.tip_last("Specialist: one skill at 6, the archetype's key skills high. Balanced: none above 5. Generalist: more skills, none above 4."); ui.end_row();
+            // an attribute and a skill to maximize (user's request, Dec 2026)
+            ui.label("Focus attribute");
+            let mut fa = vec!["None".to_string()]; fa.extend(rules::data().attrs.iter().cloned());
+            if !o["focus_attr"].is_str() { o.set("focus_attr", "None"); }
+            combo(ui, "gfattr", &mut o["focus_attr"], &fa, 200.0);
+            ui.tip_last("Raised to its maximum (points, adjustment points, then Karma). With the metatype not kept, the metatype with the highest maximum for it is chosen."); ui.end_row();
+            ui.label("Focus skill");
+            let mut fs = vec!["None".to_string()]; fs.extend(rules::data().skills.l().iter().map(|x| x["name"].py()));
+            if !o["focus_skill"].is_str() { o.set("focus_skill", "None"); }
+            combo(ui, "gfskill", &mut o["focus_skill"], &fs, 200.0);
+            ui.tip_last("Raised to 6 (the creation maximum; the other skills stay at 5 or less), with Karma if the points don't reach it, and a specialization if it has none."); ui.end_row();
+            ui.label("Attributes at least"); int(ui, &mut o["attr_min"], 1, 6, false);
+            ui.tip_last("Every attribute but Magic / Resonance at least this: attribute points go there first, then Karma. At most one below the metatype's maximum (only one attribute may be at its maximum)"); ui.end_row();
             ui.label("Spare Karma on"); combo(ui, "gkarma", &mut o["karma"], &strs_of(&super::gen::KARMA_USE), 260.0);
-            ui.tip_last("Karma left after creation's costs, down to at most 5 (the most carried into play, Core p.66)"); ui.end_row();
-            ui.label("Spare nuyen on"); combo(ui, "gnuyen", &mut o["nuyen"], &strs_of(&super::gen::NUYEN_USE), 260.0);
+            ui.tip_last("Karma left after creation's costs, down to at most 5 (the most carried into play, Core p.66). A positive quality first (if the Karma and the six-quality limit allow), then skill and / or attribute ranks."); ui.end_row();
+            ui.label("Spare nuyen on");
+            ui.horizontal(|ui| {
+                combo(ui, "gnuyen", &mut o["nuyen"], &strs_of(&super::gen::NUYEN_USE), 260.0);
+                // with More gear: what kind of gear (user's request, Dec 2026)
+                if o["nuyen"].s() == "More gear" {
+                    if !o["gear_kind"].is_str() { o.set("gear_kind", super::gen::GEAR_KINDS[0]); }
+                    combo(ui, "ggkind", &mut o["gear_kind"], &strs_of(&super::gen::GEAR_KINDS), 220.0);
+                    ui.tip_last("The kind of gear spare nuyen buys first: one item from each part of the catalog, the dearest the money pays for (at most 6); Augmentation: ware for the archetype's work (mundanes). Then the archetype's extras.");
+                }
+            });
             ui.tip_last("Nuyen left after the gear, down to at most 5,000¥ (the most carried into play, Core p.68). More gear: the archetype's extras and, if allowed, alphaware."); ui.end_row();
             ui.label("Lifestyle"); combo(ui, "glife", &mut o["life"], &strs_of(&super::gen::LIFE_LEVELS), 200.0); ui.end_row();
             ui.label("Months prepaid, at most"); int(ui, &mut o["months"], 1, 12, false);
@@ -185,7 +207,7 @@ pub fn page(app: &mut App, ui: &mut Ui) {
         ui.strong("Gear and augmentation");
         ui.grid(false, |ui| {
             ui.label("Augmentation"); combo(ui, "gaug", &mut o["aug"], &strs_of(&super::gen::AUG_LEVELS), 160.0);
-            ui.tip_last("None: no cyberware or bioware. Light: half the archetype's. Heavy: some more."); ui.end_row();
+            ui.tip_last("None: no cyberware or bioware. Light: half the archetype's. Heavy: more, down to Essence 1. Maximize: as much as possible (the best Resources letter, down to Essence 0.1 or the floor below; on the Awakened ware still costs Magic)."); ui.end_row();
             ui.label("Essence at least"); int(ui, &mut o["ess_floor"], 0, 6, false);
             ui.tip_last("Ware is left out, the most Essence first, until the Essence is at least this"); ui.end_row();
             ui.label(""); check(ui, &mut o["alpha"], "Alphaware allowed (with spare nuyen on More gear)"); ui.end_row();
@@ -214,7 +236,7 @@ pub fn page(app: &mut App, ui: &mut Ui) {
         ui.strong("Qualities and contacts");
         ui.grid(false, |ui| {
             ui.label("Qualities"); combo(ui, "gq", &mut o["quals"], &strs_of(&super::gen::QUAL_LEVELS), 160.0);
-            ui.tip_last("Few: one positive and one negative (and a SIN). Several: two of each."); ui.end_row();
+            ui.tip_last("Few: one positive and one negative (and a SIN). Several: two of each. Many: three positive and two negative (with the SIN, the six allowed at creation, Core p.66); positive ones the Karma can't pay for are left out."); ui.end_row();
             ui.label(""); check(ui, &mut o["negative"], "Negative qualities allowed"); ui.end_row();
             ui.label("Contacts"); int(ui, &mut o["contacts"], 1, 12, false);
             ui.tip_last("More are added when Charisma x 6 contact points need them (each rating is at most Charisma, Core p.67)"); ui.end_row();

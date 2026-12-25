@@ -4054,3 +4054,91 @@ fn generate_batch_in_the_background() {
     assert!(b.report.lock().unwrap()[0].contains("stopped after 0 of 10000"));
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// Generate Character options (user's requests, Dec 2026): "Attributes at least" (every attribute but Magic / Resonance at
+/// least that, up to one below its maximum), the augmentation level Maximize (as much ware as possible) and qualities Many
+#[test]
+fn generate_attribute_minimum_and_maximize() {
+    setup();
+    let base = rules::new_character();
+    let arches = super::gen::archetypes();
+    let t = std::time::Instant::now();
+    let mut ess = vec![];
+    for ai in 0..arches.len() {
+        let mut o = super::gen::default_opts(); o.set("arch", ai as i64); o.set("attr_min", 3);
+        let out = super::gen::generate(&base, &o, 5);
+        assert!(out.problems.is_empty(), "{}: {:?}", arches[ai]["name"].py(), out.problems);
+        let r = rules::compute(&out.ch);
+        for a in rules::data().attrs.iter().filter(|a| a.as_str() != "Magic/Resonance") {
+            let x = &r["attrs"][a.as_str()];
+            assert!(x["rating"].int() >= 3.min(x["eff_max"].int() - 1), "{} {a} {}", arches[ai]["name"].py(), x["rating"].py());
+        }
+        let mut o = super::gen::default_opts(); o.set("arch", ai as i64); o.set("aug", "Maximize");
+        let out = super::gen::generate(&base, &o, 5);
+        assert!(out.problems.is_empty(), "Maximize {}: {:?}", arches[ai]["name"].py(), out.problems);
+        let r = rules::compute(&out.ch);
+        for (i, g) in r["gear"].l().iter().enumerate() { assert!(g["status"].s() == "OK" || g["status"].s().is_empty(), "{}: {} {}", arches[ai]["name"].py(), out.ch["gear"][i]["name"].py(), g["status"].py()); }
+        if arches[ai]["magic"].s() == "Mundane" { ess.push((arches[ai]["name"].py(), r["essence"].num(), r["nuyen"]["remaining"].num())); }
+    }
+    println!("Maximize mundane Essence: {ess:?}; {:?} for all", t.elapsed());
+    // down to about Essence 0.1, unless the money ran out first (a month of the lifestyle stays paid)
+    for (nm, e, left) in &ess { assert!(*e < 1.5 || *left < 10_000.0, "{nm}: Essence {e}, {left}¥ left"); }
+    // Many qualities: more than Several, still legal
+    for ai in 0..arches.len() {
+        let mut o = super::gen::default_opts(); o.set("arch", ai as i64); o.set("quals", "Many");
+        let out = super::gen::generate(&base, &o, 2);
+        assert!(out.problems.is_empty(), "Many {}: {:?}", arches[ai]["name"].py(), out.problems);
+        assert!(out.ch["positive"].len() + out.ch["negative"].len() >= 4, "{}: {} qualities", arches[ai]["name"].py(), out.ch["positive"].len() + out.ch["negative"].len());
+    }
+    // spare Karma on a positive quality, skills and attributes (user's request, Dec 2026)
+    let mut raised = 0;
+    for ai in 0..arches.len() {
+        let mut o = super::gen::default_opts(); o.set("arch", ai as i64); o.set("karma", "Positive quality, skills and attributes"); o.set("quals", "None");
+        let out = super::gen::generate(&base, &o, 4);
+        assert!(out.problems.is_empty(), "Karma {}: {:?}", arches[ai]["name"].py(), out.problems);
+        let r = rules::compute(&out.ch);
+        assert!(r["karma"]["remaining"].num() <= 5.0 || out.ch["positive"].len() > 0, "{}: Karma {} left", arches[ai]["name"].py(), r["karma"]["remaining"].py());
+        if out.ch["attributes"].d().unwrap().values().any(|a| a["karma"].int() > 0) { raised += 1; }
+    }
+    assert!(raised > 0, "attributes raised with Karma too");
+    // spare nuyen on More gear of a chosen kind (user's request, Dec 2026): some of that kind bought, still legal
+    let areas_of = |k: &str| -> Vec<&str> { match k {
+        "Weapons" => vec!["Blades", "Clubs", "Pistols", "Rifles", "Guns", "Shotguns", "Machine", "Tasers", "Bows", "Throwing", "Weapons"],
+        "Armor" => vec!["Armor", "Shields"], "Matrix and electronics" => vec!["Commlinks", "Cyberdecks", "Electronics", "Software"],
+        "Vehicles and drones" => vec!["Bikes", "Cars", "Trucks", "Boats", "Rotorcraft", "Fixed-wing", "drones", "Drones"], _ => vec!["Tools", "Misc"] } };
+    for kind in ["Weapons", "Armor", "Matrix and electronics", "Vehicles and drones", "Tools and survival", "Augmentation"] {
+        // the Street Samurai; for Augmentation the Face (the samurai's own ware already takes the Essence Normal allows)
+        let ai = if kind == "Augmentation" { arches.l().iter().position(|a| a["name"].s() == "Face").unwrap() as i64 } else { 6 };
+        let mut o = super::gen::default_opts(); o.set("arch", ai); o.set("nuyen", "More gear"); o.set("gear_kind", kind);
+        let out = super::gen::generate(&base, &o, 3);
+        assert!(out.problems.is_empty(), "{kind}: {:?}", out.problems);
+        let note = out.notes.iter().find(|x| x.starts_with(&format!("Spare nuyen on {}", kind.to_lowercase()))).unwrap_or_else(|| panic!("{kind}: {:?}", out.notes));
+        if kind == "Augmentation" { assert!(note.contains(": added "), "{note}"); } else {
+            let first = note.split(": added ").nth(1).unwrap().split(", ").next().unwrap();
+            let area = rules::data().gear[first]["area"].py();
+            assert!(areas_of(kind).iter().any(|a| area.contains(a)), "{kind}: {first} is in {area}");
+        }
+    }
+    // focus attribute and skill (user's request, Dec 2026): the attribute at its maximum, the skill at 6, the metatype with the
+    // highest maximum when it isn't kept
+    let mut short = vec![];
+    for ai in 0..arches.len() {
+        for (fa, fs) in [("Agility", "Firearms"), ("Strength", "Close Combat"), ("Charisma", "Influence")] {
+            let mut o = super::gen::default_opts(); o.set("arch", ai as i64); o.set("focus_attr", fa); o.set("focus_skill", fs);
+            let out = super::gen::generate(&base, &o, 7);
+            assert!(out.problems.is_empty(), "focus {} {fa}/{fs}: {:?}", arches[ai]["name"].py(), out.problems);
+            let r = rules::compute(&out.ch);
+            let x = &r["attrs"][fa];
+            assert!(x["rating"].int() >= x["eff_max"].int() - 1 && r["skills"][fs]["rank"].int() >= 5, "{} {fa} {} {fs} {}", arches[ai]["name"].py(), x["rating"].py(), r["skills"][fs]["rank"].py());
+            if x["rating"].int() < x["eff_max"].int() || r["skills"][fs]["rank"].int() < 6 {
+                short.push(format!("{} {fa} {}/{} {fs} {}", arches[ai]["name"].py(), x["rating"].py(), x["eff_max"].py(), r["skills"][fs]["rank"].py()));
+            }
+            if fa == "Strength" { let m = &rules::data().metatype[out.ch["metatype"].s()]; assert!(m["Strength"].int() >= 9, "{}: {}", arches[ai]["name"].py(), out.ch["metatype"].py()); }
+        }
+    }
+    println!("focus short: {short:?}");          // short by one when the last step costs more Karma than is left (Strength 10: 50)
+    // more than points can pay: Karma, and a problem when even that isn't enough
+    let mut o = super::gen::default_opts(); o.set("arch", 6); o.set("attr_min", 6);
+    let out = super::gen::generate(&base, &o, 5);
+    assert!(out.problems.iter().any(|p| p.starts_with("Attributes at least 6")) || out.notes.iter().any(|p| p.contains("only one attribute")), "{:?}", out.problems);
+}
