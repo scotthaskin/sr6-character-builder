@@ -3983,8 +3983,8 @@ fn generate_heavy_augmentation_and_ware_kinds() {
     assert!(out.problems.is_empty(), "{:?}", out.problems);
     assert!(!out.ch["gear"].l().iter().any(|g| rules::data().gear[g["name"].s()]["cat"].s() == "Bioware"), "no bioware");
     assert!(out.ch["gear"].l().iter().any(|g| rules::data().gear[g["name"].s()]["cat"].s() == "Cyberware"), "cyberware still");
-    // alphaware with spare nuyen on More gear: the ware fitted in a host (smartlink in cybereyes) takes the host's grade
-    let mut o = super::gen::default_opts(); o.set("arch", 6); o.set("nuyen", "More gear"); o.set("alpha", true);
+    // better grades with spare nuyen on More gear: the ware fitted in a host (smartlink in cybereyes) takes the host's grade
+    let mut o = super::gen::default_opts(); o.set("arch", 6); o.set("nuyen", "More gear"); o.set("grade_min", "Alphaware");
     for seed in 1..=4u64 {
         let out = super::gen::generate(&base, &o, seed);
         assert!(out.problems.is_empty(), "seed {seed}: {:?}", out.problems);
@@ -4233,4 +4233,49 @@ fn generator_buys_no_useless_ware() {
         }
     }
     println!("useless-ware check: {:?}", t.elapsed());
+}
+
+#[test]
+fn generate_ware_grades_variety_and_leftover() {
+    // user's request, Dec 2026: ware from used to deltaware within an at least / at most range, more varied ware (geneware too, not
+    // cybereyes every time) and little money left over
+    setup();
+    let base = rules::new_character();
+    let arches = super::gen::archetypes();
+    let ware = |nm: &str| rules::WARE_CATS.contains(&rules::data().gear[nm]["cat"].s());
+    for (lo, hi) in [("Alphaware", "Betaware"), ("Used", "Used"), ("Deltaware", "Deltaware")] {
+        for ai in 0..arches.len() {
+            let mut o = super::gen::default_opts(); o.set("arch", ai as i64); o.set("aug", "Heavy"); o.set("grade_min", lo); o.set("grade_max", hi);
+            let out = super::gen::generate(&base, &o, 3);
+            let name = arches[ai]["name"].py();
+            assert!(out.problems.is_empty(), "{lo}-{hi} {name}: {:?}", out.problems);
+            let r = rules::compute(&out.ch);
+            let range: Vec<&str> = super::gen::GRADES.iter().copied().skip_while(|g| *g != lo).take_while(|g| *g != hi).chain([hi]).collect();
+            for (i, g) in out.ch["gear"].l().iter().enumerate() {
+                assert_eq!(r["gear"][i]["status"].py(), "OK", "{lo}-{hi} {name}: {}", g["name"].py());
+                if ware(g["name"].s()) { assert!(range.contains(&rules::grade_of(g).as_str()), "{lo}-{hi} {name}: {} is {}", g["name"].py(), rules::grade_of(g)); }
+            }
+        }
+    }
+    // any grade (the default): a spread of grades, geneware, cybereyes on fewer than half, little money left
+    let (mut grades, mut eyes, mut gene, mut n, mut lefts) = (std::collections::BTreeSet::new(), 0, 0, 0, vec![]);
+    for ai in 0..arches.len() {
+        for seed in 1..=2u64 {
+            let mut o = super::gen::default_opts(); o.set("arch", ai as i64); o.set("aug", "Heavy");
+            let out = super::gen::generate(&base, &o, seed);
+            assert!(out.problems.is_empty(), "{}: {:?}", arches[ai]["name"].py(), out.problems);
+            n += 1;
+            let g = out.ch["gear"].l();
+            for x in g { if ware(x["name"].s()) { grades.insert(rules::grade_of(x)); } }
+            if g.iter().any(|x| x["name"].s().starts_with("Cybereyes")) { eyes += 1; }
+            if g.iter().any(|x| rules::data().gear[x["name"].s()]["cat"].s() == "Geneware") { gene += 1; }
+            lefts.push(rules::compute(&out.ch)["nuyen"]["remaining"].num());
+        }
+    }
+    assert_eq!(grades.len(), 5, "{grades:?}");
+    assert!(eyes * 2 < n, "cybereyes on {eyes} of {n}");
+    assert!(gene * 4 > n, "geneware on {gene} of {n}");
+    lefts.sort_by(|a, b| a.partial_cmp(b).unwrap());
+    assert!(lefts[lefts.len() / 2] <= 1000.0, "median left {}", lefts[lefts.len() / 2]);
+    assert!(lefts.iter().all(|x| *x >= 0.0 && *x <= 5000.0), "{lefts:?}");
 }

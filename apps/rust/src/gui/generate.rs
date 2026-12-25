@@ -211,7 +211,7 @@ pub fn page(app: &mut App, ui: &mut Ui) {
                     ui.tip_last("The kind of gear spare nuyen buys first: one item from each part of the catalog, the dearest the money pays for (at most 6); Augmentation: ware for the archetype's work (mundanes). Then the archetype's extras.");
                 }
             });
-            ui.tip_last("Nuyen left after the gear, down to at most 5,000¥ (the most carried into play, Core p.68). More gear: the archetype's extras and, if allowed, alphaware."); ui.end_row();
+            ui.tip_last("Nuyen left after the gear, down to at most 5,000¥ (the most carried into play, Core p.68). More gear: the archetype's extras and better ware grades. Whatever is still left buys better grades and useful gear."); ui.end_row();
             ui.label("Lifestyle"); combo(ui, "glife", &mut o["life"], &strs_of(&super::gen::LIFE_LEVELS), 200.0); ui.end_row();
             ui.label("Months prepaid, at most"); int(ui, &mut o["months"], 1, 12, false);
             ui.tip_last("Only exceeded (up to a year) when the money can't be spent any other way"); ui.end_row();
@@ -225,7 +225,16 @@ pub fn page(app: &mut App, ui: &mut Ui) {
             ui.tip_last("None: no cyberware or bioware. Light: half the archetype's. Heavy: more, down to Essence 1. Maximize: as much as possible (the best Resources letter, down to Essence 0.1 or the floor below; on the Awakened ware still costs Magic)."); ui.end_row();
             ui.label("Essence at least"); int(ui, &mut o["ess_floor"], 0, 6, false);
             ui.tip_last("Ware is left out, the most Essence first, until the Essence is at least this"); ui.end_row();
-            ui.label(""); check(ui, &mut o["alpha"], "Alphaware allowed (with spare nuyen on More gear)"); ui.end_row();
+            // ware grades between at least / at most (user's request, Dec 2026; default any: Used to Deltaware)
+            ui.label("Ware grades");
+            ui.horizontal(|ui| {
+                let gs = strs_of(&super::gen::GRADES);
+                if !o["grade_min"].is_str() { o.set("grade_min", "Used"); }
+                if !o["grade_max"].is_str() { o.set("grade_max", "Deltaware"); }
+                ui.label("at least"); combo(ui, "ggmin", &mut o["grade_min"], &gs, 130.0);
+                ui.label("at most"); combo(ui, "ggmax", &mut o["grade_max"], &gs, 130.0);
+            });
+            ui.tip_last("Each piece of cyberware, bioware, cyberlimb and implant weapon gets a random grade in this range (Core p.283: used is cheaper and costs more Essence; alpha, beta and delta cost more and less Essence, and are harder to get). A grade whose Availability is too high at creation isn't used: a cheaper one in the range is, or the ware is left out. Spare money buys better grades. Geneware and nanotech have no grades."); ui.end_row();
             ui.label("Ware kinds allowed");
             ui.horizontal(|ui| {
                 for (cat, lab) in super::gen::WARE_KINDS {

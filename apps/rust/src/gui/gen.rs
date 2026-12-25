@@ -39,7 +39,7 @@ impl Rng {
 pub fn default_opts() -> V {
     d! {"arch" => -1, "keep" => d!{"name" => false, "concept" => false, "metatype" => false, "magic" => false},
         "focus" => "Specialist", "attr_min" => 1, "focus_attr" => "None", "focus_skill" => "None", "edge_fit" => true, "edge_min" => 1, "edge_max" => 7, "karma" => "Skills", "nuyen" => "Lifestyle months", "gear_kind" => "Fits the archetype", "life" => "Fits the archetype", "months" => 6, "convert" => true,
-        "aug" => "Normal", "ess_floor" => 0, "alpha" => false, "weapons" => "Normal",
+        "aug" => "Normal", "ess_floor" => 0, "grade_min" => "Used", "grade_max" => "Deltaware", "weapons" => "Normal",
         "sin" => true, "commlink" => true, "medkit" => true, "no_illegal" => false, "no_license" => false,
         "quals" => "Few", "negative" => true, "contacts" => 3, "spread" => "Even",
         "books_off" => V::list(), "ware_off" => V::list(), "seed" => "", "batch" => 5, "batch_pdf" => false, "force" => V::list()}
@@ -67,19 +67,39 @@ pub const LIFE_LEVELS: [&str; 7] = ["Fits the archetype", "Street", "Squatter", 
 /// the kinds of ware the Generate page can leave out (gear categories; rules::AUG_CATS)
 pub const WARE_KINDS: [(&str, &str); 6] = [("Cyberware", "Cyberware"), ("Bioware", "Bioware"), ("Geneware", "Geneware"), ("Cyberlimb", "Cyberlimbs"),
     ("Implant Weapon", "Implant weapons"), ("Nanotech", "Nanotech")];
-/// Heavy augmentation: ware added by the archetype's kind of work, then for anyone, in this order (each only if it fits with
-/// what's installed: the engine's incompatibility checks); rated items take the highest Rating that's allowed and paid for
-const AUG_COMBAT: [&str; 16] = ["Wired reflexes 2", "Wired reflexes 1", "Reaction enhancers", "Muscle replacement", "Dermal plating", "Smartlink (eye)",
-    "Bone lacing (aluminum)", "Platelet factories", "Synthacardium", "Damage compensator", "Enhanced articulation", "Spurs", "Hand razors",
-    "Adrenaline pump", "Pain editor", "Suprathyroid gland"];
-const AUG_STEALTH: [&str; 8] = ["Muscle toner", "Enhanced articulation", "Synaptic booster", "Gecko tips", "Balance augmenter", "Cat's eyes", "Orthoskin", "Ultrasound sensor"];
-const AUG_SOCIAL: [&str; 5] = ["Tailored pheromones", "Cerebral booster", "Mnemonic enhancer", "Voice modulator", "Cybereyes 2"];
-const AUG_TECH: [&str; 6] = ["Cerebral booster", "Attention coprocessor", "Math SPU", "Mnemonic enhancer", "Datajack", "Cyberears 2"];
-const AUG_ANY: [&str; 13] = ["Cybereyes 2", "Datajack", "Synaptic booster", "Orthoskin", "Muscle toner", "Bone density augmentation", "Platelet factories",
-    "Toxin extractor", "Tracheal filter", "Nephritic screen", "Sleep regulator", "Orientation system", "Cyberears 2"];
+/// extra ware by the archetype's kind of work, then for anyone (each only if it fits with what's installed: the engine's
+/// incompatibility checks; rated items take the highest Rating that's allowed and paid for). Shuffled for every character, so
+/// characters differ (user's request, Dec 2026: cybereyes came almost every time, geneware rarely)
+const AUG_COMBAT: [&str; 34] = ["Wired reflexes 2", "Wired reflexes 1", "Wired reflexes 3", "Reaction enhancers", "Synaptic booster", "Muscle replacement",
+    "Muscle augmentation", "Dermal plating", "Orthoskin", "Smartlink (eye)", "Bone lacing (plastic)", "Bone lacing (aluminum)", "Bone lacing (titanium)",
+    "Bone density augmentation", "Platelet factories", "Synthacardium", "Damage compensator", "Enhanced articulation", "Spurs", "Hand razors",
+    "Retractable claws", "Biospike, blade", "Adrenaline pump", "Pain editor", "Suprathyroid gland", "Cerebellum booster", "Catlike reflexes",
+    "Myostatin Inhibitor", "Reakt", "Daredrenaline II", "Fear Response Dampener (basic)", "Optimized Trauma Response", "Granite", "Awareness, tactical"];
+const AUG_STEALTH: [&str; 22] = ["Muscle toner", "Enhanced articulation", "Synaptic booster", "Gecko tips", "Balance augmenter", "Cat's eyes", "Orthoskin",
+    "Ultrasound sensor", "Chameleon skin, basic", "Camouflage", "Setae (hands or feet)", "Catlike reflexes", "Print Removal", "DNA masking: Masque",
+    "Skin pocket", "Smuggling compartment", "Fingertip compartment", "Enhanced Senses", "Animal olfaction", "Olfactory booster", "NeoElastian",
+    "Hearing enhancement"];
+const AUG_SOCIAL: [&str; 15] = ["Tailored pheromones", "Cerebral booster", "Mnemonic enhancer", "Voice modulator", "Metahuman glamor",
+    "Alpha Factor", "Cerebral Booster Enhancer", "Cosmetic Alteration", "Synch", "Knowledge infusion", "Translation ear", "Electrochromic hair",
+    "Fear Response Dampener (basic)", "Cosmetic implants", "Clean metabolism"];
+const AUG_TECH: [&str; 14] = ["Cerebral booster", "Attention coprocessor", "Math SPU", "Mnemonic enhancer", "Datajack",
+    "Cerebral Booster Enhancer", "Increased Myelination", "Simrig implant", "Matrix visualizer", "Touchlink", "Internal router",
+    "Sinister/dexter coprocessor", "Knowledge infusion", "Neocortical Neural Amplifier (pre-built)"];
+/// "Cybereyes" / "Cyberears": one entry each, the model picked at random when used
+const AUG_ANY: [&str; 30] = ["Cybereyes", "Datajack", "Synaptic booster", "Orthoskin", "Muscle toner",
+    "Bone density augmentation", "Platelet factories", "Toxin extractor", "Tracheal filter", "Nephritic screen", "Sleep regulator", "Orientation system",
+    "Cyberears", "Cat's eyes", "Hearing enhancement", "Clean metabolism", "Cancer Prevention", "Pathogen Resistance (general)",
+    "Toxin Resistance (general)", "Amplified immune system", "Symbiotes", "Tough gut", "Adapsin Therapy", "Allergen Tolerance", "Expanded Visual Range",
+    "Pentachromacy", "Nano Health Suites (pre-built)", "Implant Medic (pre-built)", "Toughskin (pre-built)", "Biomonitor (cyberware)"];
+/// ware grades, cheapest first (Core p.283), and how often each is picked (user's request, Dec 2026: a spread from used to
+/// deltaware where they're legal)
+pub const GRADES: [&str; 5] = ["Used", "Standard", "Alphaware", "Betaware", "Deltaware"];
+const GRADE_WEIGHT: [u64; 5] = [15, 35, 25, 15, 10];
 /// leftover money: useful gear for anyone, after the archetype's extras
 const SPARE_GEAR: [(&str, i64); 10] = [("Medkit", 6), ("Biomonitor", 0), ("Trauma patch", 0), ("Antidote patch", 0), ("Respirator", 6), ("Lined coat", 0),
     ("White noise generator", 6), ("Jammer, area", 4), ("Grapple gun", 0), ("Survival kit", 0)];
+/// nuyen left at the end, at most (when there's gear to spend it on)
+const LEFT_TARGET: f64 = 1000.0;
 pub const AUG_LEVELS: [&str; 5] = ["None", "Light", "Normal", "Heavy", "Maximize"];
 pub const WEAPON_LEVELS: [&str; 3] = ["Light", "Normal", "Heavy"];
 pub const QUAL_LEVELS: [&str; 4] = ["None", "Few", "Several", "Many"];
@@ -110,6 +130,8 @@ fn aug_sig(r: &V) -> Vec<i64> {
     v
 }
 fn status_ok(st: &V) -> bool { let t = st.s(); t.is_empty() || t == "OK" || t == "—" || t.starts_with("OK") }
+/// the names of the creation checks that fail
+fn bad_names(r: &V) -> Vec<String> { r["checks"].l().iter().filter(|c| c[1].s() != "OK").map(|c| c[0].py()).collect() }
 fn bad_checks(r: &V) -> Vec<String> { r["checks"].l().iter().filter(|c| c[1].s() != "OK").map(|c| format!("{}: {}", c[0].py(), c[1].py())).collect() }
 
 /// what the options allow of an item (books, legality, Availability at creation)
@@ -245,6 +267,38 @@ impl<'a> Gen<'a> {
     fn compute(&self) -> V { rules::compute(&self.ch) }
     fn magic_type(&self) -> String { self.ch["magic_type"].py() }
     /// a kind of ware the options allow (anything else: true)
+    /// the ware grades allowed (the page's "Ware grades" at least / at most)
+    fn grade_range(&self) -> Vec<&'static str> {
+        let i = |k: &str| GRADES.iter().position(|g| *g == self.o[k].s());
+        let lo = i("grade_min").unwrap_or(0);
+        let hi = i("grade_max").unwrap_or(GRADES.len() - 1).max(lo);
+        GRADES[lo..=hi].to_vec()
+    }
+    /// a random grade within the range, by GRADE_WEIGHT
+    fn pick_grade(&mut self) -> &'static str {
+        let r = self.grade_range();
+        let w: Vec<u64> = r.iter().map(|g| GRADE_WEIGHT[GRADES.iter().position(|x| x == g).unwrap()]).collect();
+        let mut x = self.rng.below(w.iter().sum::<u64>() as usize) as u64;
+        for (g, k) in r.iter().zip(w) { if x < k { return g; } x -= k; }
+        r[0]
+    }
+    /// grades to try for a new piece of ware: a random one, then Standard (or the cheapest allowed)
+    fn grades_to_try(&mut self) -> Vec<&'static str> {
+        let g = self.pick_grade();
+        let r = self.grade_range();
+        let fb = if r.contains(&"Standard") { "Standard" } else { r[0] };
+        if g == fb { vec![g] } else { vec![g, fb] }
+    }
+    /// a ware host and the ware fitted in it take a grade together (Capacity ware must match its host's grade)
+    fn set_grade(&mut self, i: usize, g: &str) {
+        let host = self.ch["gear"][i]["name"].py();
+        let gv = if g == "Standard" { "" } else { g };
+        for k in 0..self.ch["gear"].len() {
+            let x = &self.ch["gear"][k];
+            let fitted = k != i && rules::is_accessory(x) && txt(&x["contents"]) == host && rules::WARE_CATS.contains(&gear_data(x["name"].s())["cat"].s());
+            if k == i || fitted { self.ch["gear"][k].set("grade", gv); }
+        }
+    }
     fn ware_ok(&self, nm: &str) -> bool { let c = gear_data(nm)["cat"].py(); !rules::AUG_CATS.contains(&c.as_str()) || !self.o["ware_off"].l().iter().any(|x| x.s() == c) }
     fn forced(&self, kind: &str) -> Vec<V> { self.o["force"].l().iter().filter(|f| f["kind"].s() == kind && f["name"].truthy()).cloned().collect() }
 
@@ -1103,6 +1157,7 @@ impl<'a> Gen<'a> {
     // ------------------------------------------------------------------ Karma and nuyen
     fn spend(&mut self) {
         self.set_lifestyle();
+        self.vary_grades(false);
         // overspent Karma: drop what costs it (positive qualities, martial arts, specializations), never what must be included
         for _ in 0..20 {
             let r = self.compute();
@@ -1136,6 +1191,7 @@ impl<'a> Gen<'a> {
         self.trim_ware();
         self.spend_karma();
         self.spend_nuyen();
+        self.vary_grades(true);
     }
     /// the archetype's kind of work, from its skills: combat, stealth, social, tech (each that applies, in skill order)
     fn roles(&self) -> Vec<&'static str> {
@@ -1169,13 +1225,36 @@ impl<'a> Gen<'a> {
         let sig0 = aug_sig(&r0);
         // Capacity ware: into a host the character has first (no Essence; with cybereyes / cyberears, eye / ear ware must go
         // there, user's ruling Dec 2026), else on its own
-        let cap = rules::is_cap_item(g) && rules::WARE_CATS.contains(&g["cat"].s());
-        for r in ratings {
+        let ware = rules::WARE_CATS.contains(&g["cat"].s());
+        let cap = rules::is_cap_item(g) && ware;
+        let range = self.grade_range();
+        let grades = if ware { self.grades_to_try() } else { vec!["Standard"] };
+        let (left0, ess0) = (n(&r0["nuyen"]["remaining"]).num(), n(&r0["essence"]).num());
+        for (gi, gr) in grades.iter().enumerate() {
+        let gd = &data().grade[*gr];
+        let (gc, ge, ga) = if ware && gd.is_dict() { (n(&gd["cost"]).num(), n(&gd["ess"]).num(), n(&gd["avail"]).int()) } else { (1.0, 1.0, 0) };
+        for &r in &ratings {
             if !self.allow.ok(nm, r) { continue; }
-            for in_host in if cap { vec![true, false] } else { vec![false] } {
+            // quick checks before the engine's: the price, the Availability with the grade, the Essence (none in a host)
+            if cost_of(nm, r) * gc > left0 - keep + 1e-9 || avail_of(nm, r) + ga > 6 { continue; }
+            let ess = (n(&g["ess"]).num() + n(&g["ess_r"]).num() * r as f64) * ge;
+            let host_only = cap && gi == 0 && ess > ess0 - ess_min + 1e-9;
+            if !cap && ess > ess0 - ess_min + 1e-9 { continue; }
+            // in a host: the host's grade (tried once)
+            for in_host in if cap && gi == 0 { if host_only { vec![true] } else { vec![true, false] } } else if cap && ess > ess0 - ess_min + 1e-9 { vec![] } else { vec![false] } {
                 let mut x = row(nm, r, 1); x.set("_opt", true);
+                if ware && *gr != "Standard" { x.set("grade", *gr); }
                 self.ch["gear"].push(x);
-                if in_host && self.host_existing(self.ch["gear"].len() - 1, "").is_none() { self.ch.set("gear", snap.clone()); continue; }
+                if in_host {
+                    match self.host_existing(self.ch["gear"].len() - 1, "") {
+                        Some(k) => {
+                            let hg = (0..self.ch["gear"].len()).find(|&h| h != k && self.ch["gear"][h]["name"].s() == self.ch["gear"][k]["contents"].s()).map(|h| rules::grade_of(&self.ch["gear"][h])).unwrap_or_else(|| "Standard".into());
+                            if !range.contains(&hg.as_str()) { self.ch.set("gear", snap.clone()); continue; }
+                            self.ch["gear"][k].set("grade", if hg == "Standard" { "".to_string() } else { hg });
+                        }
+                        None => { self.ch.set("gear", snap.clone()); continue; }
+                    }
+                }
                 let rr = self.compute();
                 let bad = rr["gear"].l().iter().filter(|x| !status_ok(&x["status"])).count();
                 // ware that only raises attributes / Initiative dice must raise something (an attribute's augmentation tops out at +4)
@@ -1188,7 +1267,94 @@ impl<'a> Gen<'a> {
                 self.ch.set("gear", snap.clone());
             }
         }
+        }
         false
+    }
+    /// the archetype's own ware: a random grade within the range each (with the ware fitted in it). Here only a cheaper grade (used)
+    /// or, when Standard isn't allowed, one in the range (the cheapest that's legal at creation and makes nothing worse); the dearer
+    /// grades come from spare money later (upgrade_grades), so the gear is bought first. Left out when no allowed grade works (not
+    /// what must be included). `all`: every piece of ware outside the range, also the ones bought since (the last pass)
+    fn vary_grades(&mut self, all: bool) {
+        let range = self.grade_range();
+        let mut i = 0;
+        while i < self.ch["gear"].len() {
+            let it = self.ch["gear"][i].clone();
+            if !rules::WARE_CATS.contains(&gear_data(it["name"].s())["cat"].s()) || (rules::is_accessory(&it) && !txt(&it["contents"]).is_empty()) { i += 1; continue; }
+            let cur = rules::grade_of(&it);
+            if if all { range.contains(&cur.as_str()) } else { it["grade"].truthy() } { i += 1; continue; }
+            let r0 = self.compute();
+            let bad0 = r0["gear"].l().iter().filter(|x| !status_ok(&x["status"])).count();
+            let checks0 = bad_names(&r0);
+            let left0 = n(&r0["nuyen"]["remaining"]).num();
+            let want = if all { range[0] } else { self.pick_grade() };
+            let std_ok = range.contains(&"Standard");
+            let mut order = if want == "Used" || !std_ok { vec![want] } else { vec![] };
+            if std_ok { order.push("Standard"); }
+            for g in &range { if !order.contains(g) { order.push(g); } }
+            let before = self.ch["gear"].clone();
+            let mut done = false;
+            for g in order {
+                if g == "Standard" { done = true; break; }
+                self.set_grade(i, g);
+                let r = self.compute();
+                let left = n(&r["nuyen"]["remaining"]).num();
+                if r["gear"].l().iter().filter(|x| !status_ok(&x["status"])).count() <= bad0 && bad_names(&r).iter().all(|c| checks0.contains(c) || c.starts_with("Nuyen"))
+                    && (left >= 0.0 || left >= left0) { done = true; break; }
+                self.ch.set("gear", before.clone());
+            }
+            if !done {
+                if it["_forced"].truthy() { self.notes.push(format!("{}: no allowed grade is legal at creation (kept Standard)", it["name"].py())); }
+                else { self.notes.push(format!("Left out {}: no allowed grade is legal at creation", it["name"].py())); self.remove_row(i); continue; }
+            }
+            i += 1;
+        }
+    }
+    /// spare money on better ware grades within the range (the ware fitted in a host changes with it), each while the money stays at
+    /// least `keep` and no row's status gets worse; hosts in random order, a random better grade first
+    fn upgrade_grades(&mut self, keep: f64) {
+        let range = self.grade_range();
+        let mut idx: Vec<usize> = (0..self.ch["gear"].len()).collect();
+        self.rng.shuffle(&mut idx);
+        for i in idx {
+            if i >= self.ch["gear"].len() { continue; }
+            let it = self.ch["gear"][i].clone();
+            if !rules::WARE_CATS.contains(&gear_data(it["name"].s())["cat"].s()) || (rules::is_accessory(&it) && !txt(&it["contents"]).is_empty()) { continue; }
+            let cur = GRADES.iter().position(|g| *g == rules::grade_of(&it)).unwrap_or(1);
+            let mut better: Vec<&str> = range.iter().copied().filter(|g| GRADES.iter().position(|x| x == g).unwrap() > cur).collect();
+            if better.is_empty() { continue; }
+            self.rng.shuffle(&mut better);
+            let r0 = self.compute();
+            let bad0 = r0["gear"].l().iter().filter(|x| !status_ok(&x["status"])).count();
+            let before = self.ch["gear"].clone();
+            for g in better {
+                self.set_grade(i, g);
+                let r = self.compute();
+                if n(&r["nuyen"]["remaining"]).num() >= keep && r["gear"].l().iter().filter(|x| !status_ok(&x["status"])).count() <= bad0 { break; }
+                self.ch.set("gear", before.clone());
+            }
+        }
+    }
+    /// the extra ware pool: the archetype's kinds of work first, then (with `any`) ware for anyone; each part shuffled
+    fn ware_pool(&mut self, any: bool) -> Vec<&'static str> {
+        let mut pool: Vec<&'static str> = vec![];
+        for r in self.roles() {
+            let mut p: Vec<&'static str> = match r { "combat" => AUG_COMBAT.to_vec(), "stealth" => AUG_STEALTH.to_vec(), "social" => AUG_SOCIAL.to_vec(), _ => AUG_TECH.to_vec() };
+            self.rng.shuffle(&mut p);
+            for x in p { if !pool.contains(&x) { pool.push(x); } }
+        }
+        if any {
+            let mut p = AUG_ANY.to_vec();
+            self.rng.shuffle(&mut p);
+            for x in p {
+                let x = match x {
+                    "Cybereyes" => ["Cybereyes 1", "Cybereyes 2", "Cybereyes 3", "Cybereyes 4"][self.rng.below(4)],
+                    "Cyberears" => ["Cyberears 1", "Cyberears 2", "Cyberears 3"][self.rng.below(3)],
+                    _ => x,
+                };
+                if !pool.contains(&x) { pool.push(x); }
+            }
+        }
+        pool
     }
     /// no money on ware that gives nothing (user's request, Dec 2026): an attribute's augmentation tops out at +4 (Core p.36),
     /// Initiative at 5D6, so e.g. Reaction enhancers 4 with Wired reflexes 1 give no more than Reaction enhancers 3. Each piece of
@@ -1232,18 +1398,14 @@ impl<'a> Gen<'a> {
     fn augment(&mut self) {
         let max = self.o["aug"].s() == "Maximize";
         let ess_min = n(&self.o["ess_floor"]).num().max(if max { 0.1 } else { 1.0 });
-        let mut pool: Vec<&str> = vec![];
-        for r in self.roles() {
-            let p: &[&str] = match r { "combat" => &AUG_COMBAT, "stealth" => &AUG_STEALTH, "social" => &AUG_SOCIAL, _ => &AUG_TECH };
-            for x in p { if !pool.contains(x) { pool.push(x); } }
-        }
-        for x in AUG_ANY { if !pool.contains(&x) { pool.push(x); } }
+        let pool = self.ware_pool(true);
         // two more months of the lifestyle stay paid for
         let life = { let l = self.ch["lifestyle"].py(); data().data["lifestyles"].l().iter().find(|x| x["name"].py() == l).map(|x| n(&x["cost"]).num()).unwrap_or(0.0) };
         let mut added = vec![];
         let keep = if max { life } else { 2.0 * life };
         for nm in pool.iter() {
             if n(&self.compute()["essence"]).num() < ess_min + 0.1 { break; }
+            if !max && self.rng.chance(30) { continue; }          // not every item every time
             if self.try_add(nm, 0, keep, ess_min) { added.push(nm.to_string()); }
         }
         if max {
@@ -1358,6 +1520,7 @@ impl<'a> Gen<'a> {
         if let Some((li, m)) = tries.iter().copied().find(|(li, m)| fits(lifes[*li].1, *m)) {
             self.ch.set("lifestyle", lifes[li].0.as_str());
             self.ch.set("months", m);
+            self.use_leftover();
             return;
         }
         // nothing uses it up: the dearest lifestyle / months within the months asked for that's paid for, then the rest on gear,
@@ -1373,23 +1536,43 @@ impl<'a> Gen<'a> {
                 .or_else(|| best(max_m, left2)).or_else(|| best(12, left2));
             if let Some((li, m)) = pick { self.ch.set("lifestyle", lifes[li].0.as_str()); self.ch.set("months", m); }
         }
-        // what's still above 5,000¥ (lifestyles come in steps): a few cheap consumables
-        let over = n(&self.compute()["nuyen"]["remaining"]).num() - 5000.0;
-        if over > 0.0 && over <= 10_000.0 {
-            let patches = (over / 500.0).floor() as i64;
-            let rest = over - patches as f64 * 500.0;
-            let supplies = (rest / 100.0).ceil() as i64;
-            for (nm, q) in [("Trauma patch", patches), ("Medkit supplies", supplies)] {
-                if q <= 0 || !self.allow.ok(nm, 0) { continue; }
-                if let Some(x) = self.ch["gear"].lm().iter_mut().find(|x| x["name"].s() == nm) { let q0 = n(&x["qty"]).int().max(1); x.set("qty", q0 + q); }
-                else { let mut x = row(nm, 0, q); x.set("_opt", true); self.ch["gear"].push(x); }
-            }
-            if n(&self.compute()["nuyen"]["remaining"]).num() < 0.0 {          // overshot: one supply pack fewer
-                if let Some(x) = self.ch["gear"].lm().iter_mut().find(|x| x["name"].s() == "Medkit supplies") { let q0 = n(&x["qty"]).int(); x.set("qty", (q0 - 1).max(1)); }
-            }
-        }
+        self.use_leftover();
         let over = n(&self.compute()["nuyen"]["remaining"]).num();
         if over > 5000.0 { self.notes.push(format!("{}¥ more than can be carried into play", rules::fmt_num(&V::Float(over - 5000.0)))); }
+    }
+    /// what's left after the lifestyle (user's request, Dec 2026: often a few thousand nuyen unspent): better ware grades, useful gear,
+    /// then medkit supplies and trauma patches, down to at most LEFT_TARGET
+    fn use_leftover(&mut self) {
+        let left = |g: &mut Self| n(&g.compute()["nuyen"]["remaining"]).num();
+        if left(self) <= LEFT_TARGET { return; }
+        self.upgrade_grades(0.0);
+        let mut spare: Vec<(&str, i64)> = SPARE_GEAR.to_vec();
+        self.rng.shuffle(&mut spare);
+        for (nm, r) in spare {
+            if left(self) <= LEFT_TARGET { break; }
+            self.try_add(nm, r, 0.0, 0.0);
+        }
+        let over = left(self) - LEFT_TARGET;
+        if over > 0.0 {
+            // trauma patches (500¥) for at most half, medkit supplies (100¥) for the rest (a medkit is bought when there's none)
+            let patches = ((over / 2.0) / 500.0).floor() as i64;
+            if patches > 0 && self.allow.ok("Trauma patch", 0) { self.add_qty("Trauma patch", patches); }
+            if !self.ch["gear"].l().iter().any(|x| x["name"].s() == "Medkit") { self.try_add("Medkit", 6, 0.0, 0.0); }
+            let rest = left(self) - LEFT_TARGET;
+            let supplies = (rest / 100.0).floor() as i64;
+            if supplies > 0 && self.allow.ok("Medkit supplies", 0) { self.add_qty("Medkit supplies", supplies); }
+            if left(self) < 0.0 {          // overshot: fewer supply packs
+                while left(self) < 0.0 {
+                    let Some(x) = self.ch["gear"].lm().iter_mut().find(|x| x["name"].s() == "Medkit supplies") else { break };
+                    let q0 = qty1(x); if q0 <= 1 { break; } x.set("qty", q0 - 1);
+                }
+            }
+        }
+    }
+    /// more of a plain item: its row's quantity, or a new row
+    fn add_qty(&mut self, nm: &str, q: i64) {
+        if let Some(x) = self.ch["gear"].lm().iter_mut().find(|x| x["name"].s() == nm) { let q0 = qty1(x); x.set("qty", q0 + q); }
+        else { let mut x = row(nm, 0, q); x.set("_opt", true); self.ch["gear"].push(x); }
     }
     /// leftover money on useful gear for anyone: ware for the archetype's work first (with augmentation allowed), then SPARE_GEAR,
     /// each only while the money above a month of the lifestyle stays more than 5,000¥
@@ -1399,13 +1582,9 @@ impl<'a> Gen<'a> {
         let mut added = vec![];
         if self.o["aug"].s() != "None" {
             let ess_min = n(&self.o["ess_floor"]).num().max(match self.o["aug"].s() { "Maximize" => 0.1, "Heavy" => 1.0, _ => 3.0 });
-            let mut pool: Vec<&str> = vec![];
-            for r in self.roles() {
-                let p: &[&str] = match r { "combat" => &AUG_COMBAT, "stealth" => &AUG_STEALTH, "social" => &AUG_SOCIAL, _ => &AUG_TECH };
-                for x in p { if !pool.contains(x) { pool.push(x); } }
-            }
+            let pool = self.ware_pool(true);
             if self.magic_type() == "Mundane" {
-                for nm in pool { if self.try_add(nm, 0, keep, ess_min) { added.push(nm.to_string()); } }
+                for nm in pool { if !self.rng.chance(30) && self.try_add(nm, 0, keep, ess_min) { added.push(nm.to_string()); } }
             }
         }
         for (nm, r) in SPARE_GEAR { if self.try_add(nm, r, keep, 0.0) { added.push(nm.to_string()); } }
@@ -1422,12 +1601,7 @@ impl<'a> Gen<'a> {
             if self.magic_type() != "Mundane" { self.notes.push("Spare nuyen on augmentation: not for the Awakened (it would cost Magic)".into()); return; }
             if self.o["aug"].s() == "None" { self.notes.push("Spare nuyen on augmentation: the augmentation level is None".into()); return; }
             let ess_min = n(&self.o["ess_floor"]).num().max(match self.o["aug"].s() { "Maximize" => 0.1, "Heavy" => 1.0, "Light" => 4.0, _ => 3.0 });
-            let mut pool: Vec<&str> = vec![];
-            for r in self.roles() {
-                let p: &[&str] = match r { "combat" => &AUG_COMBAT, "stealth" => &AUG_STEALTH, "social" => &AUG_SOCIAL, _ => &AUG_TECH };
-                for x in p { if !pool.contains(x) { pool.push(x); } }
-            }
-            for x in AUG_ANY { if !pool.contains(&x) { pool.push(x); } }
+            let pool = self.ware_pool(true);
             for nm in pool { if self.try_add(nm, 0, keep, ess_min) { added.push(nm.to_string()); } }
             if added.is_empty() { self.notes.push(format!("Spare nuyen on augmentation: nothing more fits (Essence at least {ess_min} for this augmentation level)")); }
         } else {
@@ -1446,7 +1620,7 @@ impl<'a> Gen<'a> {
         }
         if !added.is_empty() { self.notes.push(format!("Spare nuyen on {}: added {}", kind.to_lowercase(), added.join(", "))); }
     }
-    /// spare money on the archetype's extras, then better ware grades (alphaware when allowed), each while it leaves money
+    /// spare money on the archetype's extras, then better ware grades (within the range), each while it leaves money
     fn more_gear(&mut self) {
         let kind = self.o["gear_kind"].s().to_string();
         if !kind.is_empty() && kind != GEAR_KINDS[0] { self.kind_gear(&kind); }
@@ -1461,24 +1635,6 @@ impl<'a> Gen<'a> {
             let r = self.compute();
             if !status_ok(&r["gear"][self.ch["gear"].len() - 1]["status"]) { self.ch["gear"].lm().pop(); }
         }
-        if self.o["alpha"].truthy() {
-            // a host and the ware fitted in it change grade together (Capacity ware must match its host's grade); undone if the
-            // money falls below 5,000¥ or any row's status gets worse
-            for i in 0..self.ch["gear"].len() {
-                if !rules::WARE_CATS.contains(&gear_data(self.ch["gear"][i]["name"].s())["cat"].s()) || rules::is_accessory(&self.ch["gear"][i]) { continue; }
-                let host = self.ch["gear"][i]["name"].py();
-                let r0 = self.compute();
-                let bad0 = r0["gear"].l().iter().filter(|x| !status_ok(&x["status"])).count();
-                let before = self.ch["gear"].clone();
-                for k in 0..self.ch["gear"].len() {
-                    let x = &self.ch["gear"][k];
-                    let fitted = k != i && rules::is_accessory(x) && txt(&x["contents"]) == host && rules::WARE_CATS.contains(&gear_data(x["name"].s())["cat"].s());
-                    if k == i || fitted { self.ch["gear"][k].set("grade", "Alphaware"); }
-                }
-                let r = self.compute();
-                let bad = r["gear"].l().iter().filter(|x| !status_ok(&x["status"])).count();
-                if n(&r["nuyen"]["remaining"]).num() < 5000.0 || bad > bad0 { self.ch.set("gear", before); }
-            }
-        }
+        self.upgrade_grades(5000.0);
     }
 }
