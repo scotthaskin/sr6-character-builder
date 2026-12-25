@@ -124,7 +124,6 @@ pub fn page(app: &mut App, ui: &mut Ui) {
                 buttons: vec![("Reset".into(), Act::ResetGenerator), ("Cancel".into(), Act::Nothing)] });
         }
     });
-    ui.colored("Experimental (Interface > Experimental features): still being worked on; check the character it makes.", 0x9a6700, false);
     ui.hint("Makes a random character that's legal and fits its archetype: priorities, attributes, skills, qualities, contacts, magic \
              and gear, checked with the same rules as the other pages. Gear is made usable: programs and agents run on a deck, commlink \
              or RCC with room for them, accessories and eye mods are fitted, ammunition fits a weapon the character has.");
@@ -271,16 +270,19 @@ pub fn page(app: &mut App, ui: &mut Ui) {
             }
             let o = opts(app);
             ui.label("  or");
-            int(ui, &mut o["batch"], 1, 100, false);
+            int(ui, &mut o["batch"], 1, 10_000, false);
             let nb = n_of(&o["batch"]);
-            if ui.button(&format!("Generate {nb} to a folder…")).tip("Saves each as \"Archetype - Name.sr6\" in a folder you choose; the open character isn't changed").clicked() { generate_batch(app, nb); }
+            let busy = app.st.gen_batch.is_some();
+            if ui.button_e(!busy, &format!("Generate {nb} to a folder…")).tip("Saves each as \"Archetype - Name.sr6\" in a folder you choose; the open character isn't changed").clicked() { generate_batch(app, nb); }
         });
+        batch_progress(app, ui);
         for line in app.st.gen_report.clone() {
             if let Some(t) = line.strip_prefix('!') { ui.colored(t, 0xb00020, false); } else if let Some(t) = line.strip_prefix('+') { ui.colored(t, 0x1a7f37, true); } else { ui.hint(&line); }
         }
     });
 }
-fn n_of(v: &V) -> i64 { if v.is_num() { v.int().clamp(1, 100) } else { 1 } }
+/// the batch size: 1 to 10,000 (user's request, Dec 2026)
+fn n_of(v: &V) -> i64 { if v.is_num() { v.int().clamp(1, 10_000) } else { 1 } }
 
 /// the Must include table: gear (with its Rating, quantity and what it runs on), qualities, skill ranks, spells, powers, forms,
 /// martial arts, contacts
@@ -349,27 +351,71 @@ fn report(out: &super::gen::GenOut, seed: u64) -> Vec<String> {
     for x in &out.notes { v.push(x.clone()); }
     v
 }
-/// generate `nb` characters (seeds one after another) and save each in a folder
+/// a batch generated in the background (up to 10,000 characters, about 40 ms each: minutes, so the window stays usable): the page
+/// shows the progress (the front end redraws while App::pending()) and can stop it
+pub struct Batch {
+    pub total: usize,
+    pub done: std::sync::atomic::AtomicUsize,
+    pub legal: std::sync::atomic::AtomicUsize,
+    pub stop: std::sync::atomic::AtomicBool,
+    pub finished: std::sync::atomic::AtomicBool,
+    /// the report when finished (same form as gen_report)
+    pub report: std::sync::Mutex<Vec<String>>,
+}
+/// generate `nb` characters (seeds one after another) and save each in a folder, in the background
 pub fn generate_batch(app: &mut App, nb: i64) {
+    if app.st.gen_batch.is_some() { return; }
     let Some(dir) = app.files.as_ref().and_then(|f| f.pick_dir(&app.start_dir())) else { return; };
+    app.settings.lastdir = dir.clone();
+    app.settings.save();
     let o = run_opts(app);
     let seed = seed_of(&o);
-    let (mut ok, mut bad) = (0, vec![]);
-    for k in 0..nb {
-        let out = super::gen::generate(&app.ch, &o, seed.wrapping_add(k as u64));
-        let base = format!("{} - {}", out.ch["concept"].py(), out.ch["name"].py()).replace(['/', '\\', ':'], "-");
-        let mut p = std::path::Path::new(&dir).join(format!("{base}.sr6"));
+    let base = app.ch.clone();
+    let b = std::sync::Arc::new(Batch { total: nb as usize, done: Default::default(), legal: Default::default(), stop: Default::default(),
+                                        finished: Default::default(), report: Default::default() });
+    app.st.gen_batch = Some(b.clone());
+    app.st.gen_report.clear();
+    std::thread::spawn(move || run_batch(&b, &base, &o, seed, &dir));
+}
+/// the batch's work (its own thread; also called directly by the tests)
+pub fn run_batch(b: &Batch, base: &V, o: &V, seed: u64, dir: &str) {
+    use std::sync::atomic::Ordering::Relaxed;
+    let mut bad = vec![];
+    let mut k = 0;
+    while k < b.total && !b.stop.load(Relaxed) {
+        let out = super::gen::generate(base, o, seed.wrapping_add(k as u64));
+        let name = format!("{} - {}", out.ch["concept"].py(), out.ch["name"].py()).replace(['/', '\\', ':', '*', '?', '"', '<', '>', '|'], "-");
+        let mut p = std::path::Path::new(dir).join(format!("{name}.sr6"));
         let mut c = 2;
-        while p.exists() { p = std::path::Path::new(&dir).join(format!("{base} ({c}).sr6")); c += 1; }
+        while p.exists() { p = std::path::Path::new(dir).join(format!("{name} ({c}).sr6")); c += 1; }
         let ps = p.to_string_lossy().to_string();
         match rules::save(&out.ch, &ps, APP_VERSION) {
-            Ok(()) => { if out.problems.is_empty() { ok += 1; } else { bad.push(format!("!  {base}: {}", out.problems.join("; "))); } }
-            Err(e) => bad.push(format!("!  Couldn't save {ps}: {e}")),
+            Ok(()) => { if out.problems.is_empty() { b.legal.fetch_add(1, Relaxed); } else if bad.len() < 50 { bad.push(format!("!  {name}: {}", out.problems.join("; "))); } }
+            Err(e) => { bad.push(format!("!  Couldn't save {ps}: {e}")); b.done.fetch_add(1, Relaxed); break; }
         }
+        k += 1;
+        b.done.store(k, Relaxed);
     }
-    let mut rep = vec![format!("+{ok} of {nb} legal characters saved in {dir} (seeds {seed} to {}).", seed.wrapping_add(nb as u64 - 1))];
-    if !bad.is_empty() { rep.push("!Not legal yet:".into()); rep.extend(bad); }
-    app.st.gen_report = rep;
-    app.settings.lastdir = dir;
-    app.settings.save();
+    let (done, legal) = (b.done.load(Relaxed), b.legal.load(Relaxed));
+    let mut rep = vec![format!("+{legal} of {done} legal characters saved in {dir} (seeds {seed} to {}){}.", seed.wrapping_add(done.max(1) as u64 - 1),
+                               if done < b.total { format!("; stopped after {done} of {}", b.total) } else { String::new() })];
+    if !bad.is_empty() { rep.push("!Not legal yet (the first 50 listed):".into()); rep.extend(bad); }
+    *b.report.lock().unwrap_or_else(|e| e.into_inner()) = rep;
+    b.finished.store(true, Relaxed);
+}
+/// the batch's progress on the page, and its report once finished
+fn batch_progress(app: &mut App, ui: &mut Ui) {
+    use std::sync::atomic::Ordering::Relaxed;
+    let Some(b) = app.st.gen_batch.clone() else { return };
+    if b.finished.load(Relaxed) {
+        app.st.gen_report = b.report.lock().unwrap_or_else(|e| e.into_inner()).clone();
+        app.st.gen_batch = None;
+        return;
+    }
+    ui.horizontal(|ui| {
+        let (d, l) = (b.done.load(Relaxed), b.legal.load(Relaxed));
+        ui.strong(format!("Generating: {d} of {} saved ({l} legal)…", b.total));
+        if b.stop.load(Relaxed) { ui.hint("stopping…"); }
+        else if ui.button("Stop").tip("Stop after the character being made now (those saved stay)").clicked() { b.stop.store(true, Relaxed); }
+    });
 }

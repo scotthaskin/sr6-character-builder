@@ -285,7 +285,7 @@ fn view_is_json_for_the_front_end() {
     app.after_change();
     for p in 0..PAGES.len() {
         app.page = p;
-        let shown = app.page_shown(p);          // the example is Mundane: no Magic & Resonance page; Generate is experimental (off)
+        let shown = app.page_shown(p);          // the example is Mundane: no Magic & Resonance page
         let v = app.view();
         assert_eq!(v["page"], if shown { p } else { 0 });
         assert!(v["blocks"].as_array().is_some_and(|b| !b.is_empty()), "page {p}");
@@ -1767,7 +1767,6 @@ fn generate_page_choices() {
     app.ch = rules::example_character();
     app.ch.set("prime", true);
     app.after_change();
-    app.settings.experimental = true;          // the Generate page is experimental
     app.page = PAGES.len() - 1;
     assert_eq!(PAGES[app.page], "Generate Character");
     let ui = shown(&mut app);
@@ -1860,8 +1859,7 @@ fn random_identity_choices() {
     assert_eq!(randoms(&mut app).len(), 1, "Identity page: the name's Random only");
     // no Magic / Resonance type yet: Magic & Resonance and Transhumanism are both listed
     // (not Life Path: its page isn't listed)
-    assert!(app.view()["nav"].as_array().unwrap().len() == SHOWN_PAGES - 1 && SHOWN_PAGES == PAGES.len() - 1, "Generate page hidden");
-    app.settings.experimental = true;          // the Generate page is experimental
+    assert!(app.view()["nav"].as_array().unwrap().len() == SHOWN_PAGES && SHOWN_PAGES == PAGES.len() - 1, "every page but Life Path");
     app.page = PAGES.len() - 1;
     assert_eq!(randoms(&mut app).len(), 6, "archetype, name, concept, metatype, magic type, method");
     let names: Vec<&str> = super::generate::ARCHETYPES.iter().map(|a| a.0).collect();
@@ -3224,7 +3222,7 @@ fn navigation_order() {
     app.after_change();
     let nav: Vec<String> = app.view()["nav"].as_array().unwrap().iter().map(|n| n["text"].as_str().unwrap().to_string()).collect();
     assert_eq!(nav, ["Identity & Priorities", "Attributes", "Qualities", "Skills", "Gear", "Martial Arts", "Lifestyle", "Contacts", "Transhumanism",
-                     "Matrix", "Condition", "Actions", "Career", "Advanced Options", "Summary & Validation", "Character Sheet"], "a Mundane: no Magic & Resonance");
+                     "Matrix", "Condition", "Actions", "Career", "Advanced Options", "Summary & Validation", "Character Sheet", "Generate Character"], "a Mundane: no Magic & Resonance");
     // Life Path: its page right after Identity & Priorities
     app.ch.set("method", "Life Path");
     app.after_change();
@@ -3812,8 +3810,8 @@ fn life_path_contacts_paid_with() {
     assert!(ui.cells().iter().any(|c| c.text.ends_with("Karma 2")));
 }
 
-/// Interface > Experimental features (user's request, Dec 2026; off by default): Life Path and the Generate Character page are
-/// hidden while it's off (a Life Path character keeps its method and page)
+/// Interface > Experimental features (user's request, Dec 2026; off by default): Life Path is hidden while it's off (a Life Path
+/// character keeps its method and page); the Generate Character page is always listed, last (out of experimental, Dec 2026)
 #[test]
 fn experimental_features_menu() {
     setup();
@@ -3826,20 +3824,17 @@ fn experimental_features_menu() {
     };
     assert!(!methods(&mut app).contains(&"Life Path".to_string()), "no Life Path while off");
     let nav = |app: &mut App| -> Vec<String> { app.view()["nav"].as_array().unwrap().iter().map(|n| n["text"].as_str().unwrap().to_string()).collect() };
-    assert!(!nav(&mut app).contains(&"Generate Character".to_string()));
+    assert_eq!(nav(&mut app).last().unwrap(), "Generate Character", "the Generate page is listed, last, with experimental features off");
     app.menu(&format!("page:{GENERATE_PAGE}"));
-    assert_ne!(app.page, GENERATE_PAGE, "can't be opened while off");
-    // on: both are there
+    assert_eq!(app.page, GENERATE_PAGE);
+    // on: Life Path is there too
     app.menu("experimental");
     assert!(app.settings.experimental && app.view()["experimental"] == true);
     assert!(methods(&mut app).contains(&"Life Path".to_string()));
     assert_eq!(nav(&mut app).last().unwrap(), "Generate Character", "listed last");
-    app.menu(&format!("page:{GENERATE_PAGE}"));
-    assert_eq!(app.page, GENERATE_PAGE);
-    // off again: back to the first page; a Life Path character keeps Life Path and its page
+    // off again: a Life Path character keeps Life Path and its page
     app.menu("experimental");
     app.view();
-    assert_eq!(app.page, 0);
     app.ch = life_path_example();
     app.after_change();
     assert!(methods(&mut app).contains(&"Life Path".to_string()) && app.page_shown(LIFEPATH_PAGE), "an existing Life Path character stays editable");
@@ -4009,5 +4004,41 @@ fn generate_archetype_and_concept_in_sync() {
     assert_eq!(app.ch["concept"].s(), super::generate::ARCHETYPES[a].0);
 }
 
-
-
+/// Generate N to a folder (up to 10,000; user's request, Dec 2026): runs in the background with a progress line and Stop; the
+/// files are saved, the report comes when it's finished; the Generate page is out of experimental
+#[test]
+fn generate_batch_in_the_background() {
+    use std::sync::atomic::Ordering::Relaxed;
+    setup();
+    let dir = std::env::temp_dir().join(format!("sr6-batch-test-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut app = App::new(None);
+    assert!(!app.settings.experimental);
+    app.page = GENERATE_PAGE;
+    super::generate::opts(&mut app).set("batch", 50_000);
+    assert!(shown(&mut app).cells().iter().any(|c| c.text == "Generate 10000 to a folder…"), "at most 10,000");
+    // the work itself: 3 characters saved, all legal
+    let b = std::sync::Arc::new(super::generate::Batch { total: 3, done: Default::default(), legal: Default::default(), stop: Default::default(),
+                                                        finished: Default::default(), report: Default::default() });
+    app.st.gen_batch = Some(b.clone());
+    assert!(app.pending(), "the front end keeps redrawing while it runs");
+    let ui = shown(&mut app);
+    assert!(ui.cells().iter().any(|c| c.text.starts_with("Generating: 0 of 3")), "progress shown");
+    assert!(ui.cells().iter().any(|c| c.text == "Stop"));
+    let o = super::generate::opts(&mut app).clone();
+    super::generate::run_batch(&b, &app.ch.clone(), &o, 11, dir.to_str().unwrap());
+    assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 3);
+    assert_eq!((b.done.load(Relaxed), b.legal.load(Relaxed)), (3, 3));
+    shown(&mut app);
+    assert!(app.st.gen_batch.is_none() && !app.pending());
+    assert!(app.st.gen_report[0].starts_with("+3 of 3 legal characters saved"), "{:?}", app.st.gen_report);
+    // stopped: what's saved stays
+    let b = std::sync::Arc::new(super::generate::Batch { total: 10_000, done: Default::default(), legal: Default::default(), stop: Default::default(),
+                                                        finished: Default::default(), report: Default::default() });
+    b.stop.store(true, Relaxed);
+    super::generate::run_batch(&b, &app.ch.clone(), &o, 20, dir.to_str().unwrap());
+    assert_eq!(b.done.load(Relaxed), 0);
+    assert!(b.report.lock().unwrap()[0].contains("stopped after 0 of 10000"));
+    let _ = std::fs::remove_dir_all(&dir);
+}

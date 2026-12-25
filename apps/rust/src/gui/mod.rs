@@ -138,7 +138,7 @@ pub struct Settings { pub recent: Vec<String>, pub lastdir: String,
                       /// the side panel during creation (user's request, Dec 2026: off by default there, on in play; each remembered)
                       pub side_creation: bool,
                       /// experimental features shown (Interface menu, off by default; user's request, Dec 2026): the Life Path creation
-                      /// method and the Generate Character page
+                      /// method (the Generate Character page was too until it moved out, Dec 2026)
                       pub experimental: bool,
                       /// the Generate Character page's choices (gen.rs default_opts(); user's request, Dec 2026)
                       pub gen: V }
@@ -177,6 +177,8 @@ pub struct PageState {
     pub gen_prev: Option<(V, Option<String>, bool)>,
     /// the last generation's report: lines starting "+" (legal), "!" (a problem), else a note
     pub gen_report: Vec<String>,
+    /// a batch being generated in the background (Generate N to a folder…)
+    pub gen_batch: Option<std::sync::Arc<generate::Batch>>,
     /// Actions page: each table's sort (column: 0 book order, 1 name, 2 when, 3 page; descending?), Major and Minor apart
     pub act_sort: [(usize, bool); 2],
     pub c_amount: i64,          // Condition page: damage to take
@@ -432,7 +434,8 @@ impl App {
         self.commit_change();
     }
     /// a change waits for commit_now
-    pub fn pending(&self) -> bool { self.changed_at.is_some() }
+    /// (also while a batch is generated in the background: the front end's commit timer then redraws the progress)
+    pub fn pending(&self) -> bool { self.changed_at.is_some() || self.st.gen_batch.is_some() }
 
     // ---------------- files ----------------
     pub fn start_dir_pub(&self) -> String { self.start_dir() }
@@ -837,12 +840,13 @@ impl App {
     }
 
     /// everything the window shows, as JSON for the front end
-    /// a page listed in the navigation / Go menu: not the hidden Generate page, nor Magic & Resonance for a Mundane
+    /// a page listed in the navigation / Go menu (the Generate page always, last: out of experimental since Dec 2026, user's request),
+    /// not Magic & Resonance for a Mundane
     pub fn page_shown(&self, k: usize) -> bool {
         let mt = self.ch["magic_type"].s();
         NAV_ORDER.contains(&k) && !(k == MAGIC_PAGE && mt == "Mundane") && !(k == TRANSHUMAN_PAGE && !(mt.is_empty() || mt == "Mundane"))
             && !(k == LIFEPATH_PAGE && !crate::lifepath::is_lp(&self.ch))
-            || (k == GENERATE_PAGE && self.settings.experimental)
+            || k == GENERATE_PAGE
     }
     /// the creation methods offered: Life Path only with experimental features on (user's request, Dec 2026), or when the character
     /// already uses it (so an older file stays editable)
