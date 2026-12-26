@@ -85,7 +85,7 @@ const AUG_SOCIAL: [&str; 15] = ["Tailored pheromones", "Cerebral booster", "Mnem
 const AUG_TECH: [&str; 14] = ["Cerebral booster", "Attention coprocessor", "Math SPU", "Mnemonic enhancer", "Datajack",
     "Cerebral Booster Enhancer", "Increased Myelination", "Simrig implant", "Matrix visualizer", "Touchlink", "Internal router",
     "Sinister/dexter coprocessor", "Knowledge infusion", "Neocortical Neural Amplifier (pre-built)"];
-/// "Cybereyes" / "Cyberears": one entry each, the model picked at random when used
+/// "Cybereyes" / "Cyberears": one entry each, bought as a package with mods in them (`eye_package()` / `ear_package()`)
 const AUG_ANY: [&str; 30] = ["Cybereyes", "Datajack", "Synaptic booster", "Orthoskin", "Muscle toner",
     "Bone density augmentation", "Platelet factories", "Toxin extractor", "Tracheal filter", "Nephritic screen", "Sleep regulator", "Orientation system",
     "Cyberears", "Cat's eyes", "Hearing enhancement", "Clean metabolism", "Cancer Prevention", "Pathogen Resistance (general)",
@@ -1157,6 +1157,7 @@ impl<'a> Gen<'a> {
     // ------------------------------------------------------------------ Karma and nuyen
     fn spend(&mut self) {
         self.set_lifestyle();
+        self.eyes_sense(false);
         self.vary_grades(false);
         // overspent Karma: drop what costs it (positive qualities, martial arts, specializations), never what must be included
         for _ in 0..20 {
@@ -1191,6 +1192,7 @@ impl<'a> Gen<'a> {
         self.trim_ware();
         self.spend_karma();
         self.spend_nuyen();
+        self.eyes_sense(true);
         self.vary_grades(true);
     }
     /// the archetype's kind of work, from its skills: combat, stealth, social, tech (each that applies, in skill order)
@@ -1211,6 +1213,9 @@ impl<'a> Gen<'a> {
     /// add one ware or gear row at the highest allowed Rating that keeps everything OK, the money at least `keep` and
     /// the Essence at least `ess_min`; true if added
     fn try_add(&mut self, nm: &str, max_r: i64, keep: f64, ess_min: f64) -> bool {
+        if nm == "Cybereyes" { return self.eye_package(keep, ess_min); }
+        if nm == "Cyberears" { return self.ear_package(keep, ess_min); }
+        if self.redundant_eye(nm) { return false; }
         let g = gear_data(nm);
         if !g.is_dict() || self.ch["gear"].l().iter().any(|x| x["name"].s() == nm) || !self.ware_ok(nm) { return false; }
         let (lo, hi) = (n(&g["rmin"]).int(), n(&g["rmax"]).int());
@@ -1334,6 +1339,111 @@ impl<'a> Gen<'a> {
             }
         }
     }
+    /// the eye mods matching the metatype's natural vision (elf / ork low-light, dwarf / troll thermographic): cybereyes replace the
+    /// natural eyes, so they need these to see as well as before
+    fn natural_vision(&self) -> Vec<&'static str> {
+        let m = &data().metatype[self.ch["metatype"].s()];
+        let r = if m.is_dict() { m["racial"].py().to_lowercase() } else { String::new() };
+        let mut v = vec![];
+        if r.contains("low-light") { v.push("Low-light vision (eye)"); }
+        if r.contains("thermographic") { v.push("Thermographic vision (eye)"); }
+        v
+    }
+    /// the cybereyes row, if any
+    fn cybereyes(&self) -> Option<usize> { self.ch["gear"].l().iter().position(|x| x["name"].s().starts_with("Cybereyes")) }
+    /// the rows fitted in a host
+    fn fitted_in(&self, host: &str) -> Vec<usize> {
+        (0..self.ch["gear"].len()).filter(|&k| rules::is_accessory(&self.ch["gear"][k]) && txt(&self.ch["gear"][k]["contents"]) == host).collect()
+    }
+    /// vision the character already has naturally, as an implant in the natural eyes (only in cybereyes it replaces what they lose)
+    fn redundant_eye(&self, nm: &str) -> bool {
+        let nat = self.natural_vision();
+        let ll = nm == "Low-light vision (eye)" || nm == "Cat's eyes";
+        let th = nm == "Thermographic vision (eye)";
+        (ll && nat.contains(&"Low-light vision (eye)") || th && nat.contains(&"Thermographic vision (eye)")) && (nm == "Cat's eyes" || self.cybereyes().is_none())
+    }
+    /// cybereyes only as a package that makes sense (user's request, Dec 2026: an elf with cybereyes holding only a smartlink pays
+    /// more and loses natural low-light vision): a model with room, the mods for the natural vision first, then one to three more;
+    /// undone unless the natural vision and at least two mods in all (one beyond the natural vision) are in
+    fn eye_package(&mut self, keep: f64, ess_min: f64) -> bool {
+        if self.cybereyes().is_some() || !self.ware_ok("Cybereyes 2") { return false; }
+        let snap = self.ch["gear"].clone();
+        let model = ["Cybereyes 2", "Cybereyes 3", "Cybereyes 4"][self.rng.below(3)];
+        if !self.try_add(model, 0, keep, ess_min) { return false; }
+        let nat = self.natural_vision();
+        let mut extra: Vec<&str> = ["Smartlink (eye)", "Low-light vision (eye)", "Thermographic vision (eye)", "Vision enhancement (eye)",
+            "Vision magnification (eye)", "Flare compensation"].into_iter().filter(|x| !nat.contains(x)).collect();
+        self.rng.shuffle(&mut extra);
+        let want = 1 + self.rng.below(3);
+        let mut got = 0;
+        let mut ok = true;
+        for m in &nat { if !self.try_add(m, 0, keep, ess_min) { ok = false; break; } }
+        if ok { for m in extra { if got >= want { break; } if self.try_add(m, 0, keep, ess_min) { got += 1; } } }
+        let host = self.ch["gear"][self.cybereyes().unwrap_or(0)]["name"].py();
+        if !ok || got == 0 || self.fitted_in(&host).len() < 2 { self.ch.set("gear", snap); return false; }
+        true
+    }
+    /// cyberears the same way: a model with room and at least two mods in it
+    fn ear_package(&mut self, keep: f64, ess_min: f64) -> bool {
+        if self.ch["gear"].l().iter().any(|x| x["name"].s().starts_with("Cyberears")) || !self.ware_ok("Cyberears 2") { return false; }
+        let snap = self.ch["gear"].clone();
+        let model = ["Cyberears 2", "Cyberears 3"][self.rng.below(2)];
+        if !self.try_add(model, 0, keep, ess_min) { return false; }
+        let mut mods = vec!["Audio enhancement (ear)", "Spatial recognizer (ear)", "Damper", "Select sound filter", "Translation ear", "Sound link"];
+        self.rng.shuffle(&mut mods);
+        let want = 2 + self.rng.below(2);
+        let mut got = 0;
+        for m in mods { if got >= want { break; } if self.try_add(m, 0, keep, ess_min) { got += 1; } }
+        let host = self.ch["gear"].l().iter().find(|x| x["name"].s().starts_with("Cyberears")).map(|x| x["name"].py()).unwrap_or_default();
+        if self.fitted_in(&host).len() < 2 { self.ch.set("gear", snap); return false; }
+        true
+    }
+    /// the archetype's own cybereyes (user's request, Dec 2026): kept when they hold two or more mods beyond the natural vision (or
+    /// sometimes one), with the natural vision's mods added (a bigger model if they don't fit); otherwise the natural eyes are kept and
+    /// the mods become implants of their own (the ones copying natural vision go). `last`: the final check, nothing random
+    fn eyes_sense(&mut self, last: bool) {
+        let Some(i) = self.cybereyes() else { return };
+        if self.ch["gear"][i]["_forced"].truthy() { return; }
+        let host = self.ch["gear"][i]["name"].py();
+        let nat = self.natural_vision();
+        let fitted = self.fitted_in(&host);
+        let beyond = fitted.iter().filter(|&&k| !nat.contains(&self.ch["gear"][k]["name"].s())).count();
+        let keep_eyes = beyond >= 2 || (beyond == 1 && (last || self.rng.chance(25)));
+        let before = self.ch.clone();
+        if keep_eyes {
+            let missing: Vec<&str> = nat.iter().copied().filter(|m| !fitted.iter().any(|&k| self.ch["gear"][k]["name"].s() == *m)).collect();
+            if missing.is_empty() { return; }
+            // the natural vision's mods; with no room, the next model up (the mods follow their host's new name)
+            let models = ["Cybereyes 2", "Cybereyes 3", "Cybereyes 4"];
+            let start = models.iter().position(|m| *m == host).unwrap_or(0);
+            for m in &models[start..] {
+                self.ch = before.clone();
+                if *m != host {
+                    self.ch["gear"][i].set("name", *m);
+                    for &k in &fitted { self.ch["gear"][k].set("contents", *m); }
+                }
+                if missing.iter().all(|x| self.try_add(x, 0, 0.0, 0.0)) { self.notes.push(format!("{m}: with {} for the natural vision they replace", missing.join(", "))); return; }
+            }
+            self.ch = before.clone();
+        }
+        // the natural eyes: the cybereyes go; their mods become implants of their own, except those copying natural vision
+        self.ch["gear"].lm().remove(i);
+        let mut k = 0;
+        while k < self.ch["gear"].len() {
+            let x = &self.ch["gear"][k];
+            if rules::is_accessory(x) && txt(&x["contents"]) == host {
+                if nat.contains(&x["name"].s()) { self.ch["gear"].lm().remove(k); continue; }
+                self.ch["gear"][k].set("contents", "");
+            }
+            k += 1;
+        }
+        let r = self.compute();
+        if r["gear"].l().iter().any(|x| !status_ok(&x["status"])) && !before["gear"].l().is_empty() {
+            let r0 = rules::compute(&before);
+            if r["gear"].l().iter().filter(|x| !status_ok(&x["status"])).count() > r0["gear"].l().iter().filter(|x| !status_ok(&x["status"])).count() { self.ch = before; return; }
+        }
+        self.notes.push(format!("Natural eyes kept: {host} left out (the eye mods are implants of their own)"));
+    }
     /// the extra ware pool: the archetype's kinds of work first, then (with `any`) ware for anyone; each part shuffled
     fn ware_pool(&mut self, any: bool) -> Vec<&'static str> {
         let mut pool: Vec<&'static str> = vec![];
@@ -1345,14 +1455,7 @@ impl<'a> Gen<'a> {
         if any {
             let mut p = AUG_ANY.to_vec();
             self.rng.shuffle(&mut p);
-            for x in p {
-                let x = match x {
-                    "Cybereyes" => ["Cybereyes 1", "Cybereyes 2", "Cybereyes 3", "Cybereyes 4"][self.rng.below(4)],
-                    "Cyberears" => ["Cyberears 1", "Cyberears 2", "Cyberears 3"][self.rng.below(3)],
-                    _ => x,
-                };
-                if !pool.contains(&x) { pool.push(x); }
-            }
+            for x in p { if !pool.contains(&x) { pool.push(x); } }
         }
         pool
     }

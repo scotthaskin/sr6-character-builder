@@ -4279,3 +4279,44 @@ fn generate_ware_grades_variety_and_leftover() {
     assert!(lefts[lefts.len() / 2] <= 1000.0, "median left {}", lefts[lefts.len() / 2]);
     assert!(lefts.iter().all(|x| *x >= 0.0 && *x <= 5000.0), "{lefts:?}");
 }
+
+#[test]
+fn generate_eyes_make_sense() {
+    // user's request, Dec 2026: cybereyes only when worth it: holding the mods for the natural vision they replace (elf / ork low-light,
+    // dwarf / troll thermographic) and at least two mods, one beyond that; no implant copying natural vision; cybereyes not a given
+    setup();
+    let base = rules::new_character();
+    let arches = super::gen::archetypes();
+    let (mut n, mut eyes) = (0, 0);
+    for aug in ["Normal", "Heavy", "Maximize"] {
+        for ai in 0..arches.len() {
+            for seed in 1..=2u64 {
+                let mut o = super::gen::default_opts(); o.set("arch", ai as i64); o.set("aug", aug);
+                let out = super::gen::generate(&base, &o, seed);
+                let who = format!("{aug} {} seed {seed} ({})", arches[ai]["name"].py(), out.ch["metatype"].py());
+                assert!(out.problems.is_empty(), "{who}: {:?}", out.problems);
+                let racial = rules::data().metatype[out.ch["metatype"].s()]["racial"].py().to_lowercase();
+                let mut nat = vec![];
+                if racial.contains("low-light") { nat.push("Low-light vision (eye)"); }
+                if racial.contains("thermographic") { nat.push("Thermographic vision (eye)"); }
+                let g = out.ch["gear"].l();
+                n += 1;
+                match g.iter().find(|x| x["name"].s().starts_with("Cybereyes")) {
+                    Some(h) => {
+                        eyes += 1;
+                        let host = h["name"].py();
+                        let fitted: Vec<String> = g.iter().filter(|x| x["contents"].py() == host && rules::is_accessory(x)).map(|x| x["name"].py()).collect();
+                        for m in &nat { assert!(fitted.iter().any(|f| f == m), "{who}: {host} without {m}: {fitted:?}"); }
+                        assert!(fitted.len() >= 2 && fitted.iter().any(|f| !nat.contains(&f.as_str())), "{who}: {host} with {fitted:?}");
+                    }
+                    None => {
+                        for m in &nat { assert!(!g.iter().any(|x| x["name"].s() == *m), "{who}: {m} copies natural vision"); }
+                    }
+                }
+                if racial.contains("low-light") { assert!(!g.iter().any(|x| x["name"].s() == "Cat's eyes"), "{who}: Cat's eyes copy natural low-light"); }
+            }
+        }
+    }
+    println!("cybereyes on {eyes} of {n}");
+    assert!(eyes * 3 < n, "cybereyes on {eyes} of {n}");
+}
