@@ -373,6 +373,20 @@ pub(crate) fn attributes(app: &mut App, ui: &mut Ui) {
             ui.end_row();
         }
     });
+    if career {
+        // burning Edge (Core p.48): a last-ditch act to survive costs a point of Edge for good, even the last one; bought back with Karma
+        let edge = r["career"]["attrs"]["Edge"]["current"].int();
+        ui.horizontal(|ui| {
+            if ui.button_e(edge >= 1, "Burn a point of Edge…").tip("Core p.48: in a last-ditch act to stay alive you lose a point of Edge for good \
+                (even your last), and all the Edge points you hold. Adds a Burn Edge line to the Karma log (no Karma); buy it back later by raising Edge (5 × the new rating).").clicked() {
+                app.dialogs.push(Dlg::Ask { title: "Burn Edge".into(),
+                    text: format!("Burn a point of Edge? Your Edge goes from {edge} to {} for good (Core p.48); buying it back costs 5 × the new rating in Karma \
+                                   ({} Karma for {edge} again). Edit > Undo can take it back until you save.", edge - 1, 5 * edge),
+                    buttons: vec![("Burn Edge".into(), Act::BurnEdge), ("Cancel".into(), Act::Nothing)] });
+            }
+            if edge == 0 { ui.hint("Edge 0: raise it in its Rating box to buy it back (5 Karma for 1)."); }
+        });
+    }
     if !career { ui.grid(false, |ui| {
         if !lpm {
         ui.label("Adjustment points used / available:"); ui.label(format!("{} / {}", num(&r["adj_used"]), num(&r["adj_avail"]))); ui.status(chk(&r, 1)); ui.end_row();
@@ -2913,7 +2927,7 @@ fn is_page_spend(row: &V, karma: bool) -> bool {
 fn spend_page(row: &V) -> String {
     if row["from_page"].truthy() { return row["from_page"].py(); }
     match row["type"].s() {
-        "Attribute" => "Attributes", "Active skill" | "Knowledge skill" | "Specialization" | "Expertise" => "Skills",
+        "Attribute" | "Burn Edge" => "Attributes", "Active skill" | "Knowledge skill" | "Specialization" | "Expertise" => "Skills",
         "Positive quality" | "Remove negative quality" => "Qualities", "Spell" | "Complex form" => "Magic",
         "Initiation" | "Submersion" | "Transhumanism" => "Advanced options", _ => "",
     }.into()
@@ -3007,6 +3021,13 @@ pub fn log_add(ch: &mut V, karma: Option<V>, nuyen: Option<V>) {
     let id = next_entry(ch);
     if let Some(mut e) = karma { e.set("entry", id); ch["career"]["karma_log"].push(e); }
     if let Some(mut e) = nuyen { e.set("entry", id); ch["career"]["nuyen_log"].push(e); }
+}
+
+/// burn a point of Edge (Core p.48): a Burn Edge row on the Karma log (no Karma; the rules lower Edge by 1)
+pub fn burn_edge(app: &mut App) {
+    log_add(&mut app.ch, Some(d! {"date" => "", "reason" => "Burned a point of Edge (Core p.48)", "earned" => "", "type" => "Burn Edge",
+        "what" => "Edge", "from" => "", "to" => "", "override" => ""}), None);
+    app.msg("Edge burned: a Burn Edge line is on the Karma log");
 }
 
 /// Work for the Man / the People (Missions Guide p.20), on both logs; the dialog is the confirmation

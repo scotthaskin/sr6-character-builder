@@ -4589,3 +4589,34 @@ fn contact_loyalty_up_to_twelve() {
     assert!(app.r["attrs"]["Charisma"]["rating"].int() < 9);
     assert_eq!(app.r["contacts"][0]["status"].s(), "Rating above Charisma");
 }
+
+#[test]
+fn burn_edge_and_buy_it_back() {
+    // Core p.48: burning Edge lowers it by 1 for good, even to 0; buying it back is 5 x the new rating
+    setup();
+    let mut app = App::new(None);
+    app.ch = rules::example_character();
+    app.ch["career"]["finished"] = V::Bool(true);
+    app.after_change();
+    let start = app.r["career"]["attrs"]["Edge"]["current"].int();
+    assert!(start >= 1);
+    let k0 = app.r["career"]["karma"]["available"].clone();
+    // burn every point: each a Burn Edge row costing nothing
+    for _ in 0..start { pages::burn_edge(&mut app); app.after_change(); }
+    assert_eq!(app.r["career"]["attrs"]["Edge"]["current"].int(), 0);
+    assert_eq!(app.r["career"]["karma"]["available"], k0);
+    // one more can't be burned
+    pages::burn_edge(&mut app); app.after_change();
+    assert_eq!(app.r["career"]["karma_rows"].l().last().unwrap()["status"].s(), "No Edge left to burn");
+    app.ch["career"]["karma_log"].lm().pop(); app.after_change();
+    // the button is greyed out at 0
+    app.page = 1;
+    let ui = app.page_pass(None);
+    assert!(ui.cells().iter().any(|c| c.text == "Burn a point of Edge…" && !c.enabled));
+    // buy it back: 0 -> 1 costs 5, 1 -> 2 another 10
+    app.ch["career"]["karma_log"].push(d! {"date" => "", "reason" => "", "earned" => "", "type" => "Attribute", "what" => "Edge", "from" => "", "to" => 2, "override" => ""});
+    app.after_change();
+    let row = app.r["career"]["karma_rows"].l().last().unwrap().clone();
+    assert_eq!((row["from"].int(), row["used"].int(), row["status"].s()), (0, 15, "OK"));
+    assert_eq!(app.r["career"]["attrs"]["Edge"]["current"].int(), 2);
+}

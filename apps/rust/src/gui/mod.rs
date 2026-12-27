@@ -94,6 +94,8 @@ pub enum Act {
     LockPurchases,
     /// the Generate Character page's choices back to their defaults (user's request, Dec 2026)
     ResetGenerator,
+    /// burn a point of Edge (Core p.48; user's request, Dec 2026): a Burn Edge row on the Karma log
+    BurnEdge,
     RemoveQuality(String, usize),
     GearRemove { i: usize, with_fitted: Option<bool> },
     FitRow { i: usize, host: usize, split: bool },
@@ -536,6 +538,7 @@ impl App {
             Act::AcceptSpend => self.accept_current(),
             Act::LockPurchases => self.lock_purchases(),
             Act::ResetGenerator => generate::reset(self),
+            Act::BurnEdge => pages::burn_edge(self),
             Act::GoMundane(via_priority) => pages::go_mundane(self, via_priority),
             Act::ChangeType(t) => pages::change_type(self, &t),
             Act::PutBack => { let acc = self.accepted.clone(); self.restore(&acc); self.msg("Change put back: nothing was spent"); }

@@ -3031,9 +3031,13 @@ fn career(ch: &V, r: &V) -> V {
     out.set("status", if !fin { "Still in character creation" } else if !r["legal"].truthy() { "Build isn't legal yet: fix the Build" } else { "In play" });
     let mut rows: Vec<V> = vec![];
     let klog = cr["karma_log"].l();
+    // Edge follows the log in order (user's request, Dec 2026): burning Edge (Core p.48) lowers it by 1, even to 0, and a later raise
+    // starts from there; so Edge's "from" and current value are the last accepted Edge row's "To" (else the creation rating)
+    let mut edge_run = aa["Edge"]["rating"].clone();
     for e in klog {
         let typ = opt_str(&e["type"]);
         let nm = opt_str(&e["what"]);
+        let edge_row = typ == "Burn Edge" || (typ == "Attribute" && nm == "Edge");
         let gtyp = ["Initiation", "Submersion", "Transhumanism"].contains(&typ.as_str());
         let created = match typ.as_str() {
             "Attribute" => if aa.has(&nm) { aa[nm.as_str()]["rating"].clone() } else { V::Int(0) },
@@ -3044,8 +3048,8 @@ fn career(ch: &V, r: &V) -> V {
         };
         let mut prior = V::Int(0);
         for p in &rows { if p["type"].s() == typ && (gtyp || (!nm.is_empty() && p["what"].s() == nm)) { prior = vmax(&prior, &p["to"]); } }
-        let frm = if !e["from"].blank() { n(&e["from"]) } else { vmax(&created, &prior) };
-        let to = n(&e["to"]);
+        let frm = if !e["from"].blank() { n(&e["from"]) } else if edge_row { edge_run.clone() } else { vmax(&created, &prior) };
+        let to = if typ == "Burn Edge" { &frm - &V::Int(1) } else { n(&e["to"]) };
         let auto = if typ.is_empty() { V::from("") } else {
             match typ.as_str() {
                 "Attribute" | "Active skill" => if to > frm { karma_ranks(&to, &frm) } else { V::Int(0) },
@@ -3073,6 +3077,7 @@ fn career(ch: &V, r: &V) -> V {
         let st: String = if !n(&e["earned"]).truthy() && typ.is_empty() { String::new() }
             else if !fin { "Finish creation first".into() }
             else if typ.is_empty() { "OK".into() }
+            else if typ == "Burn Edge" { if frm < 1 { "No Edge left to burn".into() } else { "OK".into() } }
             else if typ == "Attribute" && !aa.has(&nm) { "Pick an attribute".into() }
             else if typ == "Active skill" && !sk.has(&nm) { "Pick an active skill".into() }
             else if (typ == "Positive quality" || typ == "Remove negative quality") && !dt.quality.has(&nm) && ov.blank() { "Quality not found: use Cost override".into() }
@@ -3085,6 +3090,7 @@ fn career(ch: &V, r: &V) -> V {
             else if typ == "Active skill" && (nm == "Conjuring" || nm == "Enchanting") && mt == "Mystic Adept" && gm_on(ch, "alt_mystic_adept") { gm_msg("alt_ma") }
             else if typ == "Other" && ov.blank() { "Enter the cost in Cost override".into() }
             else { "OK".into() };
+        if edge_row && st == "OK" { edge_run = to.clone(); }
         rows.push(d! {"type" => typ.as_str(), "what" => nm.as_str(), "from" => frm, "to" => to, "auto" => auto, "used" => used, "status" => st, "earned" => n(&e["earned"])});
     }
     out.set("karma_rows", V::List(rows.clone()));
@@ -3121,7 +3127,7 @@ fn career(ch: &V, r: &V) -> V {
     };
     let mut cur_a = V::dict();
     for a in &dt.all_attrs {
-        let c = vmax(&aa[a.as_str()]["rating"], &raised("Attribute", Some(a)));
+        let c = if a == "Edge" { edge_run.clone() } else { vmax(&aa[a.as_str()]["rating"], &raised("Attribute", Some(a))) };
         cur_a.set(a, d! {"creation" => aa[a.as_str()]["rating"].clone(), "current" => c.clone(), "augmented" => &aa[a.as_str()]["augmented"] + &c - &aa[a.as_str()]["rating"]});
     }
     let mut cur_s = V::dict();

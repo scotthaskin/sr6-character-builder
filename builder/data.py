@@ -307,6 +307,9 @@ for r in [
     ("SCK Model 100", "SMG", "3P", "SA/BF", "10/10/7/—/—", "30(c)", 3, "L", 725),
     ("Uzi V", "SMG", "3P", "SA/BF/FA", "8/8/7/—/—", "24(c)", 2, "L", 455),
     ("Defiance T-250", "Shotgun", "4P", "SS/SA", "7/10/6/—/—", "5(m)", 2, "L", 330),
+    # Core p.255: also sold short-barreled (Concealability threshold 3, DV 3, AR 8/8/4/—/—); no price or Availability of its own: the
+    # normal version's (user's request, Dec 2026)
+    ("Defiance T-250 (short-barreled)", "Shotgun", "3P", "SS/SA", "8/8/4/—/—", "5(m)", 2, "L", 330),
     ("Mossberg CMDT", "Shotgun", "4P", "SA/BF", "4/11/7/—/—", "10(c)", 4, "L", 700),
     ("PJSS Model 55", "Shotgun", "4P", "SA/BF(short)", "3/12/8/—/—", "2(b)", 5, "L", 325),
     ("Remington Roomsweeper", "Shotgun", "5P", "SA", "9/8/4/—/—", "8(m)", 2, "L", 325),

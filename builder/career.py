@@ -3,7 +3,9 @@
 # ctx is build.py's globals (helpers, sheets and row constants).
 
 ADV_TYPES = ["Attribute", "Active skill", "Knowledge skill", "Specialization", "Expertise", "Positive quality",
-             "Remove negative quality", "Spell", "Complex form", "Initiation", "Submersion", "Transhumanism", "Other"]
+             "Remove negative quality", "Spell", "Complex form", "Initiation", "Submersion", "Transhumanism", "Burn Edge", "Other"]
+# Burn Edge (Core p.48; user's request, Dec 2026): costs nothing and lowers Edge by 1, even to 0; Edge follows the log in order:
+# hidden column N = Edge after each row (the last accepted Edge row's To, column M), the next Edge row's From
 LOG_N = 1000         # Karma log rows (Career - Karma Log tab)
 NUY_N = 1000         # nuyen log rows (Career - Nuyen Log tab)
 KQ, NQ = "'Career - Karma Log'", "'Career - Nuyen Log'"
@@ -72,7 +74,10 @@ def build(c):
         r, br = AT0 + i, ATT_ROWS[a]
         label(CR[f"A{r}"], a, True)
         fx(CR[f"B{r}"], f"=N(Build!$I${br})")
-        fx(CR[f"C{r}"], f"=MAX(B{r},{raised('Attribute', f'$A{r}')})", bold=True)
+        if a == "Edge":          # the Edge after the last log row (burning Edge lowers it)
+            fx(CR[f"C{r}"], f"={KQ}!$N${LL}", bold=True)
+        else:
+            fx(CR[f"C{r}"], f"=MAX(B{r},{raised('Attribute', f'$A{r}')})", bold=True)
         fx(CR[f"D{r}"], f"=N(Build!$L${br})+C{r}-B{r}")
     AT1 = AT0 + len(names) - 1
     SK0 = AT1 + 1
@@ -117,7 +122,7 @@ def build(c):
     KL[f"G{K0+1}"].comment = Comment("New rating for attributes, skills, initiation/submersion. For qualities: number of levels (blank = 1).", "Builder")
     KL[f"H{K0+1}"].comment = Comment("Core p.68-69: attributes and active skills 5 x each new rank; knowledge skill 3; specialization / expertise 5; "
                                      "positive quality 2 x cost; removing a negative quality 2 x its bonus; spell / complex form 5; "
-                                     "initiation / submersion / transhumanism 10 + each new grade. Other: put the cost in Cost override.", "Builder")
+                                     "initiation / submersion / transhumanism 10 + each new grade. Burn Edge (Core p.48): no cost, Edge 1 lower (even 0; buying it back is an Attribute row for Edge). Other: put the cost in Cost override.", "Builder")
     AN = f"Build!$A${ATT_ROWS[names[0]]}:$A${ATT_ROWS[names[-1]]}"
     AI = f"Build!$I${ATT_ROWS[names[0]]}:$I${ATT_ROWS[names[-1]]}"
     AE = f"Build!$E${ATT_ROWS[names[0]]}:$E${ATT_ROWS[names[-1]]}"     # attribute max (metatype + qualities)
@@ -136,8 +141,13 @@ def build(c):
         else:           # highest earlier "To" for the same thing (initiation / submersion have no name: match on type only)
             prior = (f'IF(OR({typ}="Initiation",{typ}="Submersion",{typ}="Transhumanism"),IFERROR(_xlfn.MAXIFS($G${LF}:G{r-1},$D${LF}:D{r-1},{typ}),0),'
                      f'IFERROR(_xlfn.MAXIFS($G${LF}:G{r-1},$D${LF}:D{r-1},{typ},$E${LF}:E{r-1},{nm}),0))')
-        fx(KL[f"L{r}"], f'=IF(F{r}<>"",N(F{r}),MAX({created},{prior}))')
+        edge_row = f'OR({typ}="Burn Edge",AND({typ}="Attribute",{nm}="Edge"))'
+        edge_prev = f"N(Build!$I${ATT_ROWS['Edge']})" if r == LF else f"N{r-1}"
+        fx(KL[f"L{r}"], f'=IF(F{r}<>"",N(F{r}),IF({edge_row},{edge_prev},MAX({created},{prior})))')
         KL[f"L{r}"].font = F(size=8, color="999999")
+        fx(KL[f"M{r}"], f'=IF({typ}="Burn Edge",L{r}-1,N(G{r}))')          # the row's To (a burn: one below From)
+        fx(KL[f"N{r}"], f'=IF(AND({edge_row},K{r}="OK"),M{r},{edge_prev})')          # Edge after this row
+        for col in "MN": KL[f"{col}{r}"].font = F(size=8, color="999999")
         Lr, Gr = f"L{r}", f"N(G{r})"
         tri = lambda x: f"{x}*({x}+1)/2"
         qk = f"IFERROR(INDEX({QC},MATCH({nm},{QA},0)),0)*MAX(1,{Gr})"
@@ -154,6 +164,7 @@ def build(c):
         fx(KL[f"H{r}"], auto)
         fx(KL[f"J{r}"], f'=IF(I{r}<>"",N(I{r}),N(H{r}))', bold=True)
         st = (f'=IF(AND(C{r}="",{typ}=""),"",IF(NOT(Career!{FIN}),"Finish creation first",IF({typ}="","OK",'
+              f'IF({typ}="Burn Edge",IF({Lr}<1,"No Edge left to burn","OK"),'
               f'IF(AND({typ}="Attribute",ISNA(MATCH({nm},{AN},0))),"Pick an attribute",'
               f'IF(AND({typ}="Active skill",ISNA(MATCH({nm},{SN},0))),"Pick an active skill",'
               f'IF(AND(OR({typ}="Positive quality",{typ}="Remove negative quality"),ISNA(MATCH({nm},{QA},0)),I{r}=""),"Quality not found: use Cost override",'
@@ -164,7 +175,7 @@ def build(c):
               f'IF(AND({typ}="Active skill",OR(AND({req}="MAG",ISNA(MATCH(Build!$B$9,{{"Full Magician","Aspected Magician","Mystic Adept"}},0))),'
               f'AND({req}="AST",ISNA(MATCH(Build!$B$9,{{"Full Magician","Aspected Magician","Mystic Adept","Adept"}},0)),NOT({ASTRAL_SE})),AND({req}="RES",Build!$B$9<>"Technomancer"))),"Needs magic / Resonance",'
               f'IF(AND({typ}="Active skill",OR({nm}="Conjuring",{nm}="Enchanting"),Build!$B$9="Mystic Adept",{GM_ON("alt_mystic_adept")}),"{c["ALT_MA_MSG"]}",'
-              f'IF(AND({typ}="Other",I{r}=""),"Enter the cost in Cost override","OK")))))))))))))')
+              f'IF(AND({typ}="Other",I{r}=""),"Enter the cost in Cost override","OK"))))))))))))))')
         fx(KL[f"K{r}"], st)
     dv_list(KL, f"D{LF}:D{LL}", '"' + ",".join(ADV_TYPES) + '"')     # Core p.69 advancement table order
     status_fmt(KL, f"K{LF}:K{LL}")

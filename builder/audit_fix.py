@@ -271,6 +271,7 @@ _AMMO_ITEMS, _AMMO_PAGES = _ammo()
 _AI_CODEMODS = {"Active Signal Filter": "0.1", "ECM Integration": "0.1", "Control Rig Integration": "0.8", "Smartlink Adapter": None}
 
 PAGES = {
+    "Defiance T-250 (short-barreled)": 255,          # Core p.255 (the description; the table on p.256 lists only the normal one)
     "Internal air tank": 287,          # Core p.287 (gear_pages.json had p.280, the hazmat suit's air tank)
     # cited pages that pointed at a contents page or an NPC stat block: page of the item's entry instead
     # Firing Squad: the AAS's entry is on p.49 and Mil-Spec Armor's (incl. the helmet) starts on p.47; p.55 is the summary table

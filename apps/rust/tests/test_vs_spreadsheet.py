@@ -226,8 +226,8 @@ def rand_char():
         ch["contacts"] += [{"name": f"L{i}", "role": "x", "connection": 1, "loyalty": 0} for i in range(rnd.randint(1, max(1, 8 - len(ch["contacts"]))))][:8 - len(ch["contacts"])]
     ch["shield_max"] = pick(["", "", "", 1, 2, 4])                       # shields counting toward DR (game master's ruling; blank = 3)
     for _ in range(rnd.randint(0, 6)):
-        t = pick(rules.ADV_TYPES + [""])
-        what = {"Attribute": pick(rules.ALL_ATTRS + ["Foo"]), "Active skill": pick([s["name"] for s in rules.SKILLS]),
+        t = pick(rules.ADV_TYPES + ["", "Burn Edge", "Burn Edge"])          # burning Edge (Core p.48), new in Dec 2026
+        what = {"Attribute": pick(rules.ALL_ATTRS + ["Foo", "Edge", "Edge"]), "Burn Edge": pick(["Edge", ""]), "Active skill": pick([s["name"] for s in rules.SKILLS]),
                 "Positive quality": pick(POSQ + ["Nope"]), "Remove negative quality": pick(NEGQ)}.get(t, "")
         cr["karma_log"].append({"date": "", "reason": "run", "earned": pick(["", 5, 10]), "type": t, "what": what,
                                 "from": pick(["", "", "", 2]), "to": pick(["", 2, 3, 4, 5, 7]), "override": pick(["", "", "", 4])})
