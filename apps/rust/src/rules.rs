@@ -486,6 +486,9 @@ pub fn dr_group(name: &str) -> Option<(String, String, i64)> {
 }
 /// what a quality needs ("magician" / "awakened" / "emerged" / "either"; build.py QUAL_NEEDS), "" if anyone may take it
 pub fn qual_needs(name: &str) -> String { let k = &data().data["qual_needs"][name]; if k.is_str() { k.py() } else { String::new() } }
+/// a metagenic quality (Companion p.118-130): only with a SURGE collective chosen
+pub fn is_metagenic(name: &str) -> bool { data().data["metagenic"].l().iter().any(|x| x.s() == name) }
+
 /// the status message when a quality needs magic / resonance the character (of this magic type) doesn't have
 pub fn qual_needs_unmet(name: &str, mtype: &str) -> Option<String> {
     let k = qual_needs(name);
@@ -2346,6 +2349,8 @@ pub fn compute(ch0: &V) -> V {
             else if nm.starts_with("Infected:") && gm_on(&ch, "banned_options") { gm_msg("banned") }
             // qualities only for magic users / technomancers (build.py QUAL_NEEDS)
             else if let Some(msg) = qual_needs_unmet(nm, &mtype) { msg }
+            // metagenic qualities (Companion p.118-130) only for a changeling: a SURGE collective chosen (build.py METAGENIC)
+            else if is_metagenic(nm) && ch["collective"].blank() { data().data["metagenic_msg"].py() }
             else if nm == "Fast Friend" && aa["Charisma"]["rating"] < 2 { "Needs Charisma 2 or more".into() }
             else if (nm == "Incompetent (Skill)" || nm == "Aptitude (Skill)") && !dt.skill.has(&det) { "Put a skill name in Detail".into() }
             else if nm == "Incompetent (Skill)" && ["Sorcery", "Conjuring", "Enchanting"].contains(&det.as_str()) && ["", "Mundane", "Technomancer"].contains(&mtype.as_str()) { "Needs a Magic rating for that skill".into() }

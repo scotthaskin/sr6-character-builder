@@ -65,7 +65,11 @@ Q_NOTE = {'Anti-Augmentation Bias': '6 Karma with the Sensitive System quality: 
 Q_SKIP_SRC = ('Wild Life', 'Missions Guide')   # Missions Guide: only Section 5 is used (CLAUDE.md)
 # qualities whose cost line the parser can't read: (name, type, karma, max, note, src, page, effect)
 Q_EXTRA = [('Brumeur', 'Positive', 12, 1, '6 Karma for Awakened characters: type 6 in Override Karma', 'Deus ex Arcana', 81,
-            'See Deus ex Arcana p.81.')]
+            'See Deus ex Arcana p.81.'),
+           # Companion p.123 (a Metagenic Morphism; the parser skips a name starting with a digit): 5 Karma, or 10 for the version
+           # without the drawbacks: level 2 here (user's request, Dec 2026)
+           ('360 Degree Sight', 'Positive', 5, 2, 'Level 1 (5 Karma): with the drawbacks; level 2 (10 Karma): without them', 'Companion', 123,
+            'See Companion p.123.')]
 INFECTED = {'Bandersnatch', 'Banshee', 'Chiron', 'Dzoo-Noo-Qua', 'Ghoul', 'Gnawer', 'Goblin', 'Grendel', 'Harvester', 'Jabbawock',
             'Lamia', 'Loup-Garou', 'Mutaqua', 'Nibiinaabe', 'Nosferatu', 'Vampire', 'Wendigo'}
 Q_DROP = re.compile(r'^(Improved (Body|Armor|Handling|Seating|Size|Acceleration|Speed Interval|Top Speed|Cargo Space)|Easily Modified|Own Qualities|'
@@ -773,6 +777,9 @@ def _gills(base, karma, usual, before, after):
     return [(f"{base} ({g.lower()} gills)", "Aquarian", karma, usual, before + [(f"Gills ({g})", "", "")] + after)
             for g in ("Air", "Freshwater", "Saltwater")]
 COLLECTIVES = [
+    # not every changeling fits a collective (Companion p.118, Random Selection): no qualities of its own, its metagenic
+    # qualities bought as usual (user's request, Dec 2026)
+    ("Random (no collective)", "Any", 0, "Any", []),
     ("Monolith", "Andean and Alpine", 15, "Human, ork, troll",
      [("Granite", "", ""), ("Magnetosense", "", ""), ("Thermographic Vision", "", ""), ("Stubby Arms", "", "")]),
     ("Raptor (feathers)", "Andean and Alpine", 15, "Elf, human",

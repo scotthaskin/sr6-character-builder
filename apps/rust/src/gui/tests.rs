@@ -4639,3 +4639,37 @@ fn edge_boosts_and_actions_on_the_actions_page() {
     let n = |c: i64| actions::EDGE_ACTIONS.iter().filter(|a| a.1 == c).count();
     assert_eq!((n(1), n(2), n(4), n(5)), (4, 4, 2, 2));
 }
+
+#[test]
+fn metagenic_qualities_need_a_surge_collective() {
+    // Companion p.118-130: metagenic qualities are for changelings only, so a SURGE collective must be chosen (user's request,
+    // Dec 2026); "Random (no collective)" (p.118) has no qualities or Karma of its own
+    setup();
+    let mut app = App::new(None);
+    let mut ch = rules::new_character();
+    ch.set("metatype", "Human");
+    let q = |n: &str| d!{"name" => n, "detail" => "", "level" => "", "override" => ""};
+    ch.set("positive", l![q("Celerity"), q("Ambidextrous")]);
+    ch.set("negative", l![q("Hairless")]);
+    app.ch = ch; app.after_change();
+    let st = |app: &App, k: &str, i: usize| app.r[k][i]["status"].py();
+    let msg = rules::data().data["metagenic_msg"].py();
+    assert_eq!(st(&app, "positive", 0), msg);
+    assert_eq!(st(&app, "negative", 0), msg);
+    assert_eq!(st(&app, "positive", 1), "OK", "an ordinary quality isn't affected");
+    assert!(rules::is_metagenic("360 Degree Sight") && !rules::is_metagenic("Low-Light Vision") && !rules::is_metagenic("Infected: Ghoul"));
+    let k0 = app.r["karma"]["remaining"].int();
+    let n0 = app.r["racial"].l().len();
+    app.ch.set("collective", "Random (no collective)"); app.after_change();
+    assert_eq!(st(&app, "positive", 0), "OK");
+    assert_eq!(st(&app, "negative", 0), "OK");
+    assert_eq!(app.r["karma"]["remaining"].int(), k0, "no Karma of its own");
+    assert_eq!(app.r["racial"].l().len(), n0, "no qualities of its own");
+    app.ch.set("collective", "Monolith"); app.after_change();
+    assert_eq!(st(&app, "positive", 0), "OK");
+    // 360 Degree Sight (p.123): 5 Karma, 10 for level 2
+    app.ch.set("positive", l![d!{"name" => "360 Degree Sight", "detail" => "", "level" => 2, "override" => ""}]); app.after_change();
+    assert_eq!((app.r["positive"][0]["status"].py(), app.r["positive"][0]["cost"].int()), ("OK".to_string(), 10));
+    app.page = 0;
+    let _ = shown(&mut app);
+}
