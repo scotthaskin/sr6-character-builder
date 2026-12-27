@@ -271,6 +271,7 @@ _AMMO_ITEMS, _AMMO_PAGES = _ammo()
 _AI_CODEMODS = {"Active Signal Filter": "0.1", "ECM Integration": "0.1", "Control Rig Integration": "0.8", "Smartlink Adapter": None}
 
 PAGES = {
+    "Internal air tank": 287,          # Core p.287 (gear_pages.json had p.280, the hazmat suit's air tank)
     # cited pages that pointed at a contents page or an NPC stat block: page of the item's entry instead
     # Firing Squad: the AAS's entry is on p.49 and Mil-Spec Armor's (incl. the helmet) starts on p.47; p.55 is the summary table
     # Core p.275-276: the vision / audio enhancements for worn gear; the cybereye flare compensation is in the cyberware table (p.285)
@@ -335,6 +336,8 @@ def apply(GEAR, pages):
             g = g[:8] + (500,) + g[9:19] + ("Blade, DV 4P, Attack Rating 10/—/—/—/—; uses the wild die",) + g[20:]
         if g[20] == "No Future" and g[0] == "Pitchfork":
             g = g[:19] + ("DV 3P, Close 10, Near 4, Medium —, Far —, Extreme —",) + g[20:]
+        if g[0] == "Internal air tank" and g[1] == "Cyberware":   # Core p.288 table: Rating 1-4 (the data had 1-6)
+            g = g[:4] + (4,) + g[5:]
         if g[0] == "Heavy weapon mount" and g[1] == "Vehicle Mod":   # Core p.295 table 5(I) (p.200's text says 6I; Double Clutch's Large Weapon Mount is 5(I))
             g = g[:5] + (5,) + g[6:]
         if g[0] == "Ergonomic Optimization":

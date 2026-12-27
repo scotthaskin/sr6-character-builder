@@ -1062,7 +1062,8 @@ pub(crate) fn contacts(app: &mut App, ui: &mut Ui) {
                 if ts != before { c.set("types", V::List(ts.into_iter().filter(|x| x.truthy()).collect())); }
             }
             int(ui, &mut c["connection"], 0, 12, false);
-            int(ui, &mut c["loyalty"], 0, if lpm { 8 } else { 6 }, false);
+            // 1-12 like Connection (Core p.51); at creation the rules check it against Charisma (p.67), under Life Path against 8
+            int(ui, &mut c["loyalty"], 0, 12, false);
             if !career {
                 if lpm {
                     let how = r["contacts"][i]["lp_how"].py();

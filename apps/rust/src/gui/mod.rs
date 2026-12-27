@@ -644,7 +644,7 @@ impl App {
                     ui.label("Role"); combo_edit(ui, "crole", &mut c["role"], &[vec![String::new()], pages::CONTACT_ROLES.iter().map(|x| x.to_string()).collect()].concat(), 300.0); ui.end_row();
                     ui.label("Connection"); int(ui, &mut c["connection"], 1, 12, false); ui.end_row();
                     let lpm = crate::lifepath::is_lp(&self.ch);
-                    ui.label("Loyalty"); int(ui, &mut c["loyalty"], 1, if lpm { 8 } else { 6 }, false); ui.end_row();
+                    ui.label("Loyalty"); int(ui, &mut c["loyalty"], 1, 12, false); ui.end_row();
                     if lpm {          // Life Path: the contact's types (Companion p.31)
                         let opts = [vec![String::new()], crate::lifepath::contact_types()].concat();
                         let mut ts: Vec<V> = c["types"].l().to_vec();

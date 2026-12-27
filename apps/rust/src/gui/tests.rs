@@ -4572,3 +4572,20 @@ fn combat_maneuvers_on_the_actions_page() {
     assert_eq!(actions::lower_threshold("2 (with cover), 3 (without)"), "1 (with cover), 1 (without) (was 2 (with cover), 3 (without))");
     assert_eq!(actions::lower_threshold("Special"), "Special");
 }
+
+#[test]
+fn contact_loyalty_up_to_twelve() {
+    // Loyalty runs 1-12 like Connection (Core p.51): the box allows it, the rules judge it (at creation: at most Charisma, p.67)
+    setup();
+    let mut app = App::new(None);
+    app.ch = rules::example_character();
+    app.ch["contacts"][0]["loyalty"] = V::Int(9);
+    app.after_change();
+    app.page = 4;
+    let ui = app.page_pass(None);
+    let boxes: Vec<i64> = ui.cells().iter().filter(|c| c.kind == ui::K_SPIN && c.num == 9).map(|c| c.hi).collect();
+    assert_eq!(boxes, vec![12]);
+    // above the example's Charisma: flagged at creation, not stopped by the box
+    assert!(app.r["attrs"]["Charisma"]["rating"].int() < 9);
+    assert_eq!(app.r["contacts"][0]["status"].s(), "Rating above Charisma");
+}
