@@ -30,10 +30,17 @@ NATIONALITIES = [
     ("Tír na nÓg", "English"), ("Tír Tairngire", "Sperethiel"), ("Trans-Polar Aleut Nation", "English"), ("Tsimshian Nation", "English"),
     ("UCAS", "English"), ("United Kingdom", "English"), ("Ute Nation", "English"), ("Wuhan", "Mandarin"), ("Canton Confederation", "Cantonese"),
 ]
-# Growing Up's area (user's request, Dec 2026): suggestions only, sprawls and regions a runner may have grown up in (our choice)
-HOME_AREAS = ["Atlanta", "Bangkok", "Berlin", "Boston", "Cairo", "Chicago", "Denver", "Detroit", "Hamburg", "Hong Kong", "Johannesburg",
-              "Lagos", "London", "Los Angeles", "Manhattan", "Mexico City", "Moscow", "Mumbai", "New Orleans", "Paris", "Rio de Janeiro",
-              "San Francisco", "Seattle", "Shanghai", "Singapore", "Sydney", "Tokyo", "Toronto", "Vladivostok", "Washington FDC"]
+# Growing Up's area (user's request, Dec 2026): suggestions only, sprawls and regions a runner may have grown up in, each with the nation
+# it lies in (shown beside it, user's request Dec 2026; our reading of the setting around 2080)
+HOME_AREAS = [
+    ("Atlanta", "Confederation of American States"), ("Bangkok", "Thailand"), ("Berlin", "Allied German States"), ("Boston", "UCAS"),
+    ("Cairo", "Egypt"), ("Chicago", "UCAS"), ("Denver", "Front Range Free Zone"), ("Detroit", "UCAS"), ("Hamburg", "Allied German States"),
+    ("Hong Kong", "Hong Kong Free Enterprise Enclave"), ("Johannesburg", "Azania"), ("Lagos", "Nigeria"), ("London", "United Kingdom"),
+    ("Los Angeles", "California Free State"), ("Manhattan", "UCAS"), ("Mexico City", "Aztlan"), ("Moscow", "Russia"), ("Mumbai", "India"),
+    ("New Orleans", "Caribbean League"), ("Paris", "France"), ("Rio de Janeiro", "Amazonia"), ("San Francisco", "California Free State"),
+    ("Seattle", "UCAS"), ("Shanghai", "China"), ("Singapore", "Singapore"), ("Sydney", "Australia"), ("Tokyo", "Japanese Imperial State"),
+    ("Toronto", "UCAS"), ("Vladivostok", "Russia"), ("Washington FDC", "UCAS"),
+]
 
 LIFE_MODULES = [
     {"name": "Academy Training", "kind": "choice", "req": "", "page": 33, "choose": [[1, 1, ["Agility", "Body", "Reaction"]], [1, 1, ["Intuition", "Strength", "Willpower"]], [1, 1, ["Athletics", "Close Combat", "Piloting"]], [1, 1, ["Exotic Weapons", "Firearms", "Perception"]]], "nuyen": 0, "cp": 2, "ctypes": ["Corporate", "Government"], "know": 1, "ksugg": ["Law Enforcement Corps", "Security Systems", "Small Unit Tactics"]},

@@ -42,6 +42,10 @@ pub const SHOWN_PAGES: usize = 18;          // pages listed (all but the Generat
 pub const GENERATE_PAGE: usize = 18;
 /// the Magic & Resonance page (index in PAGES); not shown for a Mundane (user's request, Dec 2026)
 pub const MAGIC_PAGE: usize = 5;
+/// the Qualities page (the Life Path page links to it)
+pub const QUALITIES_PAGE: usize = 3;
+/// the Contacts page (the Life Path page links to it)
+pub const CONTACTS_PAGE: usize = 4;
 pub const PAGES: [&str; 19] = ["Identity & Priorities", "Attributes", "Skills", "Qualities", "Contacts", "Magic & Resonance",
                                "Gear", "Advanced Options", "Summary & Validation", "Career", "Matrix", "Condition", "Character Sheet", "Martial Arts", "Lifestyle",
                                "Transhumanism", "Actions", "Life Path", "Generate Character"];

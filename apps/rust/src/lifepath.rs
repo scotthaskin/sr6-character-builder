@@ -27,7 +27,8 @@ pub fn growing_skills() -> Vec<String> { lp_data()["growing_skills"].l().iter().
 /// Born This Way's nationality suggestions: (nation, its main language)
 pub fn nationalities() -> Vec<(String, String)> { lp_data()["nationalities"].l().iter().map(|x| (x[0].py(), x[1].py())).collect() }
 /// Growing Up's area suggestions
-pub fn home_areas() -> Vec<String> { lp_data()["home_areas"].l().iter().map(|x| x.py()).collect() }
+/// (area, the nation it lies in); an older data file with plain names gives a blank nation
+pub fn home_areas() -> Vec<(String, String)> { lp_data()["home_areas"].l().iter().map(|x| if x.is_list() { (x[0].py(), x[1].py()) } else { (x.py(), String::new()) }).collect() }
 pub fn adult_count() -> usize { lp_data()["adult_modules"].int().max(1) as usize }
 
 fn magician(t: &str) -> bool { matches!(t, "Full Magician" | "Aspected Magician" | "Mystic Adept") }
@@ -155,15 +156,18 @@ pub fn lifepath(ch: &V) -> V {
     }
     sources.push(d! {"module" => "Coming of Age", "points" => lp_data()["coming_contact"].clone(), "types" => crate::l!["Any"], "event" => false,
                      "only" => lp["coming_contact"].clone()});
-    // the opening modules' qualities: one or two each, one positive and one negative if two (p.32)
+    // the opening modules' qualities (p.32): Born This Way one or two, one positive and one negative if two; Growing Up none, one or
+    // two ("may also choose"), one of each if two; Coming of Age one or two, positive or negative (no pairing rule there: our reading)
     let pos_names: Vec<String> = ch["positive"].l().iter().map(|q| q["name"].py()).collect();
     let neg_names: Vec<String> = ch["negative"].l().iter().map(|q| q["name"].py()).collect();
     let kind_of = |q: &str| -> &str { if pos_names.iter().any(|x| x == q) { "pos" } else if neg_names.iter().any(|x| x == q) { "neg" } else { "" } };
     for (key, label) in [("born_q", "Born This Way"), ("grow_q", "Growing Up"), ("coming_q", "Coming of Age")] {
         let qs: Vec<String> = lp[key].l().iter().map(|x| x.py()).filter(|x| !x.is_empty()).collect();
-        if qs.is_empty() { problems.push(format!("{label}: choose one or two qualities (add them on the Qualities page)")); }
+        let pair = key != "coming_q";
+        if qs.is_empty() { if key != "grow_q" { problems.push(format!("{label}: choose one or two qualities (add them on the Qualities page)")); } }
         else if qs.iter().any(|q| kind_of(q).is_empty()) { problems.push(format!("{label}: a quality that isn't on the Qualities page")); }
-        else if qs.len() > 2 || (qs.len() == 2 && kind_of(&qs[0]) == kind_of(&qs[1])) { problems.push(format!("{label}: two qualities must be one positive and one negative")); }
+        else if qs.len() > 2 { problems.push(format!("{label}: at most two qualities")); }
+        else if pair && qs.len() == 2 && kind_of(&qs[0]) == kind_of(&qs[1]) { problems.push(format!("{label}: two qualities must be one positive and one negative")); }
     }
     // the adult modules (p.32): exactly eight, one may be taken twice
     let mods = lp["modules"].l();

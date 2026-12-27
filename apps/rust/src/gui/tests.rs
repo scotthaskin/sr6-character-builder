@@ -3670,8 +3670,8 @@ fn life_path_opening_suggestions() {
     app.page = LIFEPATH_PAGE;
     let ui = shown(&mut app);
     let nat = ui.cells().into_iter().find(|c| c.kind == ui::K_COMBO && c.opts.iter().any(|o| o == "UCAS (English)")).cloned().expect("nationality suggestions");
-    assert!(ui.cells().iter().any(|c| c.kind == ui::K_COMBO && c.opts.iter().any(|o| o == "Seattle")), "area suggestions");
-    assert!(ui.cells().iter().any(|c| c.text.starts_with("Choose from the qualities on the Qualities page")));
+    assert!(ui.cells().iter().any(|c| c.kind == ui::K_COMBO && c.opts.iter().any(|o| o == "Seattle (UCAS)")), "area suggestions with their nation");
+    assert!(ui.cells().iter().any(|c| c.text.contains("Choose from the qualities on the Qualities page")));
     assert!(ui.cells().iter().any(|c| c.text.starts_with("Choose one of your contacts (create them on the Contacts page)")));
     // a suggestion keeps the nation's name; the button adds its language as the native language
     app.event(Ev::Edit(nat.id, "Tír Tairngire (Sperethiel)".into())); app.view();
@@ -3680,7 +3680,11 @@ fn life_path_opening_suggestions() {
     assert!(app.ch["knowledge"].l().iter().any(|k| k["name"].s() == "Sperethiel" && k["type"].s() == "Native Language"));
     // typed text is kept as typed; the area's knowledge skill is added by its button
     let ui = shown(&mut app);
-    let area = ui.cells().into_iter().find(|c| c.kind == ui::K_COMBO && c.opts.iter().any(|o| o == "Seattle")).cloned().unwrap();
+    let area = ui.cells().into_iter().find(|c| c.kind == ui::K_COMBO && c.opts.iter().any(|o| o == "Seattle (UCAS)")).cloned().unwrap();
+    // a suggestion keeps the area's name, its nation shown beside it
+    app.event(Ev::Edit(area.id, "Seattle (UCAS)".into())); app.view();
+    assert_eq!(app.ch["lifepath"]["grow_area"].s(), "Seattle");
+    assert!(shown(&mut app).cells().iter().any(|c| c.text == "in UCAS"));
     app.event(Ev::Edit(area.id, "Redmond Barrens".into())); app.view();
     click(&mut app, "Add Redmond Barrens Knowledge");
     assert!(app.ch["knowledge"].l().iter().any(|k| k["name"].s() == "Redmond Barrens Knowledge" && k["type"].s() == "Knowledge"));
@@ -3688,7 +3692,7 @@ fn life_path_opening_suggestions() {
     app.ch["positive"] = V::list(); app.ch["negative"] = V::list(); app.ch["contacts"] = V::list();
     app.after_change();
     let ui = shown(&mut app);
-    assert!(ui.cells().iter().any(|c| c.text.starts_with("Add the qualities on the Qualities page first")));
+    assert!(ui.cells().iter().any(|c| c.text.contains("Add the qualities on the Qualities page first")));
     assert!(ui.cells().iter().any(|c| c.text.starts_with("Create the contact on the Contacts page first")));
 }
 
@@ -4319,4 +4323,78 @@ fn generate_eyes_make_sense() {
     }
     println!("cybereyes on {eyes} of {n}");
     assert!(eyes * 3 < n, "cybereyes on {eyes} of {n}");
+}
+
+#[test]
+fn life_path_quality_counts() {
+    // user's request, Dec 2026: a button to the Qualities page beside every quality choice, and how many qualities each module takes,
+    // with "none" made clear (Sixth World Companion p.32: Born This Way 1-2, Growing Up none-2, Coming of Age 1-2)
+    setup();
+    let mut app = App::new(None);
+    app.ch = life_path_example();
+    app.after_change();
+    app.page = LIFEPATH_PAGE;
+    let ui = shown(&mut app);
+    let texts: Vec<String> = ui.cells().iter().map(|c| c.text.clone()).collect();
+    assert!(texts.iter().filter(|t| *t == "Qualities page…").count() >= 4, "summary + three opening modules");
+    assert!(texts.iter().any(|t| t.starts_with("Take 1 or 2 (not none). Two = one positive and one negative.")), "Born This Way");
+    assert!(texts.iter().any(|t| t.starts_with("Optional: none, 1 or 2.")), "Growing Up");
+    assert!(texts.iter().any(|t| t.starts_with("Take 1 or 2 (not none), positive or negative.")), "Coming of Age");
+    assert!(texts.iter().any(|t| t.starts_with("Qualities: 3 positive, 2 negative (5 of at most 6")), "{texts:?}");
+    // a quality chosen in one slot isn't offered in the others (user's request, Dec 2026): Toughness (Born This Way), Uneducated
+    // (Growing Up) and Muscles (Coming of Age) never share a list; High Pain Tolerance, not chosen, is offered
+    // (every quality of the example is chosen somewhere, so each list offers only its own choice)
+    let quals = ["Toughness", "Uneducated", "Muscles", "High Pain Tolerance", "Bounty"];
+    let lists: Vec<Vec<String>> = ui.cells().iter().filter(|c| c.kind == ui::K_COMBO && c.opts.iter().any(|o| quals.contains(&o.as_str()))).map(|c| c.opts.to_vec()).collect();
+    assert!(lists.len() >= 4, "the quality dropdowns: {}", lists.len());
+    for l in &lists { assert!(quals.iter().filter(|q| l.iter().any(|o| o == *q)).count() <= 1, "{l:?}"); }
+    assert!(lists.iter().any(|l| l.iter().any(|o| o == "Toughness")), "its own slot keeps it");
+    // the Growing Up skills likewise: Athletics is offered only in its own dropdown
+    let grow: Vec<Vec<String>> = ui.cells().iter().filter(|c| c.kind == ui::K_COMBO && c.opts.len() >= 6 && c.opts.len() < 12 && c.opts.iter().any(|o| o == "Influence") && c.opts.iter().any(|o| o == "Electronics")).map(|c| c.opts.to_vec()).collect();
+    assert_eq!(grow.len(), 4, "the Growing Up skill dropdowns");
+    assert_eq!(grow.iter().filter(|l| l.iter().any(|o| o == "Athletics")).count(), 1, "{grow:?}");
+    assert!(texts.iter().filter(|t| *t == "Contacts page…").count() >= 2, "beside the contact points and the Coming of Age contact");
+    click(&mut app, "Qualities page…");
+    assert_eq!(app.page, QUALITIES_PAGE);
+    app.page = LIFEPATH_PAGE;
+    click(&mut app, "Contacts page…");
+    assert_eq!(app.page, CONTACTS_PAGE);
+    let probs = |app: &App| -> Vec<String> { app.r["lifepath"]["problems"].l().iter().map(|p| p.py()).collect() };
+    // Growing Up may have none; Born This Way and Coming of Age may not
+    app.ch["lifepath"].set("grow_q", l![]);
+    app.after_change();
+    assert!(!probs(&app).iter().any(|p| p.starts_with("Growing Up")), "{:?}", probs(&app));
+    app.ch["lifepath"].set("born_q", l![]);
+    app.ch["lifepath"].set("coming_q", l![]);
+    app.after_change();
+    assert!(probs(&app).iter().any(|p| p.starts_with("Born This Way: choose")) && probs(&app).iter().any(|p| p.starts_with("Coming of Age: choose")));
+    // Coming of Age may take two of one kind; Born This Way may not
+    app.ch["lifepath"].set("coming_q", l!["Muscles", "High Pain Tolerance"]);
+    app.ch["lifepath"].set("born_q", l!["Toughness", "Muscles"]);
+    app.after_change();
+    assert!(!probs(&app).iter().any(|p| p.starts_with("Coming of Age")), "{:?}", probs(&app));
+    assert!(probs(&app).iter().any(|p| p.starts_with("Born This Way: two qualities must be one positive and one negative")));
+}
+
+#[test]
+fn life_module_picker_by_what_it_gives() {
+    // user's request, Dec 2026: the Add module picker sorts by a chosen attribute or skill: modules giving it first, the most first
+    setup();
+    let mut app = App::new(None);
+    app.ch = life_path_example();
+    app.ch["lifepath"]["modules"].lm().pop();
+    app.after_change();
+    app.page = LIFEPATH_PAGE;
+    click(&mut app, "Add module…");
+    let ui = shown(&mut app);
+    let by = ui.cells().into_iter().find(|c| c.kind == ui::K_COMBO && c.opts.iter().any(|o| o == "Any") && c.opts.iter().any(|o| o == "Cracking")).cloned().expect("the Modules that give dropdown");
+    app.event(Ev::Edit(by.id, "Cracking".into())); app.view();
+    let ui = shown(&mut app);
+    let gives = |nm: &str| -> bool { rules::data().data["lifepath"]["modules"].l().iter().find(|m| m["name"].s() == nm)
+        .map(|m| m["choose"].l().iter().any(|c| c[2].l().iter().any(|o| o.s() == "Cracking" || o.s() == "*skill"))).unwrap_or(false) };
+    let names: Vec<String> = ui.lists[1].iter().map(|r| r.cols[0].clone()).collect();
+    let k = names.iter().position(|n| !gives(n)).unwrap();
+    assert!(k >= 3, "several modules give Cracking: {:?}", &names[..k]);
+    assert!(names[k..].iter().all(|n| !gives(n)), "the givers come first: {names:?}");
+    assert!(ui.cells().iter().any(|c| c.text.contains(&format!("give Cracking"))));
 }

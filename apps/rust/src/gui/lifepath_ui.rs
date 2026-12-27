@@ -25,6 +25,39 @@ fn pick(ui: &mut Ui, v: &mut V, opts: &[String], width: f32) -> bool {
     if let Some(x) = ui.dropdown(&cur, Rc::new(items), width, false) { *v = V::Str(x); true } else { false }
 }
 
+/// a button to the Qualities page, where qualities are bought (user's request, Dec 2026)
+fn qualities_button(app: &mut App, ui: &mut Ui) {
+    if ui.button("Qualities page…").tip("Open the Qualities page to add or remove qualities").clicked() { app.page = super::QUALITIES_PAGE; }
+}
+/// a button to the Contacts page, where contacts are made (user's request, Dec 2026)
+fn contacts_button(app: &mut App, ui: &mut Ui) {
+    if ui.button("Contacts page…").tip("Open the Contacts page to add contacts and spend the contact points").clicked() { app.page = super::CONTACTS_PAGE; }
+}
+
+/// how many qualities an opening module takes (Sixth World Companion p.32), said plainly so that "none" is clear
+fn quality_rule(key: &str) -> &'static str {
+    match key {
+        "born_q" => "Take 1 or 2 (not none). Two = one positive and one negative.",
+        "grow_q" => "Optional: none, 1 or 2. Two = one positive and one negative.",
+        _ => "Take 1 or 2 (not none), positive or negative.",
+    }
+}
+
+/// every quality named in a Life Path slot: (slot key, its index, the name); the adult modules' as ("module", i)
+fn chosen_qualities(app: &App) -> Vec<(String, usize, String)> {
+    let lp = &app.ch["lifepath"];
+    let mut v = vec![];
+    for key in ["born_q", "grow_q", "coming_q"] {
+        for (k, q) in lp[key].l().iter().enumerate() { if q.truthy() { v.push((key.to_string(), k, q.py())); } }
+    }
+    for (i, m) in lp["modules"].l().iter().enumerate() { if m["quality"].truthy() { v.push(("module".to_string(), i, m["quality"].py())); } }
+    v
+}
+/// the qualities one slot may offer: those not chosen in any other slot (user's request, Dec 2026), its own choice kept
+fn offer(qs: &[String], chosen: &[(String, usize, String)], key: &str, k: usize) -> Vec<String> {
+    qs.iter().filter(|q| !chosen.iter().any(|(ck, ci, cq)| cq == *q && !(ck == key && *ci == k))).cloned().collect()
+}
+
 /// one or two qualities of an opening module (from the character's qualities)
 fn quality_slots(app: &mut App, ui: &mut Ui, key: &str) {
     let mut qs: Vec<String> = app.ch["positive"].l().iter().chain(app.ch["negative"].l().iter()).map(|q| q["name"].py()).filter(|x| !x.is_empty()).collect();
@@ -34,11 +67,13 @@ fn quality_slots(app: &mut App, ui: &mut Ui, key: &str) {
     while new.len() < 2 { new.push(V::from("")); }
     ui.horizontal(|ui| {
         ui.label("Qualities");
-        for k in 0..2 { pick(ui, &mut new[k], &qs, 220.0); }
-        // the qualities are bought on the Qualities page; here they're only named (user's request, Dec 2026)
-        ui.hint(if qs.is_empty() { "Add the qualities on the Qualities page first, then choose them here." }
-                else { "Choose from the qualities on the Qualities page (add them there first)." });
+        let chosen = chosen_qualities(app);
+        for k in 0..2 { pick(ui, &mut new[k], &offer(&qs, &chosen, key, k), 220.0); }
+        qualities_button(app, ui);
     });
+    // the qualities are bought on the Qualities page; here they're only named (user's request, Dec 2026)
+    ui.hint(&format!("{} {}", quality_rule(key), if qs.is_empty() { "Add the qualities on the Qualities page first, then choose them here." }
+            else { "Choose from the qualities on the Qualities page (add them there first)." }));
     let new: Vec<V> = new.into_iter().filter(|x| x.truthy()).collect();
     if new != cur { app.ch["lifepath"].set(key, V::List(new)); }
 }
@@ -56,6 +91,16 @@ pub fn page(app: &mut App, ui: &mut Ui) {
              the first skills and the best attribute; then choose eight adult modules (one may be taken twice). The modules give the \
              starting attributes and skills, the nuyen, the knowledge skills and the contact points; afterwards spend the 50 Karma \
              on the other pages as usual. Qualities: add them on the Qualities page, then name here the module they came from.");
+    // how many qualities (p.31-32), so that taking none is clear (user's request, Dec 2026)
+    {
+        let (np, nn) = (r["positive"].l().iter().filter(|q| !q["in_play"].truthy()).count(), r["negative"].l().iter().filter(|q| !q["in_play"].truthy()).count());
+        ui.horizontal(|ui| {
+            ui.label(format!("Qualities: {np} positive, {nn} negative ({} of at most 6; net bonus Karma at most 20)", np + nn));
+            qualities_button(app, ui);
+        });
+        ui.hint("Born This Way: 1 or 2. Growing Up: none, 1 or 2. Coming of Age: 1 or 2. Events: each says whether it must or may give one. \
+                 Two in Born This Way or Growing Up are one positive and one negative. Every quality counts toward the six, racial ones aside.");
+    }
     if career { ui.hint("Creation is finished: the life path is a record now."); }
     ui.enabled(!career, |ui| {
         let st = lr["status"].py();
@@ -63,8 +108,11 @@ pub fn page(app: &mut App, ui: &mut Ui) {
         let probs: Vec<String> = lr["problems"].l().iter().map(|p| p.py()).collect();
         if probs.len() > 1 { ui.muted(format!("{} more: {}", probs.len() - 1, probs[1..].join(" · "))); }
         let supply = r["lp_contact_supply"].int();
-        ui.label(format!("From the modules: {} · knowledge picks {} · contact points {} ({} unspent) · contact Karma {}",
-                         money(&lr["nuyen"]), num(&lr["know"]), supply, r["lp_contact_unspent"].int(), num(&r["contact_karma"])));
+        ui.horizontal(|ui| {
+            ui.label(format!("From the modules: {} · knowledge picks {} · contact points {} ({} unspent) · contact Karma {}",
+                             money(&lr["nuyen"]), num(&lr["know"]), supply, r["lp_contact_unspent"].int(), num(&r["contact_karma"])));
+            contacts_button(app, ui);
+        });
 
         // ---------- Born This Way
         ui.group_t("Born This Way (p.32)", |ui| {
@@ -105,12 +153,30 @@ pub fn page(app: &mut App, ui: &mut Ui) {
             let mut cur: Vec<V> = app.ch["lifepath"]["grow_skills"].l().to_vec();
             while cur.len() < 4 { cur.push(V::from("")); }
             let before = cur.clone();
-            ui.horizontal(|ui| { ui.label("Skills"); for k in 0..4 { pick(ui, &mut cur[k], &gs, 150.0); } });
+            // a skill chosen in one dropdown isn't offered in the others (they're four different skills)
+            ui.horizontal(|ui| {
+                ui.label("Skills");
+                for k in 0..4 {
+                    let opts: Vec<String> = gs.iter().filter(|s| !(0..4).any(|j| j != k && cur[j].py() == **s)).cloned().collect();
+                    pick(ui, &mut cur[k], &opts, 150.0);
+                }
+            });
             if cur != before { app.ch["lifepath"].set("grow_skills", V::List(cur)); }
             // the area: suggestions or any text (user's request, Dec 2026); its Area Knowledge is a free knowledge skill on the Skills page
-            let areas = [vec![String::new()], lp::home_areas()].concat();
+            // each suggestion shows the nation it lies in, "Seattle (UCAS)"; the area's name is kept (user's request, Dec 2026)
+            let hs = lp::home_areas();
+            let label = |(a, n): &(String, String)| if n.is_empty() { a.clone() } else { format!("{a} ({n})") };
+            let areas: Vec<String> = [vec![String::new()], hs.iter().map(label).collect()].concat();
             ui.horizontal(|ui| {
-                ui.label("Grew up in"); combo_edit(ui, "lp_area", &mut app.ch["lifepath"]["grow_area"], &areas, 240.0);
+                ui.label("Grew up in");
+                let mut v = app.ch["lifepath"]["grow_area"].clone();
+                if combo_edit(ui, "lp_area", &mut v, &areas, 300.0) {
+                    let t = v.py();
+                    let nm = hs.iter().find(|h| label(h) == t).map(|h| h.0.clone()).unwrap_or(t);
+                    app.ch["lifepath"].set("grow_area", nm.as_str());
+                }
+                let cur = app.ch["lifepath"]["grow_area"].py();
+                if let Some((_, nat)) = hs.iter().find(|(a, n)| !n.is_empty() && a.eq_ignore_ascii_case(cur.trim())) { ui.muted(format!("in {nat}")); }
                 let area = app.ch["lifepath"]["grow_area"].py();
                 if !area.trim().is_empty() {
                     let kn = format!("{} Knowledge", area.trim());
@@ -146,6 +212,7 @@ pub fn page(app: &mut App, ui: &mut Ui) {
                 ui.horizontal(|ui| {
                     pick(ui, &mut app.ch["lifepath"]["coming_contact"], &contacts, 200.0);
                     ui.tip_last("The contact you've known the longest: add them on the Contacts page first");
+                    contacts_button(app, ui);
                     // the contact is made on the Contacts page; here it's only named (user's request, Dec 2026)
                     ui.hint(if contacts.is_empty() { "Create the contact on the Contacts page first, then choose them here." }
                             else { "Choose one of your contacts (create them on the Contacts page)." });
@@ -245,8 +312,14 @@ pub fn page(app: &mut App, ui: &mut Ui) {
                             let (must, want) = qual.split_once(':').unwrap_or(("may", "either"));
                             ui.label(format!("{} {} quality", if must == "must" { "Takes a" } else { "May take a" },
                                              match want { "neg" => "negative", "pos" => "positive", _ => "positive or negative" }));
-                            pick(ui, &mut app.ch["lifepath"]["modules"][i]["quality"], &qs, 220.0);
-                            ui.tip_last("Add the quality on the Qualities page, then name it here");
+                            ui.horizontal(|ui| {
+                                let opts = offer(&qs, &chosen_qualities(app), "module", i);
+                                pick(ui, &mut app.ch["lifepath"]["modules"][i]["quality"], &opts, 220.0);
+                                ui.tip_last(if must == "must" { "Required: add the quality on the Qualities page, then name it here" }
+                                            else { "Optional: leave it blank for none, or add the quality on the Qualities page and name it here" });
+                                qualities_button(app, ui);
+                                if must != "must" { ui.hint("optional: blank = none"); }
+                            });
                         }
                         ui.end_row();
                     }
@@ -265,11 +338,16 @@ pub fn page(app: &mut App, ui: &mut Ui) {
                         x.set("kind_l", if m["kind"].s() == "event" { "Event" } else { "Choice" });
                         x.set("gives", module_gives(m));
                         x.set("req_l", lp::req_label(m["req"].s()));
+                        x.set("_gives", module_gives_map(m));
                         x
                     }).collect();
+                    // "Modules that give:" an attribute or skill (user's request, Dec 2026)
+                    let mut by = vec!["Any".to_string()];
+                    by.extend(rules::data().all_attrs.iter().cloned());
+                    by.extend(skill_names());
                     rows.sort_by(|a, b| sort_key(&a["name"]).partial_cmp(&sort_key(&b["name"])).unwrap_or(std::cmp::Ordering::Equal));
                     app.dialogs.push(Dlg::Picker { picker: Picker { title: "Add life modules".into(), rows, multi: true, search: String::new(), selected: vec![], sort: None,
-                        custom: vec![], filter: Some(("kind_l".into(), strs(&["All", "Choice", "Event"]), 0)), detail: module_detail,
+                        custom: vec![], by: Some(("_gives".into(), by, 0)), filter: Some(("kind_l".into(), strs(&["All", "Choice", "Event"]), 0)), detail: module_detail,
                         columns: [("Module", "name"), ("Kind", "kind_l"), ("Only for", "req_l"), ("Gives", "gives"), ("Page", "page")]
                             .iter().map(|(a, b)| (a.to_string(), b.to_string())).collect() }, target: PickFor::LifeModules });
                 }
@@ -299,6 +377,29 @@ fn module_gives(m: &V) -> String {
     if n(&m["cp"]) > 0 { g.push(format!("{} contact pts", m["cp"].py())); }
     if n(&m["know"]) > 0 { g.push(format!("{} knowledge", m["know"].py())); }
     g.join("; ")
+}
+/// what a module may give, name -> the most of it (an attribute or skill in one of its choices; "any skill" / "any attribute" and
+/// the physical / mental groups count for each one they cover)
+fn module_gives_map(m: &V) -> V {
+    let mut d = V::dict();
+    let phys = ["Body", "Agility", "Reaction", "Strength"];
+    let ment = ["Willpower", "Logic", "Intuition", "Charisma"];
+    for c in m["choose"].l() {
+        let amt = c[1].int();
+        let mut names: Vec<String> = vec![];
+        for o in c[2].l() {
+            match o.s() {
+                "*skill" => names.extend(skill_names()),
+                "*attribute" => names.extend(phys.iter().chain(ment.iter()).map(|x| x.to_string())),
+                "*physical" => names.extend(phys.iter().map(|x| x.to_string())),
+                "*mental" => names.extend(ment.iter().map(|x| x.to_string())),
+                "NUYEN" | "*drain" => {}
+                x => names.push(if x == "Magic" || x == "Resonance" { "Magic/Resonance".to_string() } else { x.to_string() }),
+            }
+        }
+        for nm in names { let cur = if d[nm.as_str()].is_num() { d[nm.as_str()].int() } else { 0 }; if amt > cur { d.set(nm.as_str(), amt); } }
+    }
+    d
 }
 fn module_detail(m: &V) -> String {
     let mut h = format!("<h3>{}</h3><p>{} · Sixth World Companion p.{}</p>", m["name"].py(), m["kind_l"].py(), m["page"].py());

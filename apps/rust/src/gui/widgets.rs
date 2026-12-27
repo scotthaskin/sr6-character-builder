@@ -123,6 +123,9 @@ pub struct Picker {
     /// a switch between kinds of row (user's request, Dec 2026: knowledge skills / languages): the column it filters on, the choices
     /// (the first, "All", shows every row) and the one chosen
     pub filter: Option<(String, Vec<String>, usize)>,
+    /// rows that give something first (user's request, Dec 2026: life modules by an attribute or skill): the row key holding a dict
+    /// name -> how much, the choices (the first, "Any", sorts nothing) and the one chosen
+    pub by: Option<(String, Vec<String>, usize)>,
 }
 
 /// Sort key for a list cell: numbers (also "1,250¥", "12.5") by value before text, text in natural A-Z order
@@ -158,6 +161,13 @@ impl Picker {
             });
             if let Some(k) = pick { *cur = k; self.selected.clear(); }
         }
+        if let Some((_, opts, cur)) = &mut self.by {
+            ui.horizontal(|ui| {
+                ui.label("Modules that give:");
+                if let Some(v) = ui.dropdown(&opts[*cur], std::rc::Rc::new(opts.clone()), 220.0, false) { if let Some(k) = opts.iter().position(|o| *o == v) { *cur = k; } }
+                ui.hint("they come first, the most first; the rest follow");
+            });
+        }
         let flt = self.filter.as_ref().filter(|f| f.2 > 0).map(|f| (f.0.clone(), f.1[f.2].clone()));
         let words: Vec<String> = self.search.to_lowercase().split_whitespace().map(String::from).collect();
         let mut shown: Vec<usize> = (0..self.rows.len()).filter(|&i| {
@@ -172,7 +182,16 @@ impl Picker {
                 if desc { o.reverse() } else { o }
             });
         }
-        ui.label(format!("{} shown", shown.len()));
+        let mut giving = None;
+        if let Some((key, opts, cur)) = &self.by {
+            if *cur > 0 {
+                let what = &opts[*cur];
+                let amt = |i: usize| -> f64 { let v = &self.rows[i][key.as_str()][what.as_str()]; if v.is_num() { v.num() } else { -1.0 } };
+                shown.sort_by(|&a, &b| amt(b).partial_cmp(&amt(a)).unwrap_or(std::cmp::Ordering::Equal));          // stable: the order within stays
+                giving = Some((shown.iter().filter(|&&i| amt(i) >= 0.0).count(), what.clone()));
+            }
+        }
+        ui.label(match giving { Some((k, w)) => format!("{} shown, {k} give {w}", shown.len()), None => format!("{} shown", shown.len()) });
         let widths: Vec<f32> = self.columns.iter().enumerate().map(|(k, _)| if k == 0 { 300.0 } else { 110.0 }).collect();
         let rows: Vec<Row> = shown.iter().map(|&i| Row {
             cols: self.columns.iter().map(|(_, k)| { let v = &self.rows[i][k.as_str()]; if v.is_str() { v.py() } else { num(v) } }).collect(),
