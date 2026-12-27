@@ -52,6 +52,50 @@ pub const ACTIONS: [(&str, bool, char, i64, &str); 40] = [
 ];
 
 /// the actions ticked for the side panel (character field `common_actions`)
+/// Edge Boosts (Core p.46-47; user's request, Dec 2026): (name, cost, when, page, what it does), in our own words
+pub const EDGE_BOOSTS: [(&str, i64, &str, i64, &str); 14] = [
+    ("Reroll one die", 1, "After the roll", 46, "Reroll any one die, yours or the opponent's; the new result stands."),
+    ("+3 Initiative Score", 1, "Before or during combat", 46, "Raise your Initiative Score by 3, before the fight or to move up for the next Initiative Cycle."),
+    ("1-Edge Action", 1, "Before the roll", 46, "Use one of the 1-Edge Actions below."),
+    ("+1 to one die", 2, "After the roll", 46, "Add 1 to a single die: a 4 becomes a hit, or a 1 stops counting toward a glitch."),
+    ("Give an ally 1 Edge", 2, "Any time", 46, "Spend 2 of your Edge to give a teammate 1."),
+    ("Take 1 Edge from a foe", 2, "Any time", 46, "Spend 2 of your Edge to remove 1 from an opponent of your choice."),
+    ("2-Edge Action", 2, "Before the roll", 46, "Use one of the 2-Edge Actions below."),
+    ("Buy one automatic hit", 3, "Before the roll", 47, "Add one hit to whatever you roll (an extra hit, not an automatic success)."),
+    ("Heal 1 Stun box", 3, "Any time", 46, "Clear one box of your Stun Condition Monitor."),
+    ("Add Edge to the dice pool", 4, "Before the roll", 46, "Add your Edge rating to the pool, and 6s explode: each counts a hit and is rolled again (a 1 rolled that way doesn't count toward a glitch)."),
+    ("Heal 1 Physical box", 4, "Any time", 46, "Clear one box of your Physical Condition Monitor: the hit wasn't as bad as it looked."),
+    ("Reroll all failed dice", 4, "After the roll", 46, "Reroll every die that isn't a hit; not after a glitch or critical glitch."),
+    ("4-Edge Action", 4, "Before the roll", 46, "Use one of the 4-Edge Actions below."),
+    ("Opponent glitches on 1s and 2s", 5, "Before their roll", 46, "On the target's roll, 2s count toward a glitch as well as 1s."),
+];
+/// the 5-Edge boosts beyond the table's first: (name, cost, when, page, what it does)
+pub const EDGE_BOOSTS_5: [(&str, i64, &str, i64, &str); 2] = [
+    ("Special effect", 5, "Any time", 46, "Something lucky happens that tips the scene your way (burst pipes, sirens, a DocWagon crew): you and the game master decide what."),
+    ("5-Edge Action", 5, "Before the roll", 46, "Use one of the 5-Edge Actions below."),
+];
+/// Edge Actions (Core p.46-48): (name, cost, taken with, page, what it does), in our own words; no Major or Minor Action of their own, but
+/// chosen before the test of the action they go with
+pub const EDGE_ACTIONS: [(&str, i64, &str, i64, &str); 12] = [
+    ("Shank", 1, "Melee attack", 48, "With a blade, the Call a Shot penalty is only −2."),
+    ("Sudden Insight", 1, "Any", 48, "Use a skill you have no ranks in without the untrained penalty (not one that can't be used untrained)."),
+    ("Tactical Roll", 1, "Hit the Dirt", 48, "A melee attack this round takes no penalty from Prone or Hit the Dirt, and next round Close / Near attacks don't get the −2 against you for Prone."),
+    ("Tumble", 1, "Melee attack", 48, "If the damage is more than the target's Body, they're knocked Prone."),
+    ("Bring the Drama", 2, "Use Skill (Con)", 47, "A dramatic moment in the con: 200¥ from onlookers on a quick con, or 20% more from the mark on a long one."),
+    ("Fire from Cover", 2, "Ranged attack, in Cover IV", 47, "Attack from cover without spending the Minor Action."),
+    ("Knockout Blow", 2, "Melee attack", 47, "If the damage is more than the target's Willpower, their Stun monitor fills and they're out (nothing overflows to Physical)."),
+    ("Wrest", 2, "Block", 48, "After a successful Block, roll Close Combat + Agility against the attacker's Strength: equal knocks the weapon down, more takes it."),
+    ("Anticipation", 4, "Multiple ranged attacks", 46, "Double your whole dice pool before splitting it as evenly as you can between the targets."),
+    ("Big Speech", 4, "Use Skill (Influence)", 47, "Roll Influence + Charisma twice: the first roll's hits add dice to the second, which counts."),
+    ("Called Shot: Disarm", 5, "Any attack", 47, "A hit does no damage but knocks the target's weapon from their hands."),
+    ("Called Shot: Vitals", 5, "Any attack", 47, "A hit does 3 more damage (plus net hits as usual)."),
+];
+/// Burning Edge (Core p.48): (name, what it does), in our own words
+pub const BURN_USES: [(&str, &str); 2] = [
+    ("Smackdown", "The test you're about to make succeeds automatically with 4 net hits (it must be one you can attempt)."),
+    ("Not Dead Yet", "Something lets you survive a blow that would kill you; it doesn't get you out of the danger itself."),
+];
+
 /// Firing Squad's combat maneuvers (p.86-89; user's request, Dec 2026): (name, threshold, page, what it is, benefit), in our own words
 pub const MANEUVERS: [(&str, &str, i64, &str, &str); 11] = [
     ("Bounding Overwatch", "2 (with cover), 3 (without)", 87, "One member lays down fire, best with a full-auto weapon, while the others move up; then a second shooter covers them.",
@@ -270,6 +314,7 @@ pub fn page(app: &mut App, ui: &mut Ui) {
             }
         });
     }
+    edge(app, ui);
     maneuvers(app, ui);
     if chosen != before {
         // kept in the book's order (Major first), whatever order they were ticked in
@@ -322,4 +367,43 @@ pub fn lower_threshold(t: &str) -> String {
     let re = regex::Regex::new(r"\d+").unwrap();
     if !re.is_match(t) { return t.to_string(); }
     format!("{} (was {t})", re.replace_all(t, |c: &regex::Captures| (c[0].parse::<i64>().unwrap_or(0) - 2).max(1).to_string()))
+}
+
+/// the Edge section (Core p.44-48; user's request, Dec 2026): Edge Boosts, Edge Actions and burning Edge
+fn edge(app: &mut App, ui: &mut Ui) {
+    let r = &app.r;
+    let fin = app.ch["career"]["finished"].truthy();
+    let rating = if fin { r["career"]["attrs"]["Edge"]["current"].int() } else { r["attrs"]["Edge"]["rating"].int() };
+    ui.separator();
+    ui.strong("Edge (Core p.44-48)");
+    ui.hint(format!("Your Edge rating is {rating}: at most that many Edge points at a time (Core p.44). You gain Edge from the situation (p.45) and spend it on \
+                     Edge Boosts; some boosts let you use an Edge Action. A boost is usually chosen before the roll (the exceptions say so), an Edge \
+                     Action always before the test of the action it goes with. Nothing makes an Edge Action cost 0."));
+    ui.strong("Edge Boosts");
+    ui.grid(true, |ui| {
+        for h in ["Boost", "Edge", "When", "What it does", "Page"] { ui.strong(h); }
+        ui.end_row();
+        for b in EDGE_BOOSTS.iter().chain(EDGE_BOOSTS_5.iter()) {
+            ui.strong(b.0); ui.label(b.1.to_string()); ui.label(b.2); ui.label(b.4); ui.label(format!("Core p.{}", b.3));
+            ui.end_row();
+        }
+    });
+    ui.strong("Edge Actions");
+    ui.hint("No Major or Minor Action of their own: each goes with the action named, and is chosen before that action's test.");
+    ui.grid(true, |ui| {
+        for h in ["Edge Action", "Edge", "With", "What it does", "Page"] { ui.strong(h); }
+        ui.end_row();
+        for a in EDGE_ACTIONS.iter() {
+            ui.strong(a.0); ui.label(a.1.to_string()); ui.label(a.2); ui.label(a.4); ui.label(format!("Core p.{}", a.3));
+            ui.end_row();
+        }
+    });
+    ui.strong("Burning Edge (Core p.48)");
+    ui.hint("A last-ditch act: lose a point of your Edge rating for good (even the last) and all the Edge you hold; it works even when Edge can't \
+             normally be spent. Bought back with Karma (5 × the new rating). In play, the Attributes page's \"Burn a point of Edge…\" records it.");
+    ui.grid(true, |ui| {
+        for h in ["Use", "What it does"] { ui.strong(h); }
+        ui.end_row();
+        for b in BURN_USES.iter() { ui.strong(b.0); ui.label(b.1); ui.end_row(); }
+    });
 }

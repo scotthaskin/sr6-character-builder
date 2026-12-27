@@ -4620,3 +4620,22 @@ fn burn_edge_and_buy_it_back() {
     assert_eq!((row["from"].int(), row["used"].int(), row["status"].s()), (0, 15, "OK"));
     assert_eq!(app.r["career"]["attrs"]["Edge"]["current"].int(), 2);
 }
+
+#[test]
+fn edge_boosts_and_actions_on_the_actions_page() {
+    // Core p.46-48: every Edge Boost, Edge Action and use of burning Edge is listed
+    setup();
+    let mut app = App::new(None);
+    app.ch = rules::example_character();
+    app.after_change();
+    app.page = ACTIONS_PAGE;
+    let t: Vec<String> = app.page_pass(None).cells().iter().map(|c| c.text.clone()).collect();
+    for b in actions::EDGE_BOOSTS.iter().chain(actions::EDGE_BOOSTS_5.iter()) { assert!(t.iter().any(|x| x == b.0), "{}", b.0); }
+    for a in actions::EDGE_ACTIONS.iter() { assert!(t.iter().any(|x| x == a.0), "{}", a.0); }
+    for b in actions::BURN_USES.iter() { assert!(t.iter().any(|x| x == b.0), "{}", b.0); }
+    let e = app.r["attrs"]["Edge"]["rating"].int();
+    assert!(t.iter().any(|x| x.starts_with(&format!("Your Edge rating is {e}"))));
+    // the Core table "Edge Actions by cost": 4 at 1 Edge, 4 at 2, 2 at 4, 2 at 5
+    let n = |c: i64| actions::EDGE_ACTIONS.iter().filter(|a| a.1 == c).count();
+    assert_eq!((n(1), n(2), n(4), n(5)), (4, 4, 2, 2));
+}
