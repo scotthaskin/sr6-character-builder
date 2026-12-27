@@ -4511,3 +4511,64 @@ fn limit_and_limb_qualities_applied() {
     ch["positive"].lm().push(q("Exceptional (Attribute)", "Body"));
     assert_eq!(rules::compute(&ch)["attrs"]["Body"]["eff_max"].int(), m0 + 2);
 }
+
+#[test]
+fn pheromones_on_con_and_influence() {
+    setup();
+    // Tailored pheromones (Core p.293): + Rating on Con / Influence pools, within the +4 augmentation cap with Alpha Factor
+    let mut app = App::new(None);
+    app.ch = rules::example_character();
+    app.after_change();
+    assert_eq!(rules::pheromone_bonus(&app.ch, &app.r).0, 0);
+    app.ch["gear"].push(d! {"name" => "Tailored pheromones", "rating" => 4, "qty" => 1, "grade" => "", "capacity" => "", "contents" => "", "label" => ""});
+    app.after_change();
+    let (b, how) = rules::pheromone_bonus(&app.ch, &app.r);
+    let other = app.r["attrs"]["Charisma"]["augmented"].int() - app.r["attrs"]["Charisma"]["rating"].int();
+    assert_eq!(b, 4.min(4 - other));
+    assert!(how.contains("Con and Influence"));
+    app.ch["gear"].push(d! {"name" => "Alpha Factor", "rating" => "", "qty" => 1, "grade" => "", "capacity" => "", "contents" => "", "label" => ""});
+    app.after_change();
+    let other2 = app.r["attrs"]["Charisma"]["augmented"].int() - app.r["attrs"]["Charisma"]["rating"].int();
+    assert_eq!(other2, other + 1);
+    assert_eq!(rules::pheromone_bonus(&app.ch, &app.r).0, (4 - other2).min(4));
+    assert!(rules::pheromone_bonus(&app.ch, &app.r).1.contains("at most +4"));
+    // shown beside the Influence pool on the Skills page and on the printed sheet
+    app.page = 2;
+    let ui = app.page_pass(None);
+    let want = format!("{} w/ pheromones", app.r["skills"]["Influence"]["pool"].int() + rules::pheromone_bonus(&app.ch, &app.r).0);
+    assert!(ui.cells().iter().any(|c| c.text.contains(&want)), "{want}");
+    app.ch["skills"]["Influence"]["pts"] = V::Int(2);          // the sheet lists skills with a rank
+    app.after_change();
+    assert!(crate::sheet::html_sheet(&app.ch, &app.r, "test").contains("w/ pheromones"));
+}
+
+#[test]
+fn combat_maneuvers_on_the_actions_page() {
+    // Firing Squad p.86-89: the eleven maneuvers, the leader's roll, Combat Commander and Command Presence
+    setup();
+    let mut app = App::new(None);
+    app.ch = rules::example_character();
+    app.after_change();
+    app.page = ACTIONS_PAGE;
+    let texts = |app: &mut App| -> Vec<String> { app.page_pass(None).cells().iter().map(|c| c.text.clone()).collect() };
+    let t = texts(&mut app);
+    for m in actions::MANEUVERS.iter() { assert!(t.iter().any(|x| x == m.0), "{}", m.0); }
+    assert!(t.iter().any(|x| x.contains("don't have the Small Unit Tactics")));
+    let logic = actions::maneuver_pool(&app).unwrap();
+    assert!(logic.1.starts_with("Influence + Logic"));
+    // Small Unit Tactics and Combat Commander: Influence + Charisma with the Leadership specialization
+    app.ch["knowledge"].push(d! {"name" => "Small Unit Tactics", "type" => "Knowledge", "notes" => ""});
+    app.ch["positive"].push(d! {"name" => "Combat Commander", "detail" => "", "level" => "", "override" => ""});
+    app.ch["skills"]["Influence"]["spec"] = V::from("Leadership");
+    app.after_change();
+    let (p, how) = actions::maneuver_pool(&app).unwrap();
+    assert!(how.contains("Influence + Charisma") && how.contains("+2 Leadership specialization"), "{how}");
+    assert_eq!(p, crate::gui::matrix::pool(&app.ch, &app.r, "Influence", "Charisma").unwrap() + 2);
+    let t = texts(&mut app);
+    assert!(t.iter().any(|x| x == "You have Small Unit Tactics."));
+    assert!(t.iter().any(|x| x.starts_with("Combat Commander")));
+    // Command Presence lowers the thresholds by 2
+    assert_eq!(actions::lower_threshold("3"), "1 (was 3)");
+    assert_eq!(actions::lower_threshold("2 (with cover), 3 (without)"), "1 (with cover), 1 (without) (was 2 (with cover), 3 (without))");
+    assert_eq!(actions::lower_threshold("Special"), "Special");
+}

@@ -52,6 +52,54 @@ pub const ACTIONS: [(&str, bool, char, i64, &str); 40] = [
 ];
 
 /// the actions ticked for the side panel (character field `common_actions`)
+/// Firing Squad's combat maneuvers (p.86-89; user's request, Dec 2026): (name, threshold, page, what it is, benefit), in our own words
+pub const MANEUVERS: [(&str, &str, i64, &str, &str); 11] = [
+    ("Bounding Overwatch", "2 (with cover), 3 (without)", 87, "One member lays down fire, best with a full-auto weapon, while the others move up; then a second shooter covers them.",
+     "Enemy Attack Rating −3."),
+    ("Counter Peel", "3", 87, "Pulling back along a slanted firing line: the member closest to the enemy falls back past the end of the line under the others' fire, and so on. Everyone needs a ranged weapon.",
+     "Defense Rating +3."),
+    ("Creeping Barrage", "4", 87, "Rockets, grenades or mortars land just ahead of the advancing team and move forward with it; a glitch can mean friendly fire.",
+     "Once the fire support hits: the advancing team's Attack Rating +3, the enemy's Defense Rating −3."),
+    ("Crossfire", "3", 87, "Placing the team so the enemy is shot at from two sides, as an ambush or mid-fight; the leader first rolls Perception + Intuition (2) to place everyone.",
+     "Attackers' Attack Rating +2, targets' Defense Rating −3."),
+    ("Diamond Formation", "2", 87, "Usually four members moving in a diamond, watching every direction.",
+     "Perception thresholds against an ambush −2; set up before combat, +2 initiative score for everyone in it."),
+    ("Dog Pile", "No test", 87, "Two or more attackers hold their actions and jump one target in melee at the same moment, as a Teamwork attack.",
+     "+1 DV per two hits, to subdue."),
+    ("Dynamic Entry", "3 (4 with thrown explosives)", 88, "Stacking up at a door, breaching it (shotgun, charge or entry tool), maybe a flash-bang, then rushing in. Two or three people at least.",
+     "Attack Rating +2 (+3 as an ambush), plus the grenade's effect."),
+    ("Flank", "3", 88, "One group keeps the enemy busy while another works around to their side or back.",
+     "Attack Rating +2 (+3 if the flankers aren't spotted), the target's Defense Rating −2."),
+    ("Shield Walk", "3", 88, "Moving under fire behind a ballistic shield, a drone or a vehicle.",
+     "A shield covers one more member, a large drone or small vehicle two or three, a large armored vehicle three or four (game master's call): the shield's Defense Rating, or half the vehicle's Body rounded up."),
+    ("Slicing the Pie", "Special", 89, "One operator at the corner of cover edges sideways, showing only enough of themself to see the target; best indoors or by surprise.",
+     "Defense Rating +1 per two hits."),
+    ("Suppressive Fire", "2 (special rules)", 89, "One or more shooters spray an area with full-auto fire; they need full-auto weapons and the ammunition.",
+     "The hits set how many targets one attack can reach; each loses Defense Rating equal to the weapon's base DV and Attack Rating equal to half that, rounded up."),
+];
+
+/// the leader's roll for a combat maneuver (Firing Squad p.86: Influence + Logic; Combat Commander, Smooth Operations p.162:
+/// Influence (Leadership) + Charisma), with the Leadership specialization / expertise and the adept powers that add dice
+/// (Command Presence +2, Deadly Arts p.170; Authoritative Tone +1 per level, Smooth Operations p.111). (pool, working)
+pub fn maneuver_pool(app: &App) -> Option<(i64, String)> {
+    let (ch, r) = (&app.ch, &app.r);
+    let cc = ch["positive"].l().iter().any(|q| q["name"].s() == "Combat Commander");
+    let a = if cc { "Charisma" } else { "Logic" };
+    let base = super::matrix::pool(ch, r, "Influence", a)?;
+    let mut how = vec![format!("Influence + {a} {base}{}", if cc { " (Combat Commander)" } else { "" })];
+    let mut p = base;
+    // Firing Squad p.86: Leadership or Instruction bonuses count in maneuver tests (so the powers adding to Leadership tests too)
+    let fin = ch["career"]["finished"].truthy();
+    let (spec, exp) = if fin { let c = &r["career"]["skills"]["Influence"]; (c["spec"].py(), c["expertise"].py()) }
+                      else { (ch["skills"]["Influence"]["spec"].py(), String::new()) };
+    if exp == "Leadership" || exp == "Instruction" { p += 3; how.push(format!("+3 {exp} expertise")); }
+    else if spec == "Leadership" || spec == "Instruction" { p += 2; how.push(format!("+2 {spec} specialization")); }
+    if rules::power_level(ch, "Command Presence") > 0 { p += 2; how.push("+2 Command Presence".into()); }
+    let at = rules::power_level(ch, "Authoritative Tone");
+    if at > 0 { p += at; how.push(format!("+{at} Authoritative Tone (a Major Action to use)")); }
+    Some((p, format!("{} = {p}", how.join(" "))))
+}
+
 pub fn common(ch: &V) -> Vec<String> { ch["common_actions"].l().iter().map(|x| x.py()).collect() }
 /// why the character can't use an action, or None if they can (user's request, Dec 2026: the Actions page and the side panel show
 /// only the actions the character can use). Magic by the Magic / Resonance type (no type chosen yet: all shown): astral projection
@@ -222,9 +270,56 @@ pub fn page(app: &mut App, ui: &mut Ui) {
             }
         });
     }
+    maneuvers(app, ui);
     if chosen != before {
         // kept in the book's order (Major first), whatever order they were ticked in
         let order: Vec<V> = ACTIONS.iter().filter(|a| chosen.iter().any(|x| x == a.0)).map(|a| V::from(a.0)).collect();
         if order.is_empty() { app.ch.remove_key("common_actions"); } else { app.ch.set("common_actions", V::List(order)); }
     }
+}
+
+/// the combat maneuvers section (Firing Squad p.86-89; user's request, Dec 2026)
+fn maneuvers(app: &mut App, ui: &mut Ui) {
+    let ch = &app.ch;
+    let sut = ch["knowledge"].l().iter().any(|k| k["name"].py().trim().eq_ignore_ascii_case("Small Unit Tactics"));
+    let cc = ch["positive"].l().iter().any(|q| q["name"].s() == "Combat Commander");
+    let cp = rules::power_level(ch, "Command Presence") > 0;
+    ui.separator();
+    ui.strong("Combat maneuvers (Firing Squad p.86-89)");
+    ui.hint("A leader directs the team: on their turn they roll Influence + Logic against the maneuver's threshold, and the others hold a \
+             Major Action to join in (helpers with the skills can make it a Teamwork test); Leadership or Instruction bonuses count. Someone on the team needs the Small Unit Tactics \
+             knowledge skill and Influence. A maneuver is a Major Action, a Minor Action if everyone in it has Small Unit Tactics; it can \
+             be prepared before Initiative is rolled and happens on the lowest initiative score among those taking part. Beating the \
+             threshold by 2 or more gives a point of Edge, which the leader hands to one of them.");
+    let mut you = vec![if sut { "You have Small Unit Tactics.".to_string() } else { "You don't have the Small Unit Tactics knowledge skill (add it on the Skills page to lead).".to_string() }];
+    match maneuver_pool(app) {
+        Some((p, how)) => you.push(format!("Your roll as leader: {p} dice ({how}).")),
+        None => you.push("You can't make the leader's roll (no Influence).".into()),
+    }
+    if cc {
+        you.push("Combat Commander (Smooth Operations p.162): you lead with Influence (Leadership) + Charisma, and leading or joining takes a Minor Action \
+                  even when the others lack Small Unit Tactics. Each two hits on a successful maneuver give everyone in it +1 initiative score, +1 \
+                  Defense Rating or +1 Attack Rating (choose each time; the same one may be taken again), until the scene ends, Initiative is \
+                  rolled, the maneuver ends or another starts. It doesn't stack with another Combat Commander.".into());
+    }
+    if cp { you.push("Command Presence (Deadly Arts p.170): Small Unit Tactics thresholds are 2 lower (shown below), and +2 dice and +1 Edge on Leadership tests.".into()); }
+    for t in you { ui.label(t); }
+    ui.grid(true, |ui| {
+        for h in ["Maneuver", "Threshold", "What it is", "Benefit", "Page"] { ui.strong(h); }
+        ui.end_row();
+        for m in MANEUVERS.iter() {
+            ui.strong(m.0);
+            ui.label(if cp { lower_threshold(m.1) } else { m.1.to_string() });
+            ui.label(m.3);
+            ui.label(m.4);
+            ui.label(format!("Firing Squad p.{}", m.2));
+            ui.end_row();
+        }
+    });
+}
+/// a threshold 2 lower (Command Presence), at least 1; text without a number is left as it is
+pub fn lower_threshold(t: &str) -> String {
+    let re = regex::Regex::new(r"\d+").unwrap();
+    if !re.is_match(t) { return t.to_string(); }
+    format!("{} (was {t})", re.replace_all(t, |c: &regex::Captures| (c[0].parse::<i64>().unwrap_or(0) - 2).max(1).to_string()))
 }

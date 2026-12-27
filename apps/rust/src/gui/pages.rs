@@ -626,14 +626,31 @@ pub(crate) fn skills(app: &mut App, ui: &mut Ui) {
             let specs: Vec<String> = [vec![String::new()], s["specs"].l().iter().map(|v| v.py()).collect()].concat();
             ui.enabled(!career && open, |ui| { combo_edit(ui, ("spec", &nm), &mut app.ch["skills"][nm.as_str()]["spec"], &specs, 160.0); });
             ui.tip_last(&spec_box_tip(&nm, &specs, app.ch["skills"][nm.as_str()]["spec"].py().replace("None", "").trim()));
+            // tailored pheromones: + their dice on Con and Influence when the target can smell you (situational, so beside the pool)
+            let (ph, ph_how) = if rules::PHEROMONE_SKILLS.contains(&nm.as_str()) { rules::pheromone_bonus(&app.ch, &r) } else { (0, String::new()) };
+            let ph_text = |pool: &V, spec: &V| -> String {
+                let mut t = format!("{} w/ pheromones", pool.int() + ph);
+                if spec.truthy() { t += &format!(" ({} w/ spec)", spec.int() + ph); }
+                t
+            };
             if career {          // the current pool, with specialization / expertise
                 let cs = &r["career"]["skills"][nm.as_str()];
                 ui.strong(num(&cs["pool"]));
+                if ph > 0 { ui.tip_last(&ph_how); }
                 let mut p = vec![];
                 if cs["pool_expert"].truthy() { p.push(format!("{} exp", num(&cs["pool_expert"]))); }
                 if cs["pool_spec"].truthy() { p.push(format!("{} spec", num(&cs["pool_spec"]))); }
+                if ph > 0 { p.push(ph_text(&cs["pool"], if cs["pool_expert"].truthy() { &cs["pool_expert"] } else { &cs["pool_spec"] })); }
                 ui.label(p.join(" / "));
-            } else { ui.strong(num(&x["pool"])); ui.label(if x["pool_spec"].is_none() { String::new() } else { num(&x["pool_spec"]) }); }
+                if ph > 0 { ui.tip_last(&ph_how); }
+            } else {
+                ui.strong(num(&x["pool"]));
+                if ph > 0 { ui.tip_last(&ph_how); }
+                let mut t = if x["pool_spec"].is_none() { String::new() } else { num(&x["pool_spec"]) };
+                if ph > 0 { if !t.is_empty() { t += " / "; } t += &ph_text(&x["pool"], &x["pool_spec"]); }
+                ui.label(t);
+                if ph > 0 { ui.tip_last(&ph_how); }
+            }
             if !career {
                 if lpm { ui.label(if x["lp"].truthy() { num(&x["lp"]) } else { String::new() }); }
                 else { ui.enabled(normal, |ui| { int(ui, &mut app.ch["skills"][nm.as_str()]["pts"], 0, 12, false); }); }

@@ -574,6 +574,27 @@ fn dr_worn(item: &V) -> bool {
     let tab = data().area_tab.get_or(data().gear[item["name"].s()]["area"].s(), V::from("Misc"));
     !(["Armor", "Weapons"].contains(&tab.s()) || item["name"].s() == WRIST_SHIELD) || is_worn(item)
 }
+/// Tailored pheromones (Core p.293; user's request, Dec 2026): + Rating Charisma on Con and Influence tests against someone close
+/// enough to smell them (no effect on magic). Augmentation tops out at +4 (Core p.67), so what's left of the +4 after the other
+/// Charisma augmentation (e.g. Alpha Factor) is all they add. Returns (dice added, hover text); (0, "") without pheromones.
+/// Not part of the pools the rules work out: shown beside them, as it's situational.
+pub fn pheromone_bonus(ch: &V, r: &V) -> (i64, String) {
+    let rating = ch["gear"].l().iter().filter(|g| g["name"].s() == "Tailored pheromones")
+        .map(|g| if g["rating"].is_num() && g["rating"].int() > 0 { g["rating"].int() } else { 1 }).max().unwrap_or(0);
+    if rating == 0 { return (0, String::new()); }
+    let fin = ch["career"]["finished"].truthy();
+    let (nat, aug) = if fin { let c = &r["career"]["attrs"]["Charisma"]; (c["current"].int(), c["augmented"].int()) }
+                     else { let a = &r["attrs"]["Charisma"]; (a["rating"].int(), a["augmented"].int()) };
+    let other = (aug - nat).max(0);
+    let add = rating.min(4 - other).max(0);
+    let how = if add < rating {
+        format!("Tailored pheromones {rating}: +{add} Charisma (augmentation at most +4, Core p.67; +{other} already from other augmentation)")
+    } else { format!("Tailored pheromones {rating}: +{add} Charisma") };
+    (add, format!("{how}, on Con and Influence tests against someone close enough to smell you (Core p.293); not on magic"))
+}
+/// the skills tailored pheromones help (with Charisma, their linked attribute)
+pub const PHEROMONE_SKILLS: [&str; 2] = ["Con", "Influence"];
+
 pub fn is_qty_one(name: &str) -> bool {
     static SET: std::sync::OnceLock<std::collections::HashSet<String>> = std::sync::OnceLock::new();
     SET.get_or_init(|| data().data["qty_one"].l().iter().map(|v| v.py()).collect()).contains(name)

@@ -149,7 +149,10 @@ pub fn html_sheet(ch: &V, r: &V, version: &str) -> String {
                 if cs["spec"].truthy() { p.push(format!("{} (+2)", cs["spec"].py())); }
                 p.join(" · ")
             } else if x["spec"].truthy() { format!("{} (+2)", x["spec"].py()) } else { String::new() };
-            sk.push(vec![format!("<b>{}</b>", esc(nm)), escv(&s["linked"]), r_txt, format!("<b>{}</b>", num(pool)), esc(&spec_txt)]);
+            // tailored pheromones (Core p.293): their dice on Con and Influence when the target can smell you
+            let ph = if rules::PHEROMONE_SKILLS.contains(&nm) { rules::pheromone_bonus(ch, r).0 } else { 0 };
+            let pool_txt = if ph > 0 { format!("<b>{}</b> <small>({} w/ pheromones)</small>", num(pool), pool.int() + ph) } else { format!("<b>{}</b>", num(pool)) };
+            sk.push(vec![format!("<b>{}</b>", esc(nm)), escv(&s["linked"]), r_txt, pool_txt, esc(&spec_txt)]);
         }
     }
     parts += "<h2>Active skills</h2>";
