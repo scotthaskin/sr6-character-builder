@@ -4398,3 +4398,103 @@ fn life_module_picker_by_what_it_gives() {
     assert!(names[k..].iter().all(|n| !gives(n)), "the givers come first: {names:?}");
     assert!(ui.cells().iter().any(|c| c.text.contains(&format!("give Cracking"))));
 }
+
+#[test]
+fn many_talents_and_many_skills() {
+    // Companion p.134 (user's request, Dec 2026): two attributes / skills at their maximum instead of one
+    setup();
+    let mut ch = rules::example_character();
+    let r = rules::compute(&ch);
+    let a1 = "Logic";
+    for a in [a1] { let need = r["attrs"][a]["eff_max"].int() - r["attrs"][a]["rating"].int(); let k = ch["attributes"][a]["karma"].int(); ch["attributes"][a].set("karma", k + need); }
+    let s1 = "Perception";
+    for sk in [s1] { let need = 6 - r["skills"][sk]["rank"].int(); let k = ch["skills"][sk]["karma"].int(); ch["skills"][sk].set("karma", k + need); }
+    let check = |r: &V, name: &str| r["checks"].l().iter().find(|c| c[0].s() == name).map(|c| c[1].py()).unwrap();
+    let r = rules::compute(&ch);
+    assert!(r["attrs_at_max"].int() >= 2 && r["skills_at_max"].int() >= 2, "{} {}", r["attrs_at_max"].py(), r["skills_at_max"].py());
+    assert_ne!(check(&r, "One attribute at max"), "OK");
+    assert_ne!(check(&r, "One skill at max"), "OK");
+    assert!(r["attrs"][a1]["status"].s().starts_with("Only one attribute at max"));
+    assert!(r["skills"][s1]["status"].s().starts_with("Only one skill at max"));
+    let q = |n: &str| crate::d! {"name" => n, "detail" => "", "level" => "", "override" => ""};
+    ch["positive"].lm().push(q("Many Talents"));
+    ch["positive"].lm().push(q("Many Skills"));
+    let r = rules::compute(&ch);
+    assert_eq!((r["attrs_at_max"].int(), r["skills_at_max"].int()), (2, 2), "the example has one of each at max of its own");
+    assert_eq!(check(&r, "One attribute at max"), "OK"); assert_eq!(r["attrs"][a1]["status"].s(), "OK");
+    assert_eq!(check(&r, "One skill at max"), "OK"); assert_eq!(r["skills"][s1]["status"].s(), "OK");
+    // a third is still too many
+    let k = ch["attributes"]["Willpower"]["karma"].int();
+    ch["attributes"]["Willpower"].set("karma", k + r["attrs"]["Willpower"]["eff_max"].int() - r["attrs"]["Willpower"]["rating"].int());
+    let r = rules::compute(&ch);
+    assert!(r["attrs_at_max"].int() >= 3);
+    assert_ne!(check(&r, "One attribute at max"), "OK");
+}
+
+#[test]
+fn limit_and_limb_qualities_applied() {
+    // user's request, Dec 2026: Limited Attributes / Skills, Trust Issues (Companion p.138), Fast Friend (Smooth Operations p.162),
+    // Cyber Singularity Seeker / Redliner (Body Shop p.168), Metagenic (Attribute) Improvement (Companion p.120)
+    setup();
+    let q = |n: &str, d: &str| crate::d! {"name" => n, "detail" => d, "level" => "", "override" => ""};
+    let check = |r: &V, name: &str| r["checks"].l().iter().find(|c| c[0].s() == name).map(|c| c[1].py()).unwrap();
+    let base = rules::example_character();
+    let r0 = rules::compute(&base);
+    assert_eq!((check(&r0, "One attribute at max"), check(&r0, "One skill at max")), ("OK".into(), "OK".into()));
+    // Limited Attributes / Skills: the example's one attribute and one skill at max are now too many
+    let mut ch = base.clone();
+    ch["negative"].lm().push(q("Limited Attributes", ""));
+    ch["negative"].lm().push(q("Limited Skills", ""));
+    let r = rules::compute(&ch);
+    assert_eq!(check(&r, "One attribute at max"), "1 at max");
+    assert_eq!(check(&r, "One skill at max"), "1 skills at max");
+    assert!(r["attrs"].d().unwrap().values().any(|a| a["status"].s() == "No attribute at max (Limited Attributes)"));
+    assert!(r["skills"].d().unwrap().values().any(|a| a["status"].s() == "No skill at max (Limited Skills)"));
+    // Trust Issues: Loyalty above 3 flagged
+    let mut ch = base.clone();
+    ch["negative"].lm().push(q("Trust Issues", ""));
+    ch["contacts"][0].set("loyalty", 4);
+    let r = rules::compute(&ch);
+    assert_eq!(r["contacts"][0]["status"].s(), "Loyalty at most 3 (Trust Issues)");
+    // Fast Friend: each contact's Loyalty point above 1 costs nothing at creation; needs Charisma 2
+    let mut ch = base.clone();
+    ch["positive"].lm().push(q("Fast Friend", ""));
+    let r = rules::compute(&ch);
+    let n2 = base["contacts"].l().iter().filter(|c| c["loyalty"].int() >= 2).count() as i64;
+    assert!(n2 > 0);
+    assert_eq!(r["contact_pts"].int(), r0["contact_pts"].int() - n2);
+    let fs = |r: &V| r["positive"].l().iter().find(|x| x["name"].s() == "Fast Friend").unwrap()["status"].py();
+    assert_eq!(fs(&r), "OK");
+    let mut low = ch.clone();
+    for k in ["pts", "adj", "karma"] { low["attributes"]["Charisma"].set(k, 0); }
+    let r = rules::compute(&low);
+    assert_eq!(r["attrs"]["Charisma"]["rating"].int(), 1);
+    assert_eq!(fs(&r), "Needs Charisma 2 or more");
+    // Cyber Singularity Seeker / Redliner: pairs of full cyberarms / cyberlegs
+    let mut ch = base.clone();
+    ch["gear"] = crate::l![];
+    let limb = |n: &str, side: &str| crate::d! {"name" => n, "rating" => 0, "qty" => 1, "grade" => "", "contents" => side, "label" => ""};
+    ch["gear"].lm().push(limb("Cyberlimb: Arm (obvious)", "Left"));
+    ch["positive"].lm().push(q("Cyber Singularity Seeker", ""));
+    ch["positive"].lm().push(q("Redliner", ""));
+    let wp = |ch: &V| rules::compute(ch)["attrs"]["Willpower"]["aug"].int();
+    let w0 = { let mut c = ch.clone(); c["gear"] = crate::l![]; wp(&c) };
+    assert_eq!(wp(&ch), w0, "one arm isn't a pair");
+    ch["gear"].lm().push(limb("Cyberlimb: Arm (synthetic)", "right"));
+    assert_eq!(wp(&ch), w0 + 1);
+    let r = rules::compute(&ch);
+    assert_eq!((r["gear"][0]["limb_str"].int(), r["gear"][0]["limb_agi"].int()), (3, 3), "Redliner: a paired limb 2 + 1");
+    ch["gear"].lm().push(limb("Lower body replacement", ""));
+    assert_eq!(wp(&ch), w0 + 2, "the lower body replacement is a pair of legs");
+    let r = rules::compute(&ch);
+    assert_eq!(r["gear"][1]["limb_str"].int(), 4, "at most +2");
+    ch["positive"].lm().retain(|x| x["name"].s() != "Redliner");
+    assert_eq!(rules::compute(&ch)["gear"][1]["limb_str"].int(), 2);
+    // Metagenic (Attribute) Improvement: +1 max, with Exceptional
+    let mut ch = base.clone();
+    let m0 = r0["attrs"]["Body"]["eff_max"].int();
+    ch["positive"].lm().push(q("Metagenic (Attribute) Improvement", "Body"));
+    assert_eq!(rules::compute(&ch)["attrs"]["Body"]["eff_max"].int(), m0 + 1);
+    ch["positive"].lm().push(q("Exceptional (Attribute)", "Body"));
+    assert_eq!(rules::compute(&ch)["attrs"]["Body"]["eff_max"].int(), m0 + 2);
+}

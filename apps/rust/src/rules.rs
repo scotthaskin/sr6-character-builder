@@ -1125,6 +1125,8 @@ fn limb_attrs(ch: &V, mounted: &BTreeMap<usize, usize>, user: &(V, V)) -> (BTree
     let gear = ch["gear"].l();
     let qty_of = |it: &V| { let q = &it["qty"]; if q.blank() || (q.is_num() && q.num() == 0.0) { V::Int(1) } else { n(q) } };
     let mut out = BTreeMap::new();
+    let dt_ = data();
+    let (redliner, pairs, red_bonus) = (has_quality(ch, "positive", "Redliner"), limb_pairs(ch), pair_bonus(ch));
     for (j, h) in gear.iter().enumerate() {
         if !is_full_limb(h["name"].s()) { continue; }
         let on_it: Vec<&V> = mounted.iter().filter(|(_, &k)| k == j).map(|(&i, _)| &gear[i]).collect();
@@ -1132,7 +1134,9 @@ fn limb_attrs(ch: &V, mounted: &BTreeMap<usize, usize>, user: &(V, V)) -> (BTree
         let fit_r = fits.iter().fold(V::Int(0), |a, it| a + n(&it["rating"]));
         let base = |u: &V| if fits.is_empty() { V::Int(2) } else { vmax(&V::Int(2), &vmin(&fit_r, u)) };
         let inc = |nm: &str| on_it.iter().filter(|it| it["name"].s() == nm).fold(V::Int(0), |a, it| a + n(&it["rating"]) * qty_of(it));
-        out.insert(j, (base(&user.0) + inc(LIMB_INC[0].1), base(&user.1) + inc(LIMB_INC[1].1)));
+        // Redliner: a paired limb +1 Strength and Agility per pair, at most +2 (Body Shop p.168)
+        let red = if redliner && match dt_.data["limb_group"][h["name"].s()].s() { "arm" => pairs.0, "leg" | "lowerbody" => pairs.1, _ => false } { V::Int(red_bonus) } else { V::Int(0) };
+        out.insert(j, (base(&user.0) + inc(LIMB_INC[0].1) + red.clone(), base(&user.1) + inc(LIMB_INC[1].1) + red));
     }
     let mut clash = BTreeMap::new();
     for (&i, &j) in mounted {
@@ -1718,6 +1722,36 @@ fn derived_how(r: &V, a: &V, neg: &[V], meta: &V, bt: &V, dermal: bool, defectiv
 }
 
 // ---------------------------------------------------------------- compute
+const METAGENIC_ATTR: &str = "Metagenic (Attribute) Improvement";
+/// how many attributes (skills) may sit at their maximum at creation: one, two with Many Talents (Many Skills) (Companion
+/// p.134), none with Limited Attributes (Limited Skills) (Companion p.138)
+fn max_allowed(ch: &V, quality: &str) -> usize {
+    let limited = if quality == "Many Talents" { "Limited Attributes" } else { "Limited Skills" };
+    if has_quality(ch, "negative", limited) { 0 } else { 1 + has_quality(ch, "positive", quality) as usize }
+}
+/// a quality held, at creation or since (any row)
+fn has_quality(ch: &V, list: &str, quality: &str) -> bool { ch[list].l().iter().any(|q| q["name"].s() == quality) }
+/// pairs of cyberlimbs (Body Shop p.168: two cyberarms or two cyberlegs): a full arm on each side; a full leg on each side, or the
+/// lower body replacement (both legs). Returns (arms paired, legs paired)
+fn limb_pairs(ch: &V) -> (bool, bool) {
+    let dt = data();
+    let (mut al, mut ar, mut ll, mut lr, mut lower) = (false, false, false, false, false);
+    for g in ch["gear"].l() {
+        let nm = g["name"].s();
+        let grp = dt.data["limb_group"][nm].s().to_string();
+        if grp == "lowerbody" { lower = true; continue; }
+        if !is_full_limb(nm) { continue; }
+        let side = g["contents"].py().trim().to_lowercase();
+        match (grp.as_str(), side.as_str()) {
+            ("arm", "left") => al = true, ("arm", "right") => ar = true,
+            ("leg", "left") => ll = true, ("leg", "right") => lr = true, _ => {}
+        }
+    }
+    (al && ar, (ll && lr) || lower)
+}
+/// the bonus a pair of cyberlimbs gives with Cyber Singularity Seeker (Willpower) or Redliner (the paired limbs' Strength and
+/// Agility): +1 per pair, at most +2 (Body Shop p.168)
+fn pair_bonus(ch: &V) -> i64 { let (a, l) = limb_pairs(ch); (a as i64 + l as i64).min(2) }
 pub fn compute(ch0: &V) -> V {
     let dt = data();
     let ch = normalize(ch0.clone());
@@ -2030,7 +2064,12 @@ pub fn compute(ch0: &V) -> V {
         if is_pm {
             let n_exc = pos.iter().filter(|q| q["name"].s() == "Exceptional (Attribute)" && q["detail"].s() == a && q["detail"].is_str()).count() as i64;
             let n_imp = pysum_like_imp(&neg, a);
-            let mm = vmin(&V::Int(1), &V::Int(n_exc)) + vmin(&V::Int(1), &n_go.get_or(a, V::Int(0))) - n_imp;          // + Genetic Optimization (Body Shop p.95)
+            // Metagenic (Attribute) Improvement: +1 max, once per attribute, on top of Exceptional (Companion p.120); bought, or racial
+            // (a metatype's or SURGE collective's, e.g. Sobek's Body)
+            let is_mg = |q: &V| q["name"].s() == METAGENIC_ATTR && q["detail"].s() == a && q["detail"].is_str();
+            let n_mg = pos.iter().filter(|q| is_mg(q)).count() + coll["qualities"].l().iter().filter(|q| is_mg(q)).count()
+                + if meta.is_none() { 0 } else { meta["racial_list"].l().iter().filter(|q| is_mg(q)).count() };
+            let mm = vmin(&V::Int(1), &V::Int(n_exc)) + vmin(&V::Int(1), &V::Int(n_mg as i64)) + vmin(&V::Int(1), &n_go.get_or(a, V::Int(0))) - n_imp;          // + Genetic Optimization (Body Shop p.95)
             let mmax = row["meta_max"].clone();
             row.set("eff_max", if mm < 0 { vmax(&vmin(&mmax, &V::Int(2)), &(&mmax + &mm)) } else { &mmax + &mm });
             row.set("maxmod", mm);
@@ -2057,6 +2096,8 @@ pub fn compute(ch0: &V) -> V {
                 + pysum(powers.iter().filter(|p| p["battr"].s() == a && p["name"].s() == "Improved Reflexes").map(|p| &p["bonus"]))
                 // Improved Physical / Mental Attribute: at most 1.5 x the attribute (Core p.157, Street Wyrd p.81)
                 + vmin(&pysum(powers.iter().filter(|p| p["battr"].s() == a && p["name"].s() != "Improved Reflexes").map(|p| &p["bonus"])), &V::Int(attr_power_cap(row["rating"].int())));
+            // Cyber Singularity Seeker: +1 Willpower per pair of cyberlimbs, at most +2 (Body Shop p.168)
+            let aug = if a == "Willpower" && has_quality(&ch, "positive", "Cyber Singularity Seeker") { aug + pair_bonus(&ch) } else { aug };
             row.set("aug", aug);
             row.set("other", n(&x["other"]));
             let augm = vmin(&(&row["rating"] + &row["aug"] + &row["other"]), &(&row["rating"] + 4));
@@ -2067,12 +2108,13 @@ pub fn compute(ch0: &V) -> V {
         aa.set(a, row);
     }
     let at_max = dt.attrs.iter().filter(|a| aa[a.as_str()]["rating"] >= aa[a.as_str()]["eff_max"]).count();
+    let at_max_ok = max_allowed(&ch, "Many Talents");
     for a in &dt.all_attrs {
         let row = &aa[a.as_str()];
         let s = if manual { if row["rating"] > row["eff_max"] { "Above max" } else { "OK" } }
             else if dt.attrs.contains(a) {
                 if row["rating"] > row["eff_max"] { "Above max" }
-                else if row["rating"] >= row["eff_max"] && at_max > 1 { "Only one attribute at max (p.63)" }
+                else if row["rating"] >= row["eff_max"] && at_max > at_max_ok { if at_max_ok == 0 { "No attribute at max (Limited Attributes)" } else { "Only one attribute at max (p.63; two with Many Talents)" } }
                 else if row["adj"] > 0 && row["meta_max"] <= 6 { "Adj. pts only on special attributes" } else { "OK" }
             } else if a == "Edge" { if row["rating"] > row["eff_max"] { "Above max" } else { "OK" } }
             else if mundane && !astral_talent && (&row["adj"] + &row["karma"]) > 0 { "Mundane: no Magic" }
@@ -2178,7 +2220,7 @@ pub fn compute(ch0: &V) -> V {
         let req = s["req"].s();
         let st = if f_ > 0 && row["incompetent"].truthy() { "Incompetent: can't have ranks" }
             else if f_ > (&row["max"] + if manual { 3 } else { 0 }) { "Above max rank" }
-            else if f_ >= row["max"] && sk_at_max > 1 && !manual { "Only one skill at max (p.65)" }
+            else if f_ >= row["max"] && sk_at_max > max_allowed(&ch, "Many Skills") && !manual { if max_allowed(&ch, "Many Skills") == 0 { "No skill at max (Limited Skills)" } else { "Only one skill at max (p.65; two with Many Skills)" } }
             else if row["spec"].truthy() && !row["spec_paid"].truthy() && !manual { "Choose how spec is paid" }
             else if lpm && row["spec"].truthy() && row["spec_paid"].s() == "Points" { "Life Path: pay the specialization with Karma" }
             else if row["spec"].truthy() && f_ == 0 { "Spec needs a rank" }
@@ -2283,6 +2325,7 @@ pub fn compute(ch0: &V) -> V {
             else if nm.starts_with("Infected:") && gm_on(&ch, "banned_options") { gm_msg("banned") }
             // qualities only for magic users / technomancers (build.py QUAL_NEEDS)
             else if let Some(msg) = qual_needs_unmet(nm, &mtype) { msg }
+            else if nm == "Fast Friend" && aa["Charisma"]["rating"] < 2 { "Needs Charisma 2 or more".into() }
             else if (nm == "Incompetent (Skill)" || nm == "Aptitude (Skill)") && !dt.skill.has(&det) { "Put a skill name in Detail".into() }
             else if nm == "Incompetent (Skill)" && ["Sorcery", "Conjuring", "Enchanting"].contains(&det.as_str()) && ["", "Mundane", "Technomancer"].contains(&mtype.as_str()) { "Needs a Magic rating for that skill".into() }
             else if nm == "Incompetent (Skill)" && det == "Tasking" && mtype != "Technomancer" { "Needs Resonance for Tasking".into() }
@@ -2327,9 +2370,14 @@ pub fn compute(ch0: &V) -> V {
     } else { None };
     let mut lp_j = 0usize;
     let mut contact_karma = V::Int(0);
+    let fast_friend = has_quality(&ch, "positive", "Fast Friend") && !lpm;
+    let trust_issues = has_quality(&ch, "negative", "Trust Issues");
     for c in ch["contacts"].l() {
         let l0 = is_l0(c);
-        let pts = if l0 { V::Int(0) } else { n(&c["connection"]) + n(&c["loyalty"]) };
+        // Fast Friend taken at creation: every contact's Loyalty +1, up to Charisma (Smooth Operations p.162): the point above 1
+        // costs nothing
+        let ff = fast_friend && !fin && !l0 && n(&c["loyalty"]) >= 2;
+        let pts = if l0 { V::Int(0) } else { n(&c["connection"]) + n(&c["loyalty"]) - if ff { 1 } else { 0 } };
         // a contact must be complete (name, role, Connection and Loyalty at least 1) before creation is finished; an empty row
         // doesn't count
         let (con, loy) = (n(&c["connection"]), n(&c["loyalty"]));
@@ -2338,6 +2386,8 @@ pub fn compute(ch0: &V) -> V {
             else if !c["role"].truthy() { "Needs a role" }
             else if l0 && V::Int(l0_n) > &nv("Charisma") + 2 && !fin { "At most Charisma + 2 Loyalty 0 contacts" }
             else if !l0 && (con < 1 || loy < 1) { "Connection and Loyalty at least 1" }
+            // Trust Issues: no contact's Loyalty above 3 (Companion p.138)
+            else if trust_issues && loy > 3 { "Loyalty at most 3 (Trust Issues)" }
             else if vmax(&con, &loy) > nv("Charisma") && !fin && !lpm { "Rating above Charisma" } else { "OK" };
         let mut st = st.to_string();
         let mut row = c.clone();
@@ -2681,10 +2731,10 @@ pub fn compute(ch0: &V) -> V {
         ("Adjustment points".into(), over(&r["adj_used"], &adj_avail)),
         ("Attribute points".into(), over(&r["attr_pts_used"], &gives["attributes"])),
         ("Attribute rows".into(), if attrs_ok { "OK".into() } else { "See Attributes".into() }),
-        ("One attribute at max".into(), if at_max > 1 { format!("{at_max} at max") } else { "OK".into() }),
+        ("One attribute at max".into(), if at_max > max_allowed(&ch, "Many Talents") { format!("{at_max} at max") } else { "OK".into() }),
         ("Skill points".into(), over(&r["skill_pts_used"], &gives["skills"])),
         ("Skill rows".into(), if skills_ok { "OK".into() } else { "See Skills".into() }),
-        ("One skill at max".into(), if sk_at_max > 1 { format!("{sk_at_max} skills at max") } else { "OK".into() }),
+        ("One skill at max".into(), if sk_at_max > max_allowed(&ch, "Many Skills") { format!("{sk_at_max} skills at max") } else { "OK".into() }),
         ("Specializations (Point Buy: max 1)".into(), if pb && nspec > 1 { "Point Buy allows 1 specialization".into() } else { "OK".into() }),
         ("Knowledge skills".into(), r["know_status"].py()),
         ("Qualities (max 6)".into(), if qc > 6 { format!("{qc} qualities") } else { "OK".into() }),

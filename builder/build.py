@@ -1646,6 +1646,26 @@ RF, RL = Q0 + 3, Q0 + 2 + RN + RC  # racial rows (from the metatype, then its SU
 PF, PL = RL + 2, RL + 7       # positive rows
 NF, NL = PL + 2, PL + 7       # negative rows
 QF, QLAST = PF, NL
+# Many Talents / Many Skills (Companion p.134, creation only): two attributes / skills at their maximum instead of one
+# Limited Attributes / Limited Skills (Companion p.138, creation only): none at their maximum
+LIM_A = f'COUNTIF(Build!$A${NF}:$A${NL},"Limited Attributes")>0'
+LIM_S = f'COUNTIF(Build!$A${NF}:$A${NL},"Limited Skills")>0'
+MANY_T = f'IF({LIM_A},0,1+MIN(1,COUNTIF(Build!$A${PF}:$A${PL},"Many Talents")))'
+MANY_S = f'IF({LIM_S},0,1+MIN(1,COUNTIF(Build!$A${PF}:$A${PL},"Many Skills")))'
+# pairs of cyberlimbs (Body Shop p.168): a full arm on each side; a full leg on each side or the lower body replacement
+_wr = lambda c: f"{QWARE}!${c}${AF}:${c}${ALR}"
+_side = lambda grp, side: f'COUNTIFS({_wr("W")},"{side}",{_wr("CG")},"{grp}",{_wr("CF")},"*|full|*")>0'
+PAIR_A = f'AND({_side("arm", "Left")},{_side("arm", "Right")})'
+PAIR_L = f'OR(AND({_side("leg", "Left")},{_side("leg", "Right")}),COUNTIF({_wr("CG")},"lowerbody")>0)'
+PAIR_N = f'MIN(2,IF({PAIR_A},1,0)+IF({PAIR_L},1,0))'          # +1 per pair, at most +2
+HAS_POS = lambda q_: f'COUNTIF(Build!$A${PF}:$A${PL},"{q_}")>0'
+# Cyber Singularity Seeker: +1 Willpower per pair (Body Shop p.168), an augmentation (within the +4)
+_c = B[f"J{ATT_ROWS['Willpower']}"]
+_c.value = _c.value + f'+IF({HAS_POS("Cyber Singularity Seeker")},{PAIR_N},0)'
+for _a in ATTRS:          # the attribute rows were written before the quality rows existed
+    _c = B[f"N{ATT_ROWS[_a]}"]
+    assert _c.value.count("$E$21:$E$28))>1)") == 1
+    _c.value = _c.value.replace("$E$21:$E$28))>1)", f"$E$21:$E$28))>{MANY_T})").replace('"Only one attribute at max (p.63)"', f'IF({LIM_A},"No attribute at max (Limited Attributes)","Only one attribute at max (p.63; two with Many Talents)")')
 # Group Membership level (game master's optional rule; 0 when the rule is off): takes 2 Karma per level off each initiation /
 # submersion grade (a blank or 0 level is 1)
 _gq = f'Build!$A${PF}:$A${PL},"{GROUP_MEMBERSHIP}"'
@@ -1686,7 +1706,7 @@ for i, s in enumerate(SKILLS):
     MX = f"V{r}"
     fx(B[f"M{r}"], f'=_xlfn.TEXTJOIN(", ",TRUE,IF({APT_},"Aptitude (+1 max)",""),IF({GOS_},"Gen. optimization (+1 max)",""),IF({INC},"Incompetent",""),IF(N(S{r})>0,"Hardwire "&S{r},""),IF(T{r}>0,"Reflex rec. +1",""),IF(X{r}>0,"Improved Ability +"&X{r},""))', center=False)
     req = f"INDEX(Skills!$E$4:$E$22,MATCH($A{r},Skills!$A$4:$A$22,0))"
-    fx(B[f"N{r}"], (f'=IF(AND(F{r}>0,{INC}),"Incompetent: can\'t have ranks",IF(F{r}>{MX},"Above max rank",IF(AND(F{r}>={MX},SUMPRODUCT(--($F${SK_FIRST}:$F${SK_FIRST+len(SKILLS)-1}>=$V${SK_FIRST}:$V${SK_FIRST+len(SKILLS)-1}))>1),"Only one skill at max (p.65)",IF(AND(G{r}<>"",H{r}=""),"Choose how spec is paid",IF(AND(G{r}<>"",F{r}=0),"Spec needs a rank",'
+    fx(B[f"N{r}"], (f'=IF(AND(F{r}>0,{INC}),"Incompetent: can\'t have ranks",IF(F{r}>{MX},"Above max rank",IF(AND(F{r}>={MX},SUMPRODUCT(--($F${SK_FIRST}:$F${SK_FIRST+len(SKILLS)-1}>=$V${SK_FIRST}:$V${SK_FIRST+len(SKILLS)-1}))>{MANY_S}),IF({LIM_S},"No skill at max (Limited Skills)","Only one skill at max (p.65; two with Many Skills)"),IF(AND(G{r}<>"",H{r}=""),"Choose how spec is paid",IF(AND(G{r}<>"",F{r}=0),"Spec needs a rank",'
                     f'IF(AND(F{r}>0,{req}="MAG",ISNA(MATCH({MTYPE},{{"Full Magician","Aspected Magician","Mystic Adept"}},0))),"Needs a magician",'
                     # an aspected magician has only one of Sorcery / Conjuring / Enchanting (Core p.65, p.159; user's request, Dec 2026)
                     f'IF(AND(F{r}>0,{MTYPE}="Aspected Magician",OR($A{r}="Sorcery",$A{r}="Conjuring",$A{r}="Enchanting"),'
@@ -1805,6 +1825,7 @@ for (a, b, want, dvr) in ((PF, PL, "Positive", QL_POS), (NF, NL, "Negative", QL_
                         f'IF(AND({qk}="awakened",OR({MTYPE}="",{MTYPE}="Mundane",{MTYPE}="Technomancer")),"{QUAL_NEEDS_MSG["awakened"]}",'
                         f'IF(AND({qk}="emerged",{MTYPE}<>"Technomancer"),"{QUAL_NEEDS_MSG["emerged"]}",'
                         f'IF(AND({qk}="either",OR({MTYPE}="",{MTYPE}="Mundane")),"{QUAL_NEEDS_MSG["either"]}",'
+                        f'IF(AND(A{r}="Fast Friend",$I${ATT_ROWS["Charisma"]}<2),"Needs Charisma 2 or more",'
                         f'IF(AND(OR(A{r}="Incompetent (Skill)",A{r}="Aptitude (Skill)"),ISNA(MATCH(B{r},Skills!$A$4:$A$22,0))),"Put a skill name in Detail",'
                         f'IF(AND(A{r}="Incompetent (Skill)",OR(B{r}="Sorcery",B{r}="Conjuring",B{r}="Enchanting"),OR({MTYPE}="",{MTYPE}="Mundane",{MTYPE}="Technomancer")),"Needs a Magic rating for that skill",'
                         f'IF(AND(A{r}="Incompetent (Skill)",B{r}="Tasking",{MTYPE}<>"Technomancer"),"Needs Resonance for Tasking",'
@@ -1814,7 +1835,7 @@ for (a, b, want, dvr) in ((PF, PL, "Positive", QL_POS), (NF, NL, "Negative", QL_
                         f'IF(AND(OR(A{r}="Exceptional (Attribute)",A{r}="Impaired (Attribute)",A{r}="Impaired"),ISNA(MATCH(B{r},{{"Body","Agility","Reaction","Strength","Willpower","Logic","Intuition","Charisma"}},0))),"Put a Physical/Mental attribute in Detail",'
                         f'IF(MAX(1,N(C{r}))>{mx},"Max level "&{mx},'
                         f'IF(AND(A{r}="Built Tough",N({rbt})>0,MAX(1,N(C{r}))+N({rbt})>{mx}),"Max level "&{mx}&" incl. "&N({rbt})&" racial",'
-                        f'IF(COUNTIFS($A${PF}:$A${PL},A{r},$B${PF}:$B${PL},B{r}&"")+COUNTIFS($A${NF}:$A${NL},A{r},$B${NF}:$B${NL},B{r}&"")>1,"Listed twice","OK")))))))))))))))))))))'))
+                        f'IF(COUNTIFS($A${PF}:$A${PL},A{r},$B${PF}:$B${PL},B{r}&"")+COUNTIFS($A${NF}:$A${NL},A{r},$B${NF}:$B${NL},B{r}&"")>1,"Listed twice","OK"))))))))))))))))))))))'))
     dv_list(B, f"A{a}:A{b}", "=" + dvr)
     status_fmt(B, f"I{a}:I{b}")
     for r in range(a, b + 1):
@@ -1835,7 +1856,10 @@ for a in ATTRS:
            f'+COUNTIFS($A${NF}:$A${NL},"Impaired*",$B${NF}:$B${NL},$A{r},$C${NF}:$C${NL},"")')
     # + Genetic Optimization (attribute) on the Ware tab, column W = this attribute: +1 max, once (Body Shop p.95)
     go_ = f'MIN(1,COUNTIFS({QWARE}!$A${AF}:$A${ALR},"{GO_ATTR}",{QWARE}!$W${AF}:$W${ALR},$A{r}))'
-    fx(B[f"D{r}"], f'=MIN(1,COUNTIFS($A${PF}:$A${PL},"Exceptional (Attribute)",$B${PF}:$B${PL},$A{r}))+{go_}-({imp})', '+0;-0;""')
+    # + Metagenic (Attribute) Improvement: +1 max, once per attribute, with Exceptional (Companion p.120); bought or racial
+    mg_ = (f'MIN(1,COUNTIFS($A${PF}:$A${PL},"Metagenic (Attribute) Improvement",$B${PF}:$B${PL},$A{r})'
+           f'+COUNTIFS($A${RF}:$A${RL},"Metagenic (Attribute) Improvement",$B${RF}:$B${RL},$A{r}))')
+    fx(B[f"D{r}"], f'=MIN(1,COUNTIFS($A${PF}:$A${PL},"Exceptional (Attribute)",$B${PF}:$B${PL},$A{r}))+{mg_}+{go_}-({imp})', '+0;-0;""')
     fx(B[f"E{r}"], f"=IF(D{r}<0,MAX(MIN(C{r},2),C{r}+D{r}),C{r}+D{r})")
     B[f"D{r}"].fill = PatternFill(fill_type=None)          # now calculated, not an input
 # Astral Sensitive / Astral Explorer / Astral Spark (Deus ex Arcana p.116): a Mundane may put Adjustment Points or starting
@@ -1866,13 +1890,16 @@ for r in range(CF_, CL_ + 1):
     # game master's optional rule (Loyalty 0 contacts): Connection 1, Loyalty 0, 1 Karma each instead of contact points, up to
     # Charisma + 2 of them (creation limit)
     l0 = f'AND({GM_ON("loyalty0")},N(C{r})=1,N(D{r})=0)'
-    fx(B[f"E{r}"], f"=IF({l0},0,N(C{r})+N(D{r}))")
+    # Fast Friend at creation: every contact's Loyalty +1 up to Charisma (Smooth Operations p.162): the point above 1 is free
+    fx(B[f"E{r}"], f'=IF({l0},0,N(C{r})+N(D{r})-IF(AND(COUNTIF($A${PF}:$A${PL},"Fast Friend")>0,N(D{r})>=2,Career!$B$4<>"Yes"),1,0))')
     # a contact must be complete (name, role, Connection and Loyalty at least 1) before creation can be finished; an empty row
     # doesn't count. Creation limits only: once Career!B4 (Creation finished?) is Yes, contacts are earned and improved in play
     fx(B[f"F{r}"], f'=IF(AND(A{r}="",B{r}="",N(C{r})=0,N(D{r})=0),"",IF(A{r}="","Needs a name",IF(B{r}="","Needs a role",'
                    f'IF(AND({l0},{L0_N}>{NV("Charisma")}+2,Career!$B$4<>"Yes"),"At most Charisma + 2 Loyalty 0 contacts",'
                    f'IF(AND(NOT({l0}),OR(N(C{r})<1,N(D{r})<1)),"Connection and Loyalty at least 1",'
-                   f'IF(AND(MAX(N(C{r}),N(D{r}))>{NV("Charisma")},Career!$B$4<>"Yes"),"Rating above Charisma","OK"))))))')
+                   # Trust Issues: no contact's Loyalty above 3 (Companion p.138)
+                   f'IF(AND(COUNTIF($A${NF}:$A${NL},"Trust Issues")>0,N(D{r})>3),"Loyalty at most 3 (Trust Issues)",'
+                   f'IF(AND(MAX(N(C{r}),N(D{r}))>{NV("Charisma")},Career!$B$4<>"Yes"),"Rating above Charisma","OK")))))))')
 status_fmt(B, f"F{CF_}:F{CL_}")
 label(B[f"A{CL_+1}"], "Points used / available", bold=True)
 fx(B[f"E{CL_+1}"], f"=SUM(E{CF_}:E{CL_})", bold=True)
@@ -2057,10 +2084,10 @@ checks = [
     ("Adjustment points", f'=IF(F{R_T}>F{R_T+1},"Overspent "&F{R_T}&"/"&F{R_T+1},IF(F{R_T}<F{R_T+1},"Unspent "&(F{R_T+1}-F{R_T}),"OK"))'),
     ("Attribute points", f'=IF(G{R_T}>G{R_T+1},"Overspent "&G{R_T}&"/"&G{R_T+1},IF(G{R_T}<G{R_T+1},"Unspent "&(G{R_T+1}-G{R_T}),"OK"))'),
     ("Attribute rows", '=IF(COUNTIF($N$21:$N$30,"OK")=10,"OK","See Attributes")'),
-    ("One attribute at max", f'=IF(B{R_T+2}>1,B{R_T+2}&" at max","OK")'),
+    ("One attribute at max", f'=IF(B{R_T+2}>{MANY_T},B{R_T+2}&" at max","OK")'),
     ("Skill points", f'=IF(D{SKP_ROW}>E{SKP_ROW},"Overspent "&D{SKP_ROW}&"/"&E{SKP_ROW},IF(D{SKP_ROW}<E{SKP_ROW},"Unspent "&(E{SKP_ROW}-D{SKP_ROW}),"OK"))'),
     ("Skill rows", f'=IF(COUNTIF($N${SK_FIRST}:$N${SK_LAST},"OK")={len(SKILLS)},"OK","See Skills")'),
-    ("One skill at max", f'=IF(B{SKP_ROW+1}>1,B{SKP_ROW+1}&" skills at max","OK")'),
+    ("One skill at max", f'=IF(B{SKP_ROW+1}>{MANY_S},B{SKP_ROW+1}&" skills at max","OK")'),
     ("Specializations (Point Buy: max 1)", f'=IF(AND({PB},COUNTIF($G${SK_FIRST}:$G${SK_LAST},"?*")>1),"Point Buy allows 1 specialization","OK")'),
     ("Knowledge skills", f"=E{KN_ROW}"),
     ("Qualities (max 6)", f'=IF(C{QT}>6,C{QT}&" qualities","OK")'),
@@ -2772,7 +2799,9 @@ for ws, _AR, F0, L0, T0 in ((ARM, AREA_ROWS_AR, ARF, ARLR, ART), (WP, AREA_ROWS_
             for c_, a_, inc_ in (("CJ", "Strength", "CH"), ("CK", "Agility", "CI")):
                 fit_ = (f'IF(COUNTIFS($A${F0}:$A${L0},"{CUSTOM_FIT}",$W${F0}:$W${L0},A{r})>0,'
                         f'MAX(2,MIN(SUMIFS($B${F0}:$B${L0},$A${F0}:$A${L0},"{CUSTOM_FIT}",$W${F0}:$W${L0},A{r}),Build!$I${ATT_ROWS[a_]})),2)')
-                fx(ws[f"{c_}{r}"], f'=IF(ISERROR(SEARCH("|full|",CF{r})),"",{fit_}+SUMIFS(${inc_}${F0}:${inc_}${L0},$W${F0}:$W${L0},A{r}))')
+                # Redliner: a paired limb +1 Strength and Agility per pair, at most +2 (Body Shop p.168)
+                red_ = f'IF(AND({HAS_POS("Redliner")},OR(AND(CG{r}="arm",{PAIR_A}),AND(OR(CG{r}="leg",CG{r}="lowerbody"),{PAIR_L}))),{PAIR_N},0)'
+                fx(ws[f"{c_}{r}"], f'=IF(ISERROR(SEARCH("|full|",CF{r})),"",{fit_}+SUMIFS(${inc_}${F0}:${inc_}${L0},$W${F0}:$W${L0},A{r})+{red_})')
             for c_ in ("CA", "CB", "CC", "CD", "CE", "CF", "CG", "CH", "CI", "CJ", "CK"):
                 ws[f"{c_}{r}"].font = F(size=8, color="999999")
         fx(ws[f"T{r}"], f'=IF(OR(F{r}="Melee",F{r}="Ranged"),MAX($T${F0-1}:T{r-1})+1,"")')
