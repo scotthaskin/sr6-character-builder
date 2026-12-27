@@ -67,6 +67,19 @@ fn knowledge_row_added_with_button() {
     let id = ui.cells().iter().filter(|c| c.kind == ui::K_COMBO && c.on).find(|c| c.value == "Underwater Basket Weaving").unwrap().id;
     app.event(Ev::Edit(id, "Sperethiel".into()));
     assert_eq!(app.ch["knowledge"][n0]["name"].s(), "Sperethiel");
+    // the books' other knowledge skills are suggested (Small Unit Tactics, Firing Squad p.86)
+    assert!(rules::knowledge_suggestions().iter().any(|k| k == "Small Unit Tactics"));
+    // any name typed beside the button, without the picker
+    let n1 = app.ch["knowledge"].len();
+    let ui = app.page_pass(None);
+    let id = ui.cells().iter().find(|c| c.kind == ui::K_EDIT && c.text == "e.g. Seattle Gangs").map(|c| c.id).unwrap();
+    app.event(Ev::Edit(id, "Ghoul Hangouts".into()));
+    app.after_change(); app.page_pass(None);
+    click(&mut app, "Add as knowledge");
+    assert_eq!(app.ch["knowledge"].len(), n1 + 1);
+    assert_eq!(app.ch["knowledge"][n1]["name"].s(), "Ghoul Hangouts");
+    assert_eq!(app.ch["knowledge"][n1]["type"].s(), "Knowledge");
+    assert!(app.st.kn_new.is_empty());
 }
 
 #[test]

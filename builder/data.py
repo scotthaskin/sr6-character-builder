@@ -36,12 +36,42 @@ METATYPES = [
 
 # Skills (p.92-98): name, linked, secondary, untrained, requirement, specializations
 # Suggested knowledge skills: the example list on Core p.99 (players may make up their own); bracketed parts are
-# placeholders to replace. Languages: the Sixth World languages named on p.99 plus common real-world languages (p.99).
+# placeholders to replace. Then (user's request, Dec 2026) the knowledge skills the books name elsewhere: Small Unit Tactics
+# (Firing Squad p.86, Smooth Operations' Combat Commander), the Life Path modules' suggestions (Companion p.33-47) and the
+# sample characters' and NPCs' knowledge skills (Core, Companion, Smooth Operations, No Future, Double Clutch), a place-bound
+# one written with a placeholder ("Local Politics", "Seattle Gangs" -> "[Area] Politics", "[Area] Gangs").
+# Languages: the Sixth World languages named on p.99 plus common real-world languages (p.99).
 KNOWLEDGE_SUGGESTIONS = ["Aerospace Technology", "Arcana", "[Area] Gangs", "Automobile Models", "Combat Biker", "Corporate Personalities",
                          "Espionage Techniques", "Hacker Groups", "Law Enforcement Corps", "Magical Societies", "Magical Traditions",
                          "Metaplanes", "[Nation] Politics", "Ork Cuisine", "Orkxploitation Music", "[Region/Era] History", "Security Systems",
                          "Sixth World History", "Spirit Types", "[Sprawl] Streets", "Tech Companies", "Trideo Series", "Troll Thrash Rock",
-                         "Urban Brawl", "Virtual Nightclubs", "Weapons Manufacturers"]
+                         "Urban Brawl", "Virtual Nightclubs", "Weapons Manufacturers"] + [
+    # other books
+    "Small Unit Tactics",
+    "Accounting", "Agriculture", "Alcohol", "Animal Behavior", "Antique Blades", "Architecture", "[Area] Border Patrol",
+    "[Area] Geography", "[Area] Government", "[Area] Johnsons", "[Area] Knowledge", "[Area] Law Enforcement",
+    "[Area] Medical Facilities", "[Area] Nightclubs", "[Area] Organized Crime", "[Area] Politics", "[Area] Rumor Mill",
+    "[Area] Street Scene", "[Area] Terrain", "[Area] Underworld", "[Art Form]", "Astral Theory", "Ballistics", "Banking",
+    "Biology", "Biotechnology", "Black Market", "Black Market Goods Value", "Bomb Design", "Bureaucracy", "Bushido",
+    "Business", "Campus Politics", "Chemical Wholesalers", "Chop Shops", "Cocktails", "Coffee and Soykaf", "Commlink Design",
+    "Conspiracy Theories", "Corporate Databases", "Corporate Finances", "Corporate Law", "[Megacorp] Politics",
+    "Corporate Rumors", "Corporate Security Tactics", "Creative Writing", "Crime Syndicates", "Criminal Organizations",
+    "Criminology", "Critters", "Cuisine", "[Culture] Customs", "Current Events", "Current Fashions", "Cybertechnology",
+    "Dance Clubs", "Data Havens", "Decker Bars", "Desert Wars", "Diplomacy", "Discordian Cults", "Dive Bars", "Dragons",
+    "Drone Designers", "Drone Manufacturers", "Drone and Vehicle Models", "Economics", "Educational Theory",
+    "Entertainment Rumor Mill", "Fashion", "Fences", "[Field of Research]", "Fight Clubs", "Fitness", "Forensics",
+    "Gambling", "Gear Values", "Gem Cutting", "Gunsmithing", "High Society Who's Who", "Horizon Culture", "Host Design",
+    "HTR Protocols", "Illegal Goods", "[Industry]", "Infiltration Techniques", "International Law", "Law",
+    "Lab Equipment Manufacturers", "Legal Procedures", "Magical History", "Magical Security", "Magical Theory",
+    "Maintenance Procedures", "Mark Appraisal", "Martial Arts", "Mathematics", "Matrix Clubs", "Matrix Equipment Manufacturers",
+    "Matrix Rumor Mill", "Media Stars", "Medical Advances", "Meditation Techniques", "Metalworking", "Military Procedures",
+    "Mob Politics", "Money Laundering", "[Music Genre]", "Mystic Lore", "Mythology", "Notorious Hackers", "Organleggers",
+    "Ork Culture", "Paydata Value", "Philosophy", "Pick-Up Lines", "Police Procedures", "Psychology", "Psy-ops",
+    "Resonance Lore", "Rigger Clubs", "Shadow Scene", "Shadowrunner Reputations", "Shadowrunner Teams", "Smuggling Routes",
+    "[Sport]", "Sports", "Street Rumors", "Structural Architecture", "Tattooing", "Technomancer Hangouts", "Theology",
+    "Torture Techniques", "Triads", "Trivia", "Types of Cons", "Urban Combat", "Virtual Hangouts", "Wanted Criminals",
+    "Who's Who", "Wizzer Gangs"]
+assert len(KNOWLEDGE_SUGGESTIONS) == len({k.lower() for k in KNOWLEDGE_SUGGESTIONS}), "duplicate knowledge suggestion"
 LANGUAGE_SUGGESTIONS = ["Cityspeak", "Or'zet", "Sperethiel",
                         "Arabic", "Cantonese", "English", "French", "German", "Hindi", "Italian", "Japanese", "Korean", "Mandarin",
                         "Portuguese", "Russian", "Spanish"]

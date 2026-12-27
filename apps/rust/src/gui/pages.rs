@@ -720,6 +720,18 @@ pub(crate) fn skills(app: &mut App, ui: &mut Ui) {
                 by: None, filter: Some(("kind".into(), vec!["All".into(), "Knowledge".into(), "Language".into()], 0)),
                 columns: [("Skill", "name"), ("Kind", "kind")].iter().map(|(a, b)| (a.to_string(), b.to_string())).collect() }, target: PickFor::Knowledge });
         }
+        // any name at all, without the picker (user's request, Dec 2026; players may make up their own, Core p.99)
+        ui.label("or type any name:");
+        ui.text_s(&mut app.st.kn_new, "e.g. Seattle Gangs", 220.0);
+        let typed = app.st.kn_new.trim().to_string();
+        for (k, label) in ["Add as knowledge", "Add as language"].iter().enumerate() {
+            if ui.button_e(!typed.is_empty(), label).tip("Adds a row with the name typed in the box beside it").clicked() {
+                picked_custom(app, PickFor::Knowledge, k, typed.clone());
+                app.st.kn_new.clear();
+            }
+        }
+    });
+    ui.horizontal(|ui| {
         if !career { ui.label(format!("Free {}{} · used {} · extra Karma {}", num(&r["know_free"]), if crate::lifepath::is_lp(&app.ch) { " (from the life modules, not Logic)" } else { "" },
                                       num(&r["know_used"]), num(&r["know_karma"]))); }
         // free picks are a creation matter: unspent ones aren't flagged in play

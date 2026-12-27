@@ -182,6 +182,7 @@ impl Settings {
 #[derive(Default)]
 pub struct PageState {
     pub q_search: String,
+    pub kn_new: String,          // the Skills page's "any name" box for a new knowledge skill / language
     pub sp_search: String, pub pw_search: String, pub cf_search: String,
     pub g_search: String, pub g_type: String, pub g_avail: bool, pub g_sel: Option<String>, pub g_sort: Option<(usize, bool)>, pub g_open: std::collections::HashSet<String>, pub o_collapse_empty: bool, pub o_jump: bool, pub undo_req: Option<String>,
     pub o_search: String, pub o_type: String, pub o_sel: Option<usize>,
