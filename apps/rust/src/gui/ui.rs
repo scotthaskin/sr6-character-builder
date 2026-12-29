@@ -89,7 +89,9 @@ pub struct Col { pub panels: Vec<Panel>, pub stretch: bool }
 #[derive(Clone, Debug, PartialEq, Default, Serialize)]
 pub struct Block { pub cols: Vec<Col>, #[serde(skip)] flow: bool }
 #[derive(Clone, Debug, PartialEq, Default, Serialize)]
-pub struct Row { pub mark: String, pub cols: Vec<String>, pub level: i32, pub selected: bool, pub bold: bool, pub italic: bool, pub tip: String }
+pub struct Row { pub mark: String, pub cols: Vec<String>, pub level: i32, pub selected: bool, pub bold: bool, pub italic: bool, pub tip: String,
+    /// can't be chosen: shown in red, the tip says why
+    pub bad: bool }
 
 /// what was clicked in a list
 #[derive(Clone, Debug, PartialEq)]

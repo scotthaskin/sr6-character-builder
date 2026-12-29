@@ -2329,6 +2329,16 @@ pub fn compute(ch0: &V) -> V {
     r.set("racial", V::List(racial));
     r.set("racial_levels", rl.clone());
     let posneg: Vec<V> = pos.iter().chain(neg.iter()).cloned().collect();
+    // a random changeling's metagenic qualities bought at creation: at most 30 Karma, positive costs and negative bonuses
+    // added (Companion p.118; user's reading, Dec 2026)
+    let random_changeling = ch["collective"].s() == dt.data["random_collective"].s();
+    // (a row counts only in its own block, as the sheet's G / H columns)
+    let in_block = |q: &V, want: &str| dt.quality.has(q["name"].s()) && dt.quality[q["name"].s()]["type"].s() == want;
+    let meta_rows: Vec<&V> = pos.iter().filter(|q| in_block(q, "Positive")).chain(neg.iter().filter(|q| in_block(q, "Negative"))).collect();
+    let meta_tot = pysum(meta_rows.iter().filter(|q| !q["in_play"].truthy() && is_metagenic(q["name"].s())).map(|q| {
+        if !q["override"].blank() { n(&q["override"]) } else { &dt.quality[q["name"].s()]["karma"] * &vmax(&V::Int(1), &n(&q["level"])) }
+    }).collect::<Vec<_>>().iter());
+    let meta_over = random_changeling && meta_tot > dt.data["metagenic_cap"];
     let qrow = |q: &V, want: &str| {
         let d_ = dt.quality.get(q["name"].s());
         let typ = if d_.is_none() { "Unknown".to_string() } else { d_["type"].py() };
@@ -2351,6 +2361,7 @@ pub fn compute(ch0: &V) -> V {
             else if let Some(msg) = qual_needs_unmet(nm, &mtype) { msg }
             // metagenic qualities (Companion p.118-130) only for a changeling: a SURGE collective chosen (build.py METAGENIC)
             else if is_metagenic(nm) && ch["collective"].blank() { data().data["metagenic_msg"].py() }
+            else if is_metagenic(nm) && meta_over { format!("{}{}; Companion p.118)", dt.data["metagenic_cap_msg"].py(), fmt_num(&meta_tot)) }
             else if nm == "Fast Friend" && aa["Charisma"]["rating"] < 2 { "Needs Charisma 2 or more".into() }
             else if (nm == "Incompetent (Skill)" || nm == "Aptitude (Skill)") && !dt.skill.has(&det) { "Put a skill name in Detail".into() }
             else if nm == "Incompetent (Skill)" && ["Sorcery", "Conjuring", "Enchanting"].contains(&det.as_str()) && ["", "Mundane", "Technomancer"].contains(&mtype.as_str()) { "Needs a Magic rating for that skill".into() }
@@ -2879,6 +2890,53 @@ pub fn career_raise(ch: &V, r: &V, kind: &str, name: &str) -> (V, V, String) {
         else { format!("Up: {} costs {} Karma ({} available){}. Down isn't allowed in career mode.", fmt_num(&(&cur + 1)), fmt_num(&(V::Int(5) * (&cur + 1))),
                        fmt_num(avail), if top > cur { "" } else { " - not enough Karma" }) };
     (cur, top, tip)
+}
+
+/// Why a quality can't be added now (user's request, Dec 2026: the Add quality picker lists these in red, with this as the hover
+/// text, and won't pick them), or None. The same rules as the quality status (a row added anyway reads the same problem), plus
+/// the limits an added row would break: six qualities and the 20 net bonus at creation (Core p.66), the random changeling's 30
+/// Karma (Companion p.118), and in play the Karma for a positive one (2 x its Karma, Core p.69).
+pub fn quality_unavailable(ch: &V, r: &V, name: &str) -> Option<String> {
+    let dt = data();
+    let d_ = dt.quality.get(name);
+    if d_.is_none() { return None; }
+    let typ = d_["type"].s();
+    let key = if typ == "Positive" { "positive" } else { "negative" };
+    let mtype = ch["magic_type"].py();
+    let karma = d_["karma"].clone();
+    let creation = !ch["career"]["finished"].truthy() && !ch["manual"].truthy();
+    if has(&ASTRAL_TALENTS, name) && !(mtype.is_empty() || mtype == "Mundane") { return Some("Mundane only (Deus ex Arcana p.116)".into()); }
+    if let Some(k) = gm_quality_rule(name) { if !gm_on(ch, k) { return Some(gm_msg("needs")); } }
+    if name.starts_with("Infected:") && gm_on(ch, "banned_options") { return Some(gm_msg("banned")); }
+    if let Some(msg) = qual_needs_unmet(name, &mtype) { return Some(msg); }
+    if is_metagenic(name) && ch["collective"].blank() { return Some(dt.data["metagenic_msg"].py()); }
+    if name == "Fast Friend" && r["attrs"]["Charisma"]["rating"] < 2 { return Some("Needs Charisma 2 or more".into()); }
+    // already taken: a quality taken for something (Detail) may be taken again for something else
+    let taken = ch[key].l().iter().any(|q| q["name"].s() == name);
+    if taken && !dt.data["qual_detail"][name].is_str() {
+        return Some(if d_["max"].int() > 1 { "Already taken: raise its level instead".into() } else { "Already taken".into() });
+    }
+    let racial = r["racial_levels"].get_or(name, V::Int(0)).int();
+    if typ == "Positive" && racial > 0 && racial >= d_["max"].int() { return Some(format!("Already at its maximum level ({racial}, racial)")); }
+    if is_metagenic(name) && ch["collective"].s() == dt.data["random_collective"].s() && creation {
+        let now = r["positive"].l().iter().chain(r["negative"].l().iter()).filter(|q| is_metagenic(q["name"].s()) && !q["in_play"].truthy())
+            .map(|q| (&q["cost"] + &q["bonus"]).num()).sum::<f64>();
+        if now + karma.num() > dt.data["metagenic_cap"].num() {
+            return Some(format!("Would take your metagenic qualities past 30 Karma for a random changeling ({} now; Companion p.118)", fmt_num(&V::Float(now))));
+        }
+    }
+    if creation {
+        if r["qual_count"].int() >= 6 { return Some("Six qualities already (Core p.66)".into()); }
+        if typ == "Negative" && (&(&r["qual_bonus"] + &karma) - &r["qual_cost"]) > 20 {
+            return Some(format!("Net quality bonus would pass 20 (now {}; Core p.66)", fmt_num(&(&r["qual_bonus"] - &r["qual_cost"]))));
+        }
+    }
+    if ch["career"]["finished"].truthy() && typ == "Positive" {
+        let avail = &r["career"]["karma"]["available"];
+        let cost = V::Int(2) * &karma;
+        if cost > *avail { return Some(format!("Not enough Karma: costs {} in play (2 x {}, Core p.69), {} available", fmt_num(&cost), fmt_num(&karma), fmt_num(avail))); }
+    }
+    None
 }
 
 pub fn career_quality_limits(ch: &V, r: &V, key: &str, i: usize) -> (V, V, String) {

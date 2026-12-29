@@ -906,6 +906,8 @@ pub(crate) fn qualities(app: &mut App, ui: &mut Ui) {
         if ui.button(&format!("Add {} quality…", kind.to_lowercase())).clicked() {
             let mut rows: Vec<V> = dt.data["qualities"].l().iter().filter(|q| q["type"].s() == kind).cloned().collect();
             rows.sort_by_key(|q| nat_key(q["name"].s()));          // A-Z
+            // the ones the character can't take: red, the reason as hover text, not picked (user's request, Dec 2026)
+            for q in rows.iter_mut() { if let Some(w) = rules::quality_unavailable(&app.ch, &app.r, q["name"].s()) { q.set("_why", w); } }
             app.dialogs.push(Dlg::Picker { picker: Picker { title: format!("Add {} quality", kind.to_lowercase()), rows, multi: false, search: String::new(), selected: vec![], sort: None, custom: vec![], by: None, filter: None,
                 columns: [("Quality", "name"), ("Karma", "karma"), ("Max level", "max"), ("Source", "src"), ("Page", "page")].iter().map(|(a, b)| (a.to_string(), b.to_string())).collect(),
                 detail: quality_detail }, target: PickFor::Quality(key.into()) });

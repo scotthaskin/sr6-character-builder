@@ -4670,6 +4670,72 @@ fn metagenic_qualities_need_a_surge_collective() {
     // 360 Degree Sight (p.123): 5 Karma, 10 for level 2
     app.ch.set("positive", l![d!{"name" => "360 Degree Sight", "detail" => "", "level" => 2, "override" => ""}]); app.after_change();
     assert_eq!((app.r["positive"][0]["status"].py(), app.r["positive"][0]["cost"].int()), ("OK".to_string(), 10));
+    // a random changeling's metagenic qualities: at most 30 Karma, positive costs and negative bonuses added (Companion p.118)
+    app.ch.set("collective", "Random (no collective)");
+    app.ch.set("positive", l![q("Celerity"), q("Granite"), q("Ambidextrous")]);          // 5 + 15
+    app.ch.set("negative", l![q("Neoteny")]);                                            // 10: 30 in all
+    app.after_change();
+    assert_eq!((st(&app, "positive", 0), st(&app, "negative", 0)), ("OK".to_string(), "OK".to_string()), "30 is allowed");
+    app.ch.set("negative", l![q("Neoteny"), q("Hairless")]); app.after_change();       // + 4 = 34
+    let over = "Metagenic qualities at most 30 Karma for a random changeling (now 34; Companion p.118)";
+    assert_eq!((st(&app, "positive", 1), st(&app, "negative", 1)), (over.to_string(), over.to_string()));
+    assert_eq!(st(&app, "positive", 2), "OK", "an ordinary quality doesn't count");
+    app.ch.set("collective", "Monolith"); app.after_change();
+    assert_eq!(st(&app, "positive", 1), "OK", "a collective's changeling isn't capped");
     app.page = 0;
     let _ = shown(&mut app);
+}
+
+/// the Add quality picker lists the qualities the character can't take in red, with the reason as hover text, and doesn't pick them
+/// (user's request, Dec 2026)
+#[test]
+fn quality_picker_marks_what_cant_be_taken() {
+    setup();
+    let mut app = App::new(None);
+    let mut ch = rules::new_character();
+    ch.set("metatype", "Human"); ch.set("magic_type", "Mundane");
+    ch["positive"].push(d!{"name" => "Ambidextrous", "detail" => "", "level" => "", "override" => ""});
+    app.ch = ch; app.after_change();
+    app.page = QUALITIES_PAGE;
+    click(&mut app, "Add positive quality…");
+    let why = |app: &App, n: &str| match app.dialogs.last() {
+        Some(Dlg::Picker { picker, .. }) => picker.rows.iter().find(|r| r["name"].s() == n).map(|r| if r["_why"].is_str() { r["_why"].py() } else { String::new() }).unwrap_or_default(),
+        _ => panic!("picker") };
+    assert_eq!(why(&app, "Celerity"), rules::data().data["metagenic_msg"].py());
+    assert_eq!(why(&app, "Mentor Spirit"), "Awakened only (needs Magic)");
+    assert_eq!(why(&app, "Ambidextrous"), "Already taken");
+    assert_eq!(why(&app, "Guts"), "", "one it can take");
+    // drawn red with the reason as hover text; clicking it selects nothing, a good one is selected
+    let ui = app.dialog_pass(None).unwrap();
+    let row = ui.lists[1].iter().position(|r| r.cols[0] == "Celerity").unwrap();
+    assert!(ui.lists[1][row].bad && ui.lists[1][row].tip == why(&app, "Celerity"));
+    assert!(!ui.lists[1].iter().find(|r| r.cols[0] == "Guts").unwrap().bad);
+    assert!(ui.cells().iter().any(|c| c.text.contains("in red can't be taken now")));
+    app.event(Ev::ListDbl(1, row as i32));
+    assert!(!app.ch["positive"].l().iter().any(|q| q["name"].s() == "Celerity"), "a double click doesn't add it");
+    let sel = |app: &App| match app.dialogs.last() { Some(Dlg::Picker { picker, .. }) => picker.selected.clone(), _ => vec![] };
+    app.event(Ev::List(1, row as i32, false));
+    assert!(sel(&app).is_empty(), "nor does a click select it");
+    let ui = app.dialog_pass(None).unwrap();
+    let good = ui.lists[1].iter().position(|r| r.cols[0] == "Guts").unwrap();
+    app.event(Ev::List(1, good as i32, false));
+    assert_eq!(sel(&app).len(), 1);
+    // the reasons match the status a row would get: every quality refused for a status reason reads a problem when added anyway
+    let base = app.ch.clone();
+    for q in rules::data().data["qualities"].l() {
+        let nm = q["name"].s();
+        let Some(w) = rules::quality_unavailable(&base, &app.r, nm) else { continue };
+        if w.starts_with("Already") || w.starts_with("Six") || w.starts_with("Net") || w.starts_with("Not enough") { continue; }
+        let key = if q["type"].s() == "Positive" { "positive" } else { "negative" };
+        let mut c = base.clone();
+        c[key].push(d!{"name" => nm, "detail" => "", "level" => "", "override" => ""});
+        let r = rules::compute(&c);
+        let st = r[key].l().last().unwrap()["status"].py();
+        assert!(st != "OK", "{nm}: refused ({w}) but its status is OK");
+    }
+    // creation limits: a sixth... seventh quality, and in play the Karma for a positive one
+    let mut c = base.clone();
+    for nm in ["Guts", "Catlike", "Toughness", "Juryrigger", "Gearhead"] { c["positive"].push(d!{"name" => nm, "detail" => "", "level" => "", "override" => ""}); }
+    let r = rules::compute(&c);
+    assert_eq!(rules::quality_unavailable(&c, &r, "Analytical Mind").as_deref(), Some("Six qualities already (Core p.66)"));
 }

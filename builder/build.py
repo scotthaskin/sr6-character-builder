@@ -1040,6 +1040,10 @@ assert all(any(q_[0] == n_ for q_ in QUALITIES) for n_ in QUAL_DETAIL), [n_ for 
 METAGENIC = sorted(q_[0] for q_ in QUALITIES if q_[5] == "Companion" and isinstance(q_[6], int) and 118 <= q_[6] <= 130)
 assert len(METAGENIC) == 96 and "360 Degree Sight" in METAGENIC and not any(n_.startswith("Infected") for n_ in METAGENIC), len(METAGENIC)
 METAGENIC_MSG = "Changelings only: choose a SURGE collective (Companion p.117)"
+RANDOM_COLL = "Random (no collective)"
+METAGENIC_CAP = 30          # Companion p.118: a random changeling's metagenic qualities, chosen at creation, up to 30 points
+METAGENIC_CAP_MSG = "Metagenic qualities at most 30 Karma for a random changeling (now "
+assert any(c_[0] == RANDOM_COLL for c_ in DS.COLLECTIVES)
 FONT = "Times New Roman"
 MINSZ = 14
 SCALE = 1.45
@@ -1822,6 +1826,8 @@ for (a, b, want, dvr) in ((PF, PL, "Positive", QL_POS), (NF, NL, "Negative", QL_
         # Built Tough bought on top of the metatype's racial levels: together at most the quality's max (Core p.71: 1 to 4)
         rbt = f"IFERROR(INDEX(Metatypes!$K$4:$K${3+NMT},MATCH($B$8,{MT_A},0)),0)"
         qk = f'IFERROR(VLOOKUP(A{r},{QNEED_T},2,FALSE()),"")'          # what the quality needs (QUAL_NEEDS)
+        _mtot = (f"(SUMPRODUCT(COUNTIF({METAG_RNG},$A${PF}:$A${PL})*$G${PF}:$G${PL})"
+                 f"+SUMPRODUCT(COUNTIF({METAG_RNG},$A${NF}:$A${NL})*$H${NF}:$H${NL}))")
         _sinq = ",".join(f'A{r}="{x_}"' for x_ in SIN_QUALITIES)
         fx(B[f"I{r}"], (f'=IF(A{r}="","",IF(D{r}="Unknown","Not in list",IF(D{r}<>"{want}","Belongs in {"negative" if want == "Positive" else "positive"} block",'
                         f'IF(AND(OR(A{r}="Astral Sensitive",A{r}="Astral Explorer",A{r}="Astral Spark"),{MTYPE}<>"",{MTYPE}<>"Mundane"),"Mundane only (Deus ex Arcana p.116)",'
@@ -1835,6 +1841,9 @@ for (a, b, want, dvr) in ((PF, PL, "Positive", QL_POS), (NF, NL, "Negative", QL_
                         f'IF(AND({qk}="emerged",{MTYPE}<>"Technomancer"),"{QUAL_NEEDS_MSG["emerged"]}",'
                         f'IF(AND({qk}="either",OR({MTYPE}="",{MTYPE}="Mundane")),"{QUAL_NEEDS_MSG["either"]}",'
                         f'IF(AND(COUNTIF({METAG_RNG},A{r})>0,{COLL}=""),"{METAGENIC_MSG}",'
+                        # a random changeling's metagenic qualities: at most 30 Karma at creation, positive costs and negative
+                        # bonuses added (Companion p.118; user's reading, Dec 2026)
+                        f'IF(AND(COUNTIF({METAG_RNG},A{r})>0,{COLL}="{RANDOM_COLL}",{_mtot}>{METAGENIC_CAP}),"{METAGENIC_CAP_MSG}"&{_mtot}&"; Companion p.118)",'
                         f'IF(AND(A{r}="Fast Friend",$I${ATT_ROWS["Charisma"]}<2),"Needs Charisma 2 or more",'
                         f'IF(AND(OR(A{r}="Incompetent (Skill)",A{r}="Aptitude (Skill)"),ISNA(MATCH(B{r},Skills!$A$4:$A$22,0))),"Put a skill name in Detail",'
                         f'IF(AND(A{r}="Incompetent (Skill)",OR(B{r}="Sorcery",B{r}="Conjuring",B{r}="Enchanting"),OR({MTYPE}="",{MTYPE}="Mundane",{MTYPE}="Technomancer")),"Needs a Magic rating for that skill",'
@@ -1845,7 +1854,7 @@ for (a, b, want, dvr) in ((PF, PL, "Positive", QL_POS), (NF, NL, "Negative", QL_
                         f'IF(AND(OR(A{r}="Exceptional (Attribute)",A{r}="Impaired (Attribute)",A{r}="Impaired"),ISNA(MATCH(B{r},{{"Body","Agility","Reaction","Strength","Willpower","Logic","Intuition","Charisma"}},0))),"Put a Physical/Mental attribute in Detail",'
                         f'IF(MAX(1,N(C{r}))>{mx},"Max level "&{mx},'
                         f'IF(AND(A{r}="Built Tough",N({rbt})>0,MAX(1,N(C{r}))+N({rbt})>{mx}),"Max level "&{mx}&" incl. "&N({rbt})&" racial",'
-                        f'IF(COUNTIFS($A${PF}:$A${PL},A{r},$B${PF}:$B${PL},B{r}&"")+COUNTIFS($A${NF}:$A${NL},A{r},$B${NF}:$B${NL},B{r}&"")>1,"Listed twice","OK")))))))))))))))))))))))'))
+                        f'IF(COUNTIFS($A${PF}:$A${PL},A{r},$B${PF}:$B${PL},B{r}&"")+COUNTIFS($A${NF}:$A${NL},A{r},$B${NF}:$B${NL},B{r}&"")>1,"Listed twice","OK"))))))))))))))))))))))))'))
     dv_list(B, f"A{a}:A{b}", "=" + dvr)
     status_fmt(B, f"I{a}:I{b}")
     for r in range(a, b + 1):

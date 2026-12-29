@@ -357,14 +357,19 @@ pub fn select_dialog(app: &mut App, ui: &mut Ui, s: &mut Select) -> bool {
     });
     ui.side(|ui| {
         ui.col(|ui| {
-            let rows: Vec<Row> = items.iter().map(|c| Row { cols: c.cols.clone(), selected: s.sel.as_deref() == Some(c.v["name"].s()),
-                tip: if is_gear { c.v["stats"].py() } else { String::new() }, ..Default::default() }).collect();
+            // qualities the character can't take: red, the reason as hover text, not chosen (user's request, Dec 2026)
+            let why = |c: &Cand| -> Option<String> { if matches!(s.kind, SelKind::Quality(_)) { rules::quality_unavailable(&app.ch, &app.r, c.v["name"].s()) } else { None } };
+            let whys: Vec<Option<String>> = items.iter().map(|c| why(c)).collect();
+            if whys.iter().zip(items.iter()).any(|(w, c)| w.is_some() && s.sel.as_deref() == Some(c.v["name"].s())) { s.sel = None; }
+            let rows: Vec<Row> = items.iter().zip(whys.iter()).map(|(c, w)| Row { cols: c.cols.clone(), selected: s.sel.as_deref() == Some(c.v["name"].s()),
+                tip: w.clone().unwrap_or_else(|| if is_gear { c.v["stats"].py() } else { String::new() }), bad: w.is_some(), ..Default::default() }).collect();
             let hit = ui.list(1, rows, &widths, 440.0, 520.0);
             ui.text_last(heads);
             if let Some(ListHit::Row(k, _, dbl)) = hit {
-                if let Some(c) = items.get(k) { s.sel = Some(c.v["name"].py()); if dbl { done = Some(true); } }
+                if let Some(c) = items.get(k) { if whys[k].is_none() { s.sel = Some(c.v["name"].py()); if dbl { done = Some(true); } } }
             }
-            ui.hint(format!("{} items", items.len()));
+            let n_bad = whys.iter().filter(|w| w.is_some()).count();
+            ui.hint(if n_bad > 0 { format!("{} items; {n_bad} in red can't be taken now (hover one for why)", items.len()) } else { format!("{} items", items.len()) });
         });
         ui.col_s(true, |ui| {
             let html = s.sel.as_ref().map(|nm| match &s.kind {

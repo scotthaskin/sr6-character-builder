@@ -191,17 +191,22 @@ impl Picker {
                 giving = Some((shown.iter().filter(|&&i| amt(i) >= 0.0).count(), what.clone()));
             }
         }
-        ui.label(match giving { Some((k, w)) => format!("{} shown, {k} give {w}", shown.len()), None => format!("{} shown", shown.len()) });
+        let n_bad = shown.iter().filter(|&&i| self.rows[i]["_why"].is_str()).count();
+        let count = match giving { Some((k, w)) => format!("{} shown, {k} give {w}", shown.len()), None => format!("{} shown", shown.len()) };
+        ui.label(if n_bad > 0 { format!("{count}; {n_bad} in red can't be taken now (hover one for why)") } else { count });
         let widths: Vec<f32> = self.columns.iter().enumerate().map(|(k, _)| if k == 0 { 300.0 } else { 110.0 }).collect();
+        // a row with "_why" can't be picked (user's request, Dec 2026: qualities the character can't take): red, its hover the reason
+        let why = |i: usize| -> String { let w = &self.rows[i]["_why"]; if w.is_str() { w.py() } else { String::new() } };
         let rows: Vec<Row> = shown.iter().map(|&i| Row {
             cols: self.columns.iter().map(|(_, k)| { let v = &self.rows[i][k.as_str()]; if v.is_str() { v.py() } else { num(v) } }).collect(),
-            selected: self.selected.contains(&i), ..Default::default() }).collect();
+            selected: self.selected.contains(&i), bad: !why(i).is_empty(), tip: why(i), ..Default::default() }).collect();
         let hit = ui.list(1, rows, &widths, 340.0, 900.0);
         ui.text_last(&self.columns.iter().enumerate().map(|(k, (h, _))| sort_label(h, k, self.sort)).collect::<Vec<_>>().join("\t"));          // column headers (click to sort)
         if let Some(ListHit::Header(k)) = hit { if k < self.columns.len() { sort_click(&mut self.sort, k); } }
         if let Some(ListHit::Row(k, ctrl, dbl)) = hit {
             if let Some(&i) = shown.get(k) {
-                if dbl { self.selected = vec![i]; res = PickerResult::Add(vec![self.rows[i]["name"].py()]); }
+                if !why(i).is_empty() {}          // can't be picked
+                else if dbl { self.selected = vec![i]; res = PickerResult::Add(vec![self.rows[i]["name"].py()]); }
                 else if self.multi && ctrl { if self.selected.contains(&i) { self.selected.retain(|x| *x != i); } else { self.selected.push(i); } }
                 else { self.selected = vec![i]; }
             }

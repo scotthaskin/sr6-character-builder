@@ -154,6 +154,8 @@ input[type=checkbox], input[type=radio] { width: 16px; height: 16px; margin: 0; 
 .lrow { display: flex; gap: 10px; align-items: center; height: 22px; padding-right: 6px; white-space: nowrap; cursor: default; }
 .lrow:hover { background: var(--hover); }
 .lrow.on { background: var(--sel); }
+.lrow.bad { color: #b00020; cursor: not-allowed; }
+.lrow.bad:hover { background: #fdecee; }
 .lrow.lhead { position: sticky; top: 0; background: #f3f3f3; border-bottom: 1px solid #ddd; padding-left: 4px; }
 .lrow.lhead:hover { background: #f3f3f3; }
 .lrow.lhead .sorth { cursor: pointer; }

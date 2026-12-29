@@ -17,7 +17,7 @@ export interface Item { stripe: boolean; cells: Cell[]; grid: number; table: boo
 export interface Panel { title: string; framed: boolean; items: Item[]; popup?: boolean }
 export interface Col { panels: Panel[]; stretch: boolean }
 export interface Block { cols: Col[] }
-export interface Row { mark: string; cols: string[]; level: number; selected: boolean; bold: boolean; italic: boolean; tip: string }
+export interface Row { mark: string; cols: string[]; level: number; selected: boolean; bold: boolean; italic: boolean; tip: string; bad?: boolean }
 export interface Dialog { title: string; width: number; blocks: Block[]; list: Row[] }
 export interface View {
   title: string; name: string; right: string[]; legal: boolean; status: string; msg: string;
@@ -352,7 +352,7 @@ function listNode(c: Cell, which: number): VNode {
       attrs: { "data-col": String(k), title: "Sort by this column (click again to reverse)" },
       init: el => el.addEventListener("click", () => ev({ t: "List", a: [which, -1 - +el.dataset.col!, false] })) }))])] : [];
   return h("div", { key: `list${which}`, cls: "list", style: `height:${c.lo}px;width:${c.w}px` }, [...head, ...rows.map((r, i) =>
-    h("div", { cls: `lrow${r.selected ? " on" : ""}`, style: `padding-left:${r.level * 18 + 4}px`, attrs: { "data-row": String(i), ...(r.tip ? { title: r.tip } : {}) },
+    h("div", { cls: `lrow${r.selected ? " on" : ""}${r.bad ? " bad" : ""}`, style: `padding-left:${r.level * 18 + 4}px`, attrs: { "data-row": String(i), ...(r.tip ? { title: r.tip } : {}) },
       init: el => {
         el.addEventListener("click", e => ev({ t: "List", a: [which, +el.dataset.row!, e.ctrlKey || e.metaKey || e.shiftKey] }));
         el.addEventListener("dblclick", () => ev({ t: "ListDbl", a: [which, +el.dataset.row!] }));
