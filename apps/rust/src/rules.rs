@@ -562,6 +562,32 @@ pub const MENTOR_DICE: [(&str, &[(&str, i64)], &[(&str, i64)]); 3] = [
     ("The Red Bear", &[], &[("spell:Combat", 1), ("spell:Health", 1)]),
     ("Knowledge-Seeker", &[], &[("spell:Detection", 1), ("spell:Manipulation", 1)]),
 ];
+/// a gift's target in a few words, for the mentor picker's columns ("Athletics (swimming)", "Illusion spells", "Air spirits")
+pub fn mentor_target_short(t: &str) -> String {
+    let mut parts = t.splitn(3, ':');
+    let (kind, what, q) = (parts.next().unwrap_or(""), parts.next().unwrap_or(""), parts.next().unwrap_or(""));
+    let qs = if q.is_empty() { String::new() } else { format!(" ({})", q.trim_end_matches(" spells only")) };
+    match kind {
+        "skill" => format!("{what}{qs}"),
+        "pick" => what.replace('|', " or "),
+        "spell" => format!("{what} spells{qs}"),
+        "summon" => format!("Summoning {what} spirits"),
+        _ => { let mut c = what.chars(); c.next().map(|f| f.to_uppercase().collect::<String>() + c.as_str()).unwrap_or_default() }
+    }
+}
+/// a mentor's gifts by who gets them, in a few words each (the picker's columns): (all followers, magicians)
+pub fn mentor_columns(name: &str) -> (String, String) {
+    if let Some(m) = MENTOR_EDGE.iter().find(|m| m.0 == name) {
+        let all = if m.1.is_empty() && data().data["mentor_know"][name].int() > 0 { format!("{} free knowledge skills", data().data["mentor_know"][name].int()) }
+                  else { m.1.iter().map(|t| mentor_target_short(t)).collect::<Vec<_>>().join("; ") };
+        return (all, m.2.iter().map(|t| mentor_target_short(t)).collect::<Vec<_>>().join("; "));
+    }
+    if let Some(m) = MENTOR_DICE.iter().find(|m| m.0 == name) {
+        let f = |xs: &[(&str, i64)]| xs.iter().map(|(t, d_)| format!("+{d_} {}: {}", if *d_ == 1 { "die" } else { "dice" }, mentor_target_short(t))).collect::<Vec<_>>().join("; ");
+        return (f(m.1), f(m.2));
+    }
+    ("(see details)".into(), String::new())
+}
 /// One of the mentor's gifts that apply to the character: kind (skill / spell / summon / test / pick = a skill still to choose),
 /// target (a skill, a spell category, a spirit type; blank for "test"), a qualifier, dice (0 = Edge Boosts cost 1 less), the sentence
 #[derive(Clone, Debug, PartialEq)]

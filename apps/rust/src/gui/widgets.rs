@@ -128,6 +128,8 @@ pub struct Picker {
     pub by: Option<(String, Vec<String>, usize)>,
     /// rows that can't be picked ("_why") left out of the list (user's request, Dec 2026: a button in the quality picker)
     pub hide_bad: bool,
+    /// column widths in pixels (empty = the first 300, the others 110)
+    pub widths: Vec<f32>,
 }
 
 /// Sort key for a list cell: numbers (also "1,250¥", "12.5") by value before text, text in natural A-Z order
@@ -206,12 +208,13 @@ impl Picker {
             }
         });
         if flip { self.hide_bad = !self.hide_bad; self.selected.retain(|&i| !self.rows[i]["_why"].is_str()); }
-        let widths: Vec<f32> = self.columns.iter().enumerate().map(|(k, _)| if k == 0 { 300.0 } else { 110.0 }).collect();
+        let widths: Vec<f32> = self.columns.iter().enumerate().map(|(k, _)| self.widths.get(k).copied().unwrap_or(if k == 0 { 300.0 } else { 110.0 })).collect();
         // a row with "_why" can't be picked (user's request, Dec 2026: qualities the character can't take): red, its hover the reason
         let why = |i: usize| -> String { let w = &self.rows[i]["_why"]; if w.is_str() { w.py() } else { String::new() } };
         let rows: Vec<Row> = shown.iter().map(|&i| Row {
             cols: self.columns.iter().map(|(_, k)| { let v = &self.rows[i][k.as_str()]; if v.is_str() { v.py() } else { num(v) } }).collect(),
-            selected: self.selected.contains(&i), bad: !why(i).is_empty(), tip: why(i), ..Default::default() }).collect();
+            selected: self.selected.contains(&i), bad: !why(i).is_empty(),
+            tip: if why(i).is_empty() { self.rows[i]["_tip"].py() } else { why(i) }, ..Default::default() }).collect();          // "_tip": a row's own hover
         let hit = ui.list(1, rows, &widths, 340.0, 900.0);
         ui.text_last(&self.columns.iter().enumerate().map(|(k, (h, _))| sort_label(h, k, self.sort)).collect::<Vec<_>>().join("\t"));          // column headers (click to sort)
         if let Some(ListHit::Header(k)) = hit { if k < self.columns.len() { sort_click(&mut self.sort, k); } }

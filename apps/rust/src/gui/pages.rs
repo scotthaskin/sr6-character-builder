@@ -750,7 +750,7 @@ pub(crate) fn skills(app: &mut App, ui: &mut Ui) {
                 .chain(rules::language_suggestions().into_iter().map(|n| d! {"name" => n, "kind" => "Language"}))
                 .filter(|r| !have.contains(&r["name"].py().to_lowercase())).collect();
             rows.sort_by(|a, b| sort_key(&a["name"]).partial_cmp(&sort_key(&b["name"])).unwrap_or(std::cmp::Ordering::Equal));
-            app.dialogs.push(Dlg::Picker { picker: Picker { hide_bad: false, title: "Add knowledge and language skills".into(), rows, multi: true, search: String::new(), selected: vec![], sort: None,
+            app.dialogs.push(Dlg::Picker { picker: Picker { hide_bad: false, widths: vec![], title: "Add knowledge and language skills".into(), rows, multi: true, search: String::new(), selected: vec![], sort: None,
                 custom: vec!["as a knowledge skill".into(), "as a language".into()], detail: knowledge_detail,
                 by: None, filter: Some(("kind".into(), vec!["All".into(), "Knowledge".into(), "Language".into()], 0)),
                 columns: [("Skill", "name"), ("Kind", "kind")].iter().map(|(a, b)| (a.to_string(), b.to_string())).collect() }, target: PickFor::Knowledge });
@@ -810,6 +810,42 @@ pub fn book_html(src: &str, page: &str, name: &str) -> String {
     }
 }
 
+/// the mentor spirit picker (user's request, Dec 2026): what every follower, magicians and adepts get and the drawback test in
+/// columns, sortable by a header click
+fn open_mentor_picker(app: &mut App) {
+    let rows: Vec<V> = rules::data().data["mentors"].l().iter().map(|m| {
+        let nm = m["name"].py();
+        let (all, mage) = rules::mentor_columns(&nm);
+        let f = &m["free"];
+        let adept = if f.is_dict() { format!("{}{}{}", f["power"].py(), if f["count"].int() > 1 { format!(" \u{d7}{}", f["count"].py()) } else { String::new() },
+                        if f["details"].is_list() { format!(" ({})", f["details"].l().iter().map(|x| x.py()).collect::<Vec<_>>().join(" or ")) } else { String::new() }) } else { String::new() };
+        let dt_ = rules::mentor_drawback_test(&nm).map(|(a, b, th)| format!("{a} + {b}{}", if th.is_empty() { String::new() } else { format!(" ({th})") })).unwrap_or_default();
+        let mut r = m.clone();
+        let mut tip = vec![format!("All followers: {all}")];
+        if !mage.is_empty() { tip.push(format!("Magicians: {mage}")); }
+        if !adept.is_empty() { tip.push(format!("Adepts: {adept} free")); }
+        if !dt_.is_empty() { tip.push(format!("Drawback test: {dt_}")); }
+        r.set("_tip", tip.join("\n"));
+        for (k, v) in [("all_on", all), ("mage_on", mage), ("adept_on", adept), ("drawback_test", dt_), ("src_p", format!("{} p.{}", m["src"].py(), m["page"].py()))] { r.set(k, v); }
+        r
+    }).collect();
+    let cur = app.ch["magic"]["mentor"].py();
+    let selected: Vec<usize> = rows.iter().position(|r| r["name"].s() == cur).into_iter().collect();
+    app.dialogs.push(Dlg::Picker { picker: Picker { hide_bad: false, widths: vec![140.0, 190.0, 160.0, 150.0, 140.0, 90.0], title: "Choose a mentor spirit".into(), rows, multi: false, search: String::new(), selected, sort: None,
+        custom: vec![], by: None, filter: None, detail: mentor_detail,
+        columns: [("Mentor", "name"), ("All followers (Edge Boost \u{2212}1 on)", "all_on"), ("Magicians", "mage_on"), ("Adepts: free power", "adept_on"),
+                  ("Drawback test", "drawback_test"), ("Source", "src_p")].iter().map(|(a, b)| (a.to_string(), b.to_string())).collect() }, target: PickFor::Mentor });
+}
+fn mentor_detail(m: &V) -> String {
+    let mut h = format!("<h3>{} ({} p.{})</h3>", hesc(&m["name"].py()), m["src"].py(), m["page"].py());
+    let split = m["magician"].truthy() || m["adept"].truthy();
+    h += &format!("<p><b>{}</b> {}</p>", if split { "All followers:" } else { "Gifts:" }, hesc(&m["all"].py()));
+    if m["magician"].truthy() { h += &format!("<p><b>Magicians:</b> {}</p>", hesc(&m["magician"].py())); }
+    if m["adept"].truthy() { h += &format!("<p><b>Adepts:</b> {}</p>", hesc(&m["adept"].py())); }
+    h += &format!("<p><b>Drawback:</b> {}</p><p><i>Needs the Mentor Spirit quality (Core p.73); a mystic adept takes the magician or the adept advantage (Core p.162).</i></p>", hesc(&m["disadvantage"].py()));
+    h
+}
+fn hesc(s: &str) -> String { s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;") }
 pub fn quality_detail_pub(q: &V) -> String { quality_detail(q) }
 pub(crate) fn quality_detail(q: &V) -> String {
     let (src, page, name) = (q["src"].py(), q["page"].py(), q["name"].py());
@@ -929,7 +965,7 @@ pub(crate) fn qualities(app: &mut App, ui: &mut Ui) {
             rows.sort_by_key(|q| nat_key(q["name"].s()));          // A-Z
             // the ones the character can't take: red, the reason as hover text, not picked (user's request, Dec 2026)
             for q in rows.iter_mut() { if let Some(w) = rules::quality_unavailable(&app.ch, &app.r, q["name"].s()) { q.set("_why", w); } }
-            app.dialogs.push(Dlg::Picker { picker: Picker { hide_bad: false, title: format!("Add {} quality", kind.to_lowercase()), rows, multi: false, search: String::new(), selected: vec![], sort: None, custom: vec![], by: None, filter: None,
+            app.dialogs.push(Dlg::Picker { picker: Picker { hide_bad: false, widths: vec![], title: format!("Add {} quality", kind.to_lowercase()), rows, multi: false, search: String::new(), selected: vec![], sort: None, custom: vec![], by: None, filter: None,
                 columns: [("Quality", "name"), ("Karma", "karma"), ("Max level", "max"), ("Source", "src"), ("Page", "page")].iter().map(|(a, b)| (a.to_string(), b.to_string())).collect(),
                 detail: quality_detail }, target: PickFor::Quality(key.into()) });
         }
@@ -1012,6 +1048,11 @@ pub fn picked(app: &mut App, target: PickFor, names: Vec<String>) {
         PickFor::Formulas => { for nm in names { if !app.ch["magic"]["formulas"].l().iter().any(|x| x.s() == nm) {
             app.ch["magic"]["formulas"].push(nm.as_str());
             if career { app.log_raise("Spell", &nm, V::from(""), "Alchemical formula learned on the Magic page", ""); } } } }
+        // the mentor spirit (one; a new one clears the skill chosen for the old one's discount)
+        PickFor::Mentor => { if let Some(nm) = names.into_iter().next() {
+            if app.ch["magic"]["mentor"].py() != nm { app.ch["magic"].set("mentor_choice", ""); }
+            app.ch["magic"].set("mentor", nm.as_str());
+        } }
         PickFor::Metamagics => { for nm in names { app.ch["magic"]["metamagics"].push(d! {"name" => nm}); } }
         PickFor::Forms => { for nm in names { if !app.ch["magic"]["forms"].l().iter().any(|x| x.s() == nm) {
             app.ch["magic"]["forms"].push(nm.as_str());
@@ -1219,7 +1260,7 @@ pub(crate) fn martial_arts(app: &mut App, ui: &mut Ui) {
             let have: Vec<String> = app.ch["martial_arts"].l().iter().map(|m| m["style"].py()).collect();
             let mut rows: Vec<V> = dt.data["martial_arts"].l().iter().filter(|m| !have.contains(&m["name"].py())).cloned().collect();
             rows.sort_by(|a, b| sort_key(&a["name"]).partial_cmp(&sort_key(&b["name"])).unwrap_or(std::cmp::Ordering::Equal));
-            app.dialogs.push(Dlg::Picker { picker: Picker { hide_bad: false, title: "Add martial art styles".into(), rows, multi: true, search: String::new(), selected: vec![], sort: None, custom: vec![], by: None, filter: None,
+            app.dialogs.push(Dlg::Picker { picker: Picker { hide_bad: false, widths: vec![], title: "Add martial art styles".into(), rows, multi: true, search: String::new(), selected: vec![], sort: None, custom: vec![], by: None, filter: None,
                 detail: martial_detail, columns: [("Style", "name"), ("Categories", "categories"), ("Signature technique", "signature"), ("Source", "src")]
                     .iter().map(|(a, b)| (a.to_string(), b.to_string())).collect() }, target: PickFor::MartialArts });
         }
@@ -1386,12 +1427,15 @@ pub(crate) fn magic(app: &mut App, ui: &mut Ui) {
                 if u_spells { ui.label("Drain pool (WIL + tradition attr.)"); ui.label(cell(&r["drain_pool"])); ui.end_row(); }
                 if u_forms { ui.label("Fading pool (WIL + LOG)"); ui.label(cell(&r["fading_pool"])); ui.end_row(); }
                 if u_mentor || app.ch["magic"]["mentor"].truthy() {
-                    // a mentor from the list (mentors.py); an older file's typed name stays as an extra entry (no rules applied)
-                    let mut names: Vec<String> = vec![String::new()];
-                    names.extend(dt.data["mentors"].l().iter().map(|m| m["name"].py()));
+                    // chosen in a picker (user's request, Dec 2026: its gifts in columns to compare and sort); an older file's typed
+                    // name stays shown (no rules applied) until another is chosen or it's cleared
                     let cur = app.ch["magic"]["mentor"].py();
-                    if app.ch["magic"]["mentor"].is_str() && !cur.is_empty() && !names.contains(&cur) { names.push(cur.clone()); }
-                    ui.label("Mentor spirit"); combo(ui, "mentor", &mut app.ch["magic"]["mentor"], &names, 260.0);
+                    ui.label("Mentor spirit");
+                    ui.horizontal(|ui| {
+                        if cur.is_empty() { ui.muted("none"); } else { ui.strong(&cur); }
+                        if ui.button(if cur.is_empty() { "Choose…" } else { "Change…" }).tip("Pick a mentor spirit from the list, its gifts side by side").clicked() { open_mentor_picker(app); }
+                        if !cur.is_empty() && ui.button("Clear").tip("No mentor spirit").clicked() { app.ch["magic"].set("mentor", ""); app.ch["magic"].set("mentor_choice", ""); }
+                    });
                     ui.tip_last("Needs the Mentor Spirit quality (10 Karma, Core p.73). Each mentor gives every follower an advantage, plus one for magicians and one for adepts (a mystic adept chooses which, Core p.162), and a drawback.");
                     ui.end_row();
                     if mt == "Mystic Adept" || app.ch["magic"]["mentor_side"].truthy() {
@@ -1523,7 +1567,7 @@ pub(crate) fn magic(app: &mut App, ui: &mut Ui) {
     if u_spells && ui.button("Add spells…").clicked() {
         let have: Vec<String> = app.ch["magic"]["spells"].l().iter().map(|x| x.py()).collect();
         let rows = dt.data["spells"].l().iter().filter(|s| !have.contains(&s["name"].py())).cloned().collect();
-        app.dialogs.push(Dlg::Picker { picker: Picker { hide_bad: false, title: "Add spells".into(), rows, multi: true, search: String::new(), selected: vec![], sort: None, custom: vec![], by: None, filter: None, detail: spell_detail,
+        app.dialogs.push(Dlg::Picker { picker: Picker { hide_bad: false, widths: vec![], title: "Add spells".into(), rows, multi: true, search: String::new(), selected: vec![], sort: None, custom: vec![], by: None, filter: None, detail: spell_detail,
             columns: [("Spell", "name"), ("Category", "category"), ("Type", "type"), ("Range", "range"), ("Duration", "duration"), ("Drain", "drain"), ("Source", "src")]
                 .iter().map(|(a, b)| (a.to_string(), b.to_string())).collect() }, target: PickFor::Spells });
     }
@@ -1584,7 +1628,7 @@ pub(crate) fn magic(app: &mut App, ui: &mut Ui) {
             p
         }).collect();
         rows.sort_by(|a, b| sort_key(&a["name"]).partial_cmp(&sort_key(&b["name"])).unwrap_or(std::cmp::Ordering::Equal));
-        app.dialogs.push(Dlg::Picker { picker: Picker { hide_bad: false, title: "Add adept powers".into(), rows, multi: true, search: String::new(), selected: vec![], sort: None, custom: vec![], by: None, filter: None,
+        app.dialogs.push(Dlg::Picker { picker: Picker { hide_bad: false, widths: vec![], title: "Add adept powers".into(), rows, multi: true, search: String::new(), selected: vec![], sort: None, custom: vec![], by: None, filter: None,
             detail: power_detail, columns: [("Power", "name"), ("PP (per level)", "pp"), ("Max level", "max_shown"), ("Source", "src")].iter().map(|(a, b)| (a.to_string(), b.to_string())).collect() },
             target: PickFor::Powers });
     }
@@ -1612,7 +1656,7 @@ pub(crate) fn magic(app: &mut App, ui: &mut Ui) {
     if u_forms && ui.button("Add complex forms…").clicked() {
         let have: Vec<String> = app.ch["magic"]["forms"].l().iter().map(|x| x.py()).collect();
         let rows = dt.data["forms"].l().iter().filter(|f| !have.contains(&f["name"].py())).cloned().collect();
-        app.dialogs.push(Dlg::Picker { picker: Picker { hide_bad: false, title: "Add complex forms".into(), rows, multi: true, search: String::new(), selected: vec![], sort: None, custom: vec![], by: None, filter: None, detail: form_detail,
+        app.dialogs.push(Dlg::Picker { picker: Picker { hide_bad: false, widths: vec![], title: "Add complex forms".into(), rows, multi: true, search: String::new(), selected: vec![], sort: None, custom: vec![], by: None, filter: None, detail: form_detail,
             columns: [("Complex form", "name"), ("Fade", "fade"), ("Duration", "duration"), ("Source", "src")].iter().map(|(a, b)| (a.to_string(), b.to_string())).collect() },
             target: PickFor::Forms });
     }
@@ -1764,7 +1808,7 @@ fn metamagics(app: &mut App, ui: &mut Ui) {
             .collect();
         let mut rows = rows;
         rows.sort_by(|a, b| sort_key(&a["name"]).partial_cmp(&sort_key(&b["name"])).unwrap_or(std::cmp::Ordering::Equal));
-        app.dialogs.push(Dlg::Picker { picker: Picker { hide_bad: false, title: format!("Add {what}"), rows, multi: true, search: String::new(), selected: vec![], sort: None, custom: vec![], by: None, filter: None, detail: metamagic_detail,
+        app.dialogs.push(Dlg::Picker { picker: Picker { hide_bad: false, widths: vec![], title: format!("Add {what}"), rows, multi: true, search: String::new(), selected: vec![], sort: None, custom: vec![], by: None, filter: None, detail: metamagic_detail,
             columns: [(if tm { "Echo" } else { "Metamagic" }, "name"), ("Who may learn it", "who_shown"), ("Source", "src_shown")].iter().map(|(a, b)| (a.to_string(), b.to_string())).collect() },
             target: PickFor::Metamagics });
     }
@@ -1801,7 +1845,7 @@ fn alchemy(app: &mut App, ui: &mut Ui, can: bool) {
     if can && ui.button("Add alchemical formulas…").clicked() {
         let hv: Vec<String> = have.iter().map(|x| x.py()).collect();
         let rows = dt.data["spells"].l().iter().filter(|s| s["category"].s() != "Ritual" && !hv.contains(&s["name"].py())).cloned().collect();
-        app.dialogs.push(Dlg::Picker { picker: Picker { hide_bad: false, title: "Add alchemical formulas".into(), rows, multi: true, search: String::new(), selected: vec![], sort: None, custom: vec![], by: None, filter: None, detail: spell_detail,
+        app.dialogs.push(Dlg::Picker { picker: Picker { hide_bad: false, widths: vec![], title: "Add alchemical formulas".into(), rows, multi: true, search: String::new(), selected: vec![], sort: None, custom: vec![], by: None, filter: None, detail: spell_detail,
             columns: [("Spell", "name"), ("Category", "category"), ("Type", "type"), ("Drain", "drain"), ("Source", "src")]
                 .iter().map(|(a, b)| (a.to_string(), b.to_string())).collect() }, target: PickFor::Formulas });
     }

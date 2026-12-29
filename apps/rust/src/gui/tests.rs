@@ -5077,3 +5077,45 @@ fn spirit_and_sprite_details() {
     let html = crate::sheet::html_sheet(&app.ch, &app.r, "test");
     assert!(html.contains("Skills (rank 6)") && html.contains("Guard"));
 }
+
+/// the mentor spirit is chosen in a picker whose columns (what followers, magicians and adepts get, the drawback test) can be
+/// sorted (user's request, Dec 2026)
+#[test]
+fn mentor_picker_columns() {
+    setup();
+    assert_eq!(rules::mentor_columns("Sea"), ("Athletics (swimming)".to_string(), "Summoning Water spirits".to_string()));
+    assert_eq!(rules::mentor_columns("Cat").0, "Athletics or Stealth");
+    assert_eq!(rules::mentor_columns("Snake").0, "2 free knowledge skills");
+    assert_eq!(rules::mentor_columns("The Red Bear").1, "+1 die: Combat spells; +1 die: Health spells");
+    let mut app = App::new(None);
+    app.ch = magic_char("Full Magician");
+    app.after_change();
+    app.page = MAGIC_PAGE;
+    click(&mut app, "Choose…");
+    let n = rules::data().data["mentors"].len();
+    match app.dialogs.last() {
+        Some(Dlg::Picker { picker, target: crate::gui::PickFor::Mentor }) => {
+            assert_eq!(picker.rows.len(), n);
+            assert!(picker.columns.iter().any(|c| c.1 == "drawback_test") && picker.columns.iter().any(|c| c.1 == "mage_on"));
+            let cat = picker.rows.iter().find(|r| r["name"].s() == "Cat").unwrap();
+            assert_eq!(cat["adept_on"].s(), "Traceless Walk");
+            assert!(cat["_tip"].s().contains("Drawback test: Willpower + Charisma (3)"));
+        }
+        _ => panic!("no mentor picker"),
+    }
+    // sorting by the Magicians column groups the same values together
+    app.event(Ev::List(1, -3, false));
+    let ui = app.dialog_pass(None).unwrap();
+    let col: Vec<String> = ui.lists[1].iter().map(|r| r.cols[2].clone()).collect();
+    let mut sorted = col.clone(); sorted.sort_by(|a, b| crate::gui::widgets::sort_key(&V::from(a.as_str())).partial_cmp(&crate::gui::widgets::sort_key(&V::from(b.as_str()))).unwrap());
+    assert_eq!(col, sorted, "sorted by the Magicians column");
+    app.dialogs.clear();
+    app.ch["magic"].set("mentor_choice", "Stealth");
+    pages::picked(&mut app, crate::gui::PickFor::Mentor, vec!["Eagle".into()]);
+    assert_eq!(app.ch["magic"]["mentor"].s(), "Eagle");
+    assert!(!app.ch["magic"]["mentor_choice"].truthy(), "another mentor: the old skill choice goes");
+    app.after_change();
+    assert!(has_text(&mut app, "Change…") && has_text(&mut app, "Clear"));
+    click(&mut app, "Clear");
+    assert!(!app.ch["magic"]["mentor"].truthy());
+}
