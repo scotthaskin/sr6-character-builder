@@ -127,6 +127,20 @@ pub fn show(app: &mut App, ui: &mut Ui) {
                                  ("Lift / Carry", "Lift/Carry (BOD+WIL)")] {
                 ui.label(label).tip(&how(key)); ui.label(num(&d[key])).tip(&how(key)); ui.end_row();
             }
+            // the mentor spirit (user's request, Dec 2026): its drawback test's dice, and what it gives in the hover
+            if r["mentor_status"].s() == "OK" {
+                let nm = app.ch["magic"]["mentor"].py();
+                let m = rules::mentor_data(&nm).unwrap_or(V::None);
+                let gifts: Vec<String> = rules::mentor_gifts(&app.ch).into_iter().map(|g| g.text).collect();
+                let tip = format!("Mentor spirit {nm}.{}\nDrawback: {}", if gifts.is_empty() { String::new() } else { format!("\n{}.", gifts.join("; ")) }, m["disadvantage"].py());
+                ui.label("Mentor drawback test").tip(&tip);
+                match rules::mentor_drawback_test(&nm) {
+                    Some((a, b, th)) => { let v = super::matrix::attr(&app.ch, &r, &a) + super::matrix::attr(&app.ch, &r, &b);
+                                          ui.label(format!("{v}{}", if th.is_empty() { String::new() } else { format!(" ({th})") })).tip(&format!("{a} + {b}\n\n{tip}")); }
+                    None => { ui.label("—").tip(&tip); }
+                }
+                ui.end_row();
+            }
         });
     });
     // ---- the damage tracks: boxes, and the damage taken (the same values as the Condition page)

@@ -379,12 +379,20 @@ fn edge(app: &mut App, ui: &mut Ui) {
     ui.hint(format!("Your Edge rating is {rating}: at most that many Edge points at a time (Core p.44). You gain Edge from the situation (p.45) and spend it on \
                      Edge Boosts; some boosts let you use an Edge Action. A boost is usually chosen before the roll (the exceptions say so), an Edge \
                      Action always before the test of the action it goes with. Nothing makes an Edge Action cost 0."));
+    // the mentor spirit's discounts (user's request, Dec 2026): a column with the cost where they apply
+    let gifts: Vec<rules::MentorGift> = rules::mentor_gifts(&app.ch).into_iter().filter(|g| g.dice == 0 && g.kind != "pick").collect();
+    if !gifts.is_empty() {
+        ui.label(format!("Your mentor spirit ({}): {}.", app.ch["magic"]["mentor"].py(), gifts.iter().map(|g| g.text.clone()).collect::<Vec<_>>().join("; ")));
+        ui.hint("The book gives no minimum: a 1-Edge boost is shown as still costing 1 (our reading).");
+    }
     ui.strong("Edge Boosts");
     ui.grid(true, |ui| {
-        for h in ["Boost", "Edge", "When", "What it does", "Page"] { ui.strong(h); }
+        for h in ["Boost", "Edge", "With your mentor", "When", "What it does", "Page"] { ui.strong(h); }
         ui.end_row();
         for b in EDGE_BOOSTS.iter().chain(EDGE_BOOSTS_5.iter()) {
-            ui.strong(b.0); ui.label(b.1.to_string()); ui.label(b.2); ui.label(b.4); ui.label(format!("Core p.{}", b.3));
+            ui.strong(b.0); ui.label(b.1.to_string());
+            ui.label(if gifts.is_empty() { String::new() } else { (b.1 as i64 - 1).max(1).to_string() });
+            ui.label(b.2); ui.label(b.4); ui.label(format!("Core p.{}", b.3));
             ui.end_row();
         }
     });

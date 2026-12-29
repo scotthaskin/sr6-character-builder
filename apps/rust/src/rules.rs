@@ -526,6 +526,104 @@ pub fn mentor_adept(ch: &V) -> bool {
     let mt = ch["magic_type"].s();
     mentor_status(ch) == "OK" && (mt == "Adept" || (mt == "Mystic Adept" && ch["magic"]["mentor_side"].s() == "Adept"))
 }
+/// whether the mentor's magician advantage applies (full and aspected magicians, and mystic adepts who chose it; Core p.162)
+pub fn mentor_magician(ch: &V) -> bool {
+    let mt = ch["magic_type"].s();
+    mentor_status(ch) == "OK" && (mt == "Full Magician" || mt == "Aspected Magician" || (mt == "Mystic Adept" && ch["magic"]["mentor_side"].s() == "Magician"))
+}
+/// The mentor spirits' Edge Boost discounts (Core p.163-166, Smooth Operations p.112-113; app only, user's request, Dec 2026): mentor,
+/// for every follower, for magicians. Targets: "skill:X" (X tests), "skill:X:q" (X tests when q), "pick:X|Y" (one of them, chosen
+/// in magic.mentor_choice), "spell:C" / "spell:C:q" (spells, preparations and rituals of category C), "summon:T" (summoning
+/// spirits of T), "test:what" (other tests).
+pub const MENTOR_EDGE: [(&str, &[&str], &[&str]); 19] = [
+    ("Bear", &["test:damage resistance tests (not Drain)"], &["spell:Health"]),
+    ("Cat", &["pick:Athletics|Stealth"], &["spell:Illusion"]),
+    ("Coyote", &["skill:Con"], &["spell:Manipulation"]),
+    ("Dog", &["skill:Outdoors"], &["spell:Detection"]),
+    ("Dragonslayer", &["skill:Influence"], &["spell:Combat"]),
+    ("Eagle", &["skill:Perception"], &["summon:Air"]),
+    ("Fire-Bringer", &["pick:Engineering|Enchanting"], &["spell:Manipulation"]),
+    ("Mountain", &["skill:Outdoors"], &["test:Counterspelling tests and anchored rituals"]),
+    ("Rat", &["skill:Stealth"], &["test:Enchanting tests to harvest reagents"]),
+    ("Sea", &["skill:Athletics:swimming"], &["summon:Water"]),
+    ("Seducer", &["skill:Con"], &["spell:Illusion"]),
+    ("Shark", &["skill:Close Combat:with blades or unarmed"], &["spell:Combat"]),
+    ("Snake", &[], &["spell:Detection"]),
+    ("Thunderbird", &["skill:Influence"], &["summon:Air"]),
+    ("Wise Warrior", &["skill:Influence"], &["spell:Combat"]),
+    ("Wolf", &["test:Counterspelling tests"], &["spell:Combat"]),
+    ("Chaos", &["skill:Con"], &["spell:Illusion"]),
+    ("Moon", &["skill:Influence"], &["spell:Illusion", "spell:Manipulation:transformation spells only"]),
+    ("Peacemaker", &["skill:Influence"], &["spell:Detection"]),
+];
+/// mentors giving dice instead (Deus ex Arcana p.133-134): mentor, for every follower, for magicians, as (target, dice)
+pub const MENTOR_DICE: [(&str, &[(&str, i64)], &[(&str, i64)]); 3] = [
+    ("Pestilence, War, Famine, and Doom", &[("test:Toxin Resistance tests against pathogens and toxins", 2)], &[]),
+    ("The Red Bear", &[], &[("spell:Combat", 1), ("spell:Health", 1)]),
+    ("Knowledge-Seeker", &[], &[("spell:Detection", 1), ("spell:Manipulation", 1)]),
+];
+/// One of the mentor's gifts that apply to the character: kind (skill / spell / summon / test / pick = a skill still to choose),
+/// target (a skill, a spell category, a spirit type; blank for "test"), a qualifier, dice (0 = Edge Boosts cost 1 less), the sentence
+#[derive(Clone, Debug, PartialEq)]
+pub struct MentorGift { pub kind: String, pub target: String, pub qual: String, pub dice: i64, pub text: String }
+/// the choices of a mentor whose advantage is on one of two skills (Cat, Fire-Bringer)
+pub fn mentor_picks(name: &str) -> Vec<String> {
+    MENTOR_EDGE.iter().find(|m| m.0 == name).map(|m| m.1.iter().filter_map(|t| t.strip_prefix("pick:")).flat_map(|t| t.split('|').map(String::from)).collect()).unwrap_or_default()
+}
+/// the mentor's Edge Boost discounts and dice that apply to the character (status OK; the magician ones for magicians)
+pub fn mentor_gifts(ch: &V) -> Vec<MentorGift> {
+    if mentor_status(ch) != "OK" { return vec![]; }
+    let nm = ch["magic"]["mentor"].s();
+    let mage = mentor_magician(ch);
+    let pick = ch["magic"]["mentor_choice"].py();
+    let mut out = vec![];
+    let mut add = |t: &str, dice: i64| {
+        let mut parts = t.splitn(3, ':');
+        let (kind, what, q) = (parts.next().unwrap_or(""), parts.next().unwrap_or(""), parts.next().unwrap_or(""));
+        let lead = if dice > 0 { format!("+{dice} dice") } else { "Edge Boosts cost 1 less".to_string() };
+        let (kind, what) = if kind == "pick" {
+            if !what.split('|').any(|x| x == pick) {
+                out.push(MentorGift { kind: "pick".into(), target: String::new(), qual: String::new(), dice,
+                                      text: format!("{lead} on {} tests: choose one", what.replace('|', " or ")) });
+                return;
+            }
+            ("skill", pick.clone())
+        } else { (kind, what.to_string()) };
+        let qs = if q.is_empty() { String::new() } else { format!(" ({q})") };
+        let text = match kind {
+            "skill" => format!("{lead} on {what} tests{qs}"),
+            "spell" => format!("{lead} on {what} spells, preparations and rituals{qs}"),
+            "summon" => format!("{lead} summoning spirits of {what}"),
+            _ => format!("{lead} on {what}"),
+        };
+        out.push(MentorGift { kind: kind.into(), target: if kind == "test" { String::new() } else { what }, qual: q.into(), dice, text });
+    };
+    if let Some(m) = MENTOR_EDGE.iter().find(|m| m.0 == nm) {
+        for t in m.1 { add(t, 0); }
+        if mage { for t in m.2 { add(t, 0); } }
+    }
+    if let Some(m) = MENTOR_DICE.iter().find(|m| m.0 == nm) {
+        for (t, d_) in m.1 { add(t, *d_); }
+        if mage { for (t, d_) in m.2 { add(t, *d_); } }
+    }
+    out
+}
+/// the mentor's gifts for one skill / spell category / spirit type, as short notes ("Edge Boosts −1 (mentor: Cat)")
+pub fn mentor_notes(ch: &V, kind: &str, target: &str) -> Vec<String> {
+    let nm = ch["magic"]["mentor"].py();
+    mentor_gifts(ch).into_iter().filter(|g| g.kind == kind && g.target == target).map(|g| {
+        let q = if g.qual.is_empty() { String::new() } else { format!(", {}", g.qual) };
+        if g.dice > 0 { format!("+{} dice{q} (mentor: {nm})", g.dice) } else { format!("Edge Boosts \u{2212}1{q} (mentor: {nm})") }
+    }).collect()
+}
+/// the attributes a mentor's drawback test rolls, from its text ("Willpower + Charisma (3)"), and the threshold (blank if none)
+pub fn mentor_drawback_test(name: &str) -> Option<(String, String, String)> {
+    let m = mentor_data(name)?;
+    static R: OnceLock<Regex> = OnceLock::new();
+    let re = R.get_or_init(|| Regex::new(r"(Body|Agility|Reaction|Strength|Willpower|Logic|Intuition|Charisma) \+ (Body|Agility|Reaction|Strength|Willpower|Logic|Intuition|Charisma)(?: \((\d+)\))?").unwrap());
+    let c = re.captures(m["disadvantage"].s())?;
+    Some((c[1].to_string(), c[2].to_string(), c.get(3).map(|x| x.as_str().to_string()).unwrap_or_default()))
+}
 /// power points the mentor spirit's free adept power saves (Magic tab E61)
 fn mentor_free_pp(ch: &V, powers: &[V]) -> V {
     if !mentor_adept(ch) { return V::Int(0); }
@@ -1435,7 +1533,7 @@ pub fn clear_for_type(ch: &mut V, mt: &str) {
     if !pw { reset("powers"); reset("pb_pp"); }
     if !cf { reset("forms"); }
     if !sp && !cf { reset("pb_picks"); }
-    if !me { reset("mentor"); reset("mentor_side"); }
+    if !me { reset("mentor"); reset("mentor_side"); reset("mentor_choice"); }
     if !my { reset("mystic_pp"); }
     if !pw { ch.set("init_pp", 0); }
     if !mt.is_empty() { ch.set("transhuman", 0); }
@@ -1457,7 +1555,7 @@ pub fn magic_to_remove(ch: &V) -> Vec<String> { mundane_plan(ch).0 }
 pub fn clear_magic(ch: &mut V) {
     let (_, talent, astral_ok) = mundane_plan(ch);
     let base = new_character();
-    for k in ["tradition", "mentor", "mentor_side", "mystic_pp", "pb_pp", "pb_picks", "spells", "formulas", "preparations", "powers", "forms", "metamagics", "spirits", "sprites"] { ch["magic"].set(k, base["magic"][k].clone()); }
+    for k in ["tradition", "mentor", "mentor_side", "mentor_choice", "mystic_pp", "pb_pp", "pb_picks", "spells", "formulas", "preparations", "powers", "forms", "metamagics", "spirits", "sprites"] { ch["magic"].set(k, base["magic"][k].clone()); }
     if !talent { for k in ["adj", "pts", "karma", "other", "set"] { ch["attributes"]["Magic/Resonance"].set(k, base["attributes"]["Magic/Resonance"][k].clone()); } }
     for sk in data().skills.l() {
         let req = sk["req"].s();
@@ -1488,7 +1586,7 @@ pub fn new_character() -> V {
         "attributes" => attrs, "skills" => sk, "knowledge" => V::list(), "positive" => V::list(), "negative" => V::list(),
         "contacts" => V::list(), "martial_arts" => V::list(), "transhuman" => 0, "initiation" => 0, "init_pp" => 0, "missions" => true,
         "karma_to_nuyen" => 0, "other_karma" => 0,
-        "magic" => d! {"tradition" => "", "mentor" => "", "mentor_side" => "", "mystic_pp" => 0, "pb_pp" => 0, "pb_picks" => 0, "spells" => V::list(), "formulas" => V::list(), "preparations" => V::list(), "powers" => V::list(), "forms" => V::list(), "metamagics" => V::list(), "spirits" => V::list(), "sprites" => V::list()},
+        "magic" => d! {"tradition" => "", "mentor" => "", "mentor_side" => "", "mentor_choice" => "", "mystic_pp" => 0, "pb_pp" => 0, "pb_picks" => 0, "spells" => V::list(), "formulas" => V::list(), "preparations" => V::list(), "powers" => V::list(), "forms" => V::list(), "metamagics" => V::list(), "spirits" => V::list(), "sprites" => V::list()},
         "gear" => V::list(), "lifestyle" => "", "months" => 0, "notes" => "",
         "career" => d! {"finished" => false, "start_date" => "", "karma_log" => V::list(), "nuyen_log" => V::list()}
     }

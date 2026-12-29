@@ -4982,3 +4982,98 @@ fn reputation_and_heat() {
     assert_eq!(rules::n(&app.ch["career"]["heat"]).int(), 4);
     assert_eq!(app.ch["career"]["nuyen_log"].l().last().unwrap()["expense"].int(), 1000);
 }
+
+/// the mentor spirit's Edge Boost discounts and dice, and its drawback test (user's request, Dec 2026)
+#[test]
+fn mentor_edge_boosts_and_drawback_test() {
+    setup();
+    for (m, a, b) in rules::MENTOR_EDGE.iter() {
+        assert!(rules::mentor_data(m).is_some(), "{m}");
+        for t in a.iter().chain(b.iter()) {
+            if let Some(x) = t.strip_prefix("skill:").or(t.strip_prefix("pick:")) {
+                for sk in x.split(':').next().unwrap().split('|') { assert!(rules::data().skill.has(sk), "{m}: {sk}"); }
+            }
+            if let Some(c) = t.strip_prefix("spell:") { let c = c.split(':').next().unwrap(); assert!(rules::data().data["spells"].l().iter().any(|s| s["category"].s() == c), "{m}: {c}"); }
+        }
+    }
+    for (m, _, _) in rules::MENTOR_DICE.iter() { assert!(rules::mentor_data(m).is_some(), "{m}"); }
+    let mut app = App::new(None);
+    app.ch = magic_char("Full Magician");
+    app.ch["positive"].push(crate::d! {"name" => "Mentor Spirit", "detail" => "", "level" => "", "override" => ""});
+    app.ch["magic"].set("mentor", "Cat");
+    app.after_change();
+    assert_eq!(app.r["mentor_status"].s(), "OK");
+    let g = rules::mentor_gifts(&app.ch);
+    assert!(g.iter().any(|x| x.kind == "pick"), "Cat: Athletics or Stealth still to choose");
+    assert!(g.iter().any(|x| x.kind == "spell" && x.target == "Illusion"), "a magician's Illusion spells");
+    app.ch["magic"].set("mentor_choice", "Stealth"); app.after_change();
+    assert_eq!(rules::mentor_notes(&app.ch, "skill", "Stealth"), vec!["Edge Boosts \u{2212}1 (mentor: Cat)".to_string()]);
+    assert!(rules::mentor_notes(&app.ch, "skill", "Athletics").is_empty());
+    // shown on the pages
+    app.page = MAGIC_PAGE;
+    assert!(has_text(&mut app, "Edge Boosts cost 1 less on Stealth tests"));
+    assert!(has_text(&mut app, "Willpower + Charisma (3)"), "the drawback test");
+    app.page = 2;
+    assert!(has_text(&mut app, "Edge Boosts \u{2212}1 (mentor: Cat)"), "beside the skill");
+    app.page = crate::gui::ACTIONS_PAGE;
+    assert!(has_text(&mut app, "With your mentor") && has_text(&mut app, "Your mentor spirit (Cat)"));
+    // an adept gets no magician advantage; a mystic adept only with the magician side
+    app.ch.set("magic_type", "Adept"); app.after_change();
+    assert!(!rules::mentor_gifts(&app.ch).iter().any(|x| x.kind == "spell"));
+    app.ch.set("magic_type", "Mystic Adept"); app.ch["magic"].set("mystic_pp", 2); app.ch["magic"].set("mentor_side", "Magician"); app.after_change();
+    assert!(rules::mentor_gifts(&app.ch).iter().any(|x| x.kind == "spell"));
+    // Eagle: summoning spirits of air; the Red Bear: dice on Combat spells
+    app.ch["magic"].set("mentor", "Eagle"); app.after_change();
+    assert_eq!(rules::mentor_notes(&app.ch, "summon", "Air").len(), 1);
+    app.ch["magic"].set("mentor", "The Red Bear"); app.after_change();
+    assert_eq!(rules::mentor_notes(&app.ch, "spell", "Combat"), vec!["+1 dice (mentor: The Red Bear)".to_string()]);
+    // in play, the side panel gives the drawback test's dice
+    app.ch["magic"].set("mentor", "Wolf");
+    app.ch["career"].set("finished", true); app.after_change();
+    let ui = app.side_pass(None).unwrap();
+    assert!(ui.cells().iter().any(|c| c.text == "Mentor drawback test"));
+    let (a, b, th) = rules::mentor_drawback_test("Wolf").unwrap();
+    assert_eq!((a.as_str(), b.as_str(), th.as_str()), ("Willpower", "Charisma", "3"));
+    assert!(crate::sheet::html_sheet(&app.ch, &app.r, "test").contains("Drawback test"));
+    // changing type to one without a mentor clears the skill choice too
+    let mut ch = app.ch.clone();
+    rules::clear_magic(&mut ch);
+    assert!(!ch["magic"]["mentor_choice"].truthy());
+}
+
+/// spirits' skills, powers, optional powers, weaknesses and attacks; sprites' powers explained (user's request, Dec 2026)
+#[test]
+fn spirit_and_sprite_details() {
+    setup();
+    use crate::gui::spirits::*;
+    for (t, _, _) in SPIRITS.iter() {
+        let info = spirit_info(t).unwrap();
+        for p in info.powers.iter().chain(info.optional.iter()) { assert!(!power_tip(t, 4, p).is_empty(), "{t}: {p}"); }
+        for w in info.weak { assert!(!weakness_tip(t, 4, w).is_empty(), "{t}: {w}"); }
+        for (_, _, need) in info.attacks { assert!(need.is_empty() || info.optional.contains(need), "{t}: {need}"); }
+    }
+    for (_, _, _, _, powers) in SPRITES.iter() { for p in powers.split(", ") { assert!(!sprite_power_tip(p, 3).is_empty(), "{p}"); } }
+    assert_eq!((optional_count(2), optional_count(3), optional_count(6)), (0, 1, 2));
+    let lines = spirit_lines("Air", 4, &[]);
+    assert!(lines.iter().any(|l| l.starts_with("Engulf (Air): DV 6S")), "{lines:?}");
+    assert!(!lines.iter().any(|l| l.starts_with("Elemental Attack")), "only when chosen");
+    let lines = spirit_lines("Air", 4, &["Elemental Attack (Cold)".to_string()]);
+    assert!(lines.iter().any(|l| l.starts_with("Elemental Attack (Cold): DV 4P (Cold), AR 8/6/—/—/—")), "{lines:?}");
+    assert!(spirit_lines("Beasts", 5, &[]).iter().all(|l| !l.starts_with("Claws")));
+    assert!(power_tip("Fire", 6, "Guard").contains("up to 6 people"));
+    assert!(weakness_tip("Fire", 2, "Vulnerability (fire extinguishers)").contains("add 3"));
+    // the Magic page in play: a Force 6 spirit has two optional power choices; they're stored on the row
+    let mut app = App::new(None);
+    app.ch = magic_char("Full Magician");
+    app.ch["career"].set("finished", true);
+    app.ch["magic"].set("spirits", crate::l![crate::d! {"type" => "Water", "force" => 6, "services" => 2, "bound" => false, "notes" => ""}]);
+    app.after_change();
+    app.page = MAGIC_PAGE;
+    assert!(has_text(&mut app, "Optional powers") && has_text(&mut app, "Weaknesses"));
+    assert!(app.ch["magic"]["spirits"][0].get("optional").is_none(), "drawing changes nothing");
+    app.ch["magic"]["spirits"][0].set("optional", crate::l!["Elemental Attack (Cold)", "Guard"]);
+    app.after_change();
+    assert!(has_text(&mut app, "Elemental Attack (Cold): DV 6P (Cold)"));
+    let html = crate::sheet::html_sheet(&app.ch, &app.r, "test");
+    assert!(html.contains("Skills (rank 6)") && html.contains("Guard"));
+}

@@ -675,7 +675,11 @@ pub(crate) fn skills(app: &mut App, ui: &mut Ui) {
             ui.label(num(&x["attr"]));
             ui.label(if s["untrained"].truthy() { "Yes" } else { "No" });
             if !career { ui.label(num(&x["karma_cost"])); }
-            ui.label(x["augmented_by"].py());
+            {          // the mentor spirit's Edge Boost discount on this skill (user's request, Dec 2026)
+                let mut a = x["augmented_by"].py();
+                for t in rules::mentor_notes(&app.ch, "skill", &nm) { if !a.is_empty() { a.push_str(", "); } a.push_str(&t); }
+                ui.label(a);
+            }
             if career {
                 let cs = &r["career"]["skills"][nm.as_str()];
                 let mut p = vec![];
@@ -1415,6 +1419,26 @@ pub(crate) fn magic(app: &mut App, ui: &mut Ui) {
                     if m["magician"].truthy() { ui.label(if mt == "Mystic Adept" && side == "Magician" { "Magicians (your choice)" } else { "Magicians" }); ui.label(m["magician"].py()); ui.end_row(); }
                     if m["adept"].truthy() { ui.label(if mt == "Mystic Adept" && side == "Adept" { "Adepts (your choice)" } else { "Adepts" }); ui.label(m["adept"].py()); ui.end_row(); }
                     ui.label("Drawback"); ui.label(m["disadvantage"].py()); ui.end_row();
+                    // the drawback's test with the character's dice (user's request, Dec 2026)
+                    if let Some((a, b, th)) = rules::mentor_drawback_test(m["name"].s()) {
+                        let (x, y) = (super::matrix::attr(&app.ch, &r, &a), super::matrix::attr(&app.ch, &r, &b));
+                        ui.label("Drawback test");
+                        ui.label(format!("{a} + {b}{}: {} dice ({a} {x} + {b} {y})", if th.is_empty() { String::new() } else { format!(" ({th})") }, x + y));
+                        ui.end_row();
+                    }
+                    // a mentor whose advantage is on one of two skills: the choice (Cat, Fire-Bringer)
+                    let picks = rules::mentor_picks(m["name"].s());
+                    if !picks.is_empty() {
+                        ui.label("Skill chosen"); combo(ui, "mentor_choice", &mut app.ch["magic"]["mentor_choice"], &[vec![String::new()], picks].concat(), 160.0);
+                        ui.tip_last("The mentor's Edge Boost discount is on one of these skills: choose it when taking the mentor (Core p.163-164)."); ui.end_row();
+                    }
+                    let gifts = rules::mentor_gifts(&app.ch);
+                    if !gifts.is_empty() {
+                        ui.label("Applied for you");
+                        ui.label(gifts.iter().map(|g| g.text.clone()).collect::<Vec<_>>().join("; ") + ". Shown beside those skills, spells and spirits, on the Actions page and in the side panel.");
+                        ui.tip_last("An Edge Boost costs 1 Edge less on these tests. The book gives no minimum; we show at least 1 Edge.");
+                        ui.end_row();
+                    }
                     if m["free"].is_dict() {
                         let f = &m["free"];
                         let applies = rules::mentor_adept(&app.ch);
@@ -1482,7 +1506,7 @@ pub(crate) fn magic(app: &mut App, ui: &mut Ui) {
     let sw = words(&app.st.sp_search);
     let mut del = None;
     ui.grid(true, |ui| {
-        for h in ["Spell", "Category", "Subtype", "Type", "Range", "Duration", "Drain", "Damage", "Source", ""] { ui.strong(h); }
+        for h in ["Spell", "Category", "Subtype", "Type", "Range", "Duration", "Drain", "Damage", "Source", "Mentor spirit", ""] { ui.strong(h); }
         ui.end_row();
         for (i, nm) in app.ch["magic"]["spells"].l().iter().enumerate() {
             let s = dt.spell.get_or(nm.s(), V::dict());
@@ -1490,6 +1514,7 @@ pub(crate) fn magic(app: &mut App, ui: &mut Ui) {
             if !sw.iter().all(|w| format!("{} {}", nm.py(), cells.join(" ")).to_lowercase().contains(w)) { continue; }
             ui.strong(nm.py());
             for c in &cells { ui.label(c); }
+            ui.label(rules::mentor_notes(&app.ch, "spell", s["category"].s()).join(", "));          // its Edge Boost discount / dice (user's request, Dec 2026)
             if ui.button(X).tip("Remove").clicked() { del = Some(i); }
             ui.end_row();
         }
@@ -1760,12 +1785,13 @@ fn alchemy(app: &mut App, ui: &mut Ui, can: bool) {
     let mut del = None;
     if !have.is_empty() {
         ui.grid(true, |ui| {
-            for h in ["Formula (spell)", "Category", "Type", "Drain", "Source", ""] { ui.strong(h); }
+            for h in ["Formula (spell)", "Category", "Type", "Drain", "Source", "Mentor spirit (preparations)", ""] { ui.strong(h); }
             ui.end_row();
             for (i, nm) in have.iter().enumerate() {
                 let s = dt.spell.get_or(nm.s(), V::dict());
                 ui.strong(nm.py());
                 for k in ["category", "type", "drain", "src"] { ui.label(cell(&s.get_or(k, V::from("?")))); }
+                ui.label(rules::mentor_notes(&app.ch, "spell", s["category"].s()).join(", "));
                 if ui.button(X).tip("Remove").clicked() { del = Some(i); }
                 ui.end_row();
             }

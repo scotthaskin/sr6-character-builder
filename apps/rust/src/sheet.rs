@@ -252,6 +252,16 @@ pub fn html_sheet(ch: &V, r: &V, version: &str) -> String {
         if ch["magic"]["mentor"].truthy() {
             let side = if ch["magic"]["mentor_side"].truthy() { format!(" ({} advantage)", escv(&ch["magic"]["mentor_side"]).to_lowercase()) } else { String::new() };
             info.push(format!("<b>Mentor spirit:</b> {}{side}", escv(&ch["magic"]["mentor"])));
+            // what it gives that applies, and the drawback's test (user's request, Dec 2026)
+            let gifts: Vec<String> = rules::mentor_gifts(ch).into_iter().map(|g| esc(&g.text)).collect();
+            if !gifts.is_empty() { info.push(gifts.join("; ")); }
+            if r["mentor_status"].s() == "OK" {
+                if let Some((a, b, th)) = rules::mentor_drawback_test(ch["magic"]["mentor"].s()) {
+                    let fin = ch["career"]["finished"].truthy();
+                    let av = |x: &str| if fin { r["career"]["attrs"][x]["augmented"].int() } else { r["attrs"][x]["augmented"].int() };
+                    info.push(format!("<b>Drawback test</b> {a} + {b}{} {} dice", if th.is_empty() { String::new() } else { format!(" ({th})") }, av(&a) + av(&b)));
+                }
+            }
         }
         if !info.is_empty() { parts += &format!("<p>{}</p>", info.join(" · ")); }
         let gv = |x: &V, k: &str| escv(&x.get_or(k, V::from("")));
@@ -272,7 +282,13 @@ pub fn html_sheet(ch: &V, r: &V, version: &str) -> String {
         let spirits = ch["magic"]["spirits"].l();
         if !spirits.is_empty() {
             let rows: Vec<Vec<String>> = spirits.iter().map(|x| vec![format!("<b>{}</b>{}", escv(&x["type"]), if x["bound"].truthy() { " (bound)" } else { "" }), num(&n(&x["force"])),
-                num(&n(&x["services"])), small(&V::from(crate::gui::spirits::spirit_stats(x["type"].s(), n(&x["force"]).int())))]).collect();
+                num(&n(&x["services"])), small(&V::from({
+                    let f = n(&x["force"]).int();
+                    let chosen: Vec<String> = x["optional"].l().iter().map(|c| c.py()).take(crate::gui::spirits::optional_count(f)).collect();
+                    let mut t = vec![crate::gui::spirits::spirit_stats(x["type"].s(), f)];
+                    t.extend(crate::gui::spirits::spirit_lines(x["type"].s(), f, &chosen));
+                    t.join(" · ")
+                }))]).collect();
             parts += &table(&["Spirit", "Force", "Services", "Stats"], &rows, &["16%", "8%", "9%", ""]);
         }
         let sprites = ch["magic"]["sprites"].l();
