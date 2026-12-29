@@ -61,6 +61,41 @@ METAMAGICS = [
     ("Empathy", "awakened", "Smooth Operations", 112, False, "Senses the emotions of living and astral beings."),
     # Body Shop p.173
     ("Cybermancy", "magician", "Body Shop", 173, False, "Keeps a body alive with little or no Essence (needs Cleansing, Sacrifice and Invocation)."),
+    # Echoes (user's request, Dec 2026): a technomancer learns one per submersion grade (Core p.195), once unless noted; they share the
+    # metamagic list and rows because a character only ever has one kind of grade. Core p.195:
+    ("Living Network", "technomancer", "Core", 195, False, "The living persona can join a PAN."),
+    ("Machine Mind", "technomancer", "Core", 195, False, "Works like a Rating 1 control rig."),
+    ("Matrix Attribute Upgrade", "technomancer", "Core", 195, True, "+1 to one living persona Matrix attribute (each attribute at most twice)."),
+    ("NeuroFilter", "technomancer", "Core", 195, True, "+1 die to resist biofeedback damage (at most twice)."),
+    ("Overclocking", "technomancer", "Core", 195, False, "In hot-sim VR: one more Minor Action and +1D6 Initiative."),
+    ("Resonance Link", "technomancer", "Core", 195, False, "A one-way empathic link to another technomancer."),
+    ("Skinlink", "technomancer", "Core", 195, False, "Touching a device connects to it as if by direct neural interface."),
+    # Hack & Slash p.67-69
+    ("Aura Link", "technomancer", "Hack & Slash", 67, False, "Direct connections to devices within the submersion grade in meters (needs Skinlink)."),
+    ("Cyberadept", "technomancer", "Hack & Slash", 67, False, "Opens the cyberadept quality path (Hack & Slash p.86)."),
+    ("Data Structure Encoding", "technomancer", "Hack & Slash", 67, False, "Encodes Matrix data into physical objects, a technomancer's answer to foci (needs Skinlink)."),
+    ("Dissonant Scream", "technomancer", "Hack & Slash", 67, False, "Floods the area with Matrix noise, at a cost in fading and Overwatch."),
+    ("Hybrid Sprites", "technomancer", "Hack & Slash", 67, False, "Net hits when compiling can give a sprite another sprite type's skill or power."),
+    ("Living Command Console", "technomancer", "Hack & Slash", 67, False, "The living network works as an RCC (needs Machine Mind and Living Network)."),
+    ("Living Host", "technomancer", "Hack & Slash", 68, False, "Turns the living persona into a host for a while (needs Transcendent Network)."),
+    ("Machine Mastermind", "technomancer", "Hack & Slash", 68, False, "Works like a Rating 2 control rig (needs Machine Mind)."),
+    ("Mega-Sprite", "technomancer", "Hack & Slash", 68, False, "A special re-registration that upgrades a registered sprite."),
+    ("Matrix Amplifier", "technomancer", "Hack & Slash", 68, False, "Noise reduction for everything nearby, at a cost in fading and Overwatch."),
+    ("New Sprite Type", "technomancer", "Hack & Slash", 68, False, "Compiles assassin, defender, modular and primal sprites (Hack & Slash p.72)."),
+    ("Resonance Power", "technomancer", "Hack & Slash", 68, True, "Uses one sprite power (a different power each time it's learned)."),
+    ("Software Emulator", "technomancer", "Hack & Slash", 68, False, "Runs apps, cyberprograms and autosofts on the living persona (needs Living Network)."),
+    ("Transcendent Network", "technomancer", "Hack & Slash", 69, False, "A shared Edge pool for everyone on the living network (needs Living Network)."),
+    ("Sprite Conduit", "technomancer", "Hack & Slash", 69, False, "Permanently registers free or ally sprites; bonus dice against their fading."),
+    ("Sprite Link", "technomancer", "Hack & Slash", 69, False, "Bonus Minor Actions from sprite teamwork; fading can be passed to a sprite."),
+    ("Sprite Symbiosis", "technomancer", "Hack & Slash", 69, False, "Merges an ally sprite into the persona (needs Sprite Conduit)."),
+    ("Syntax Error", "technomancer", "Hack & Slash", 69, False, "Bonus defense dice for others against Matrix actions; unravels sustained forms."),
 ]
-METAMAGIC_WHO_MSG = {"adept": "Adepts and mystic adepts only", "magician": "Magicians only (spellcasting / summoning)", "awakened": "Initiates only (needs Magic)"}
+# what an echo needs learned first (Hack & Slash p.67-69): status "Needs X"
+METAMAGIC_NEEDS = {"Aura Link": ["Skinlink"], "Data Structure Encoding": ["Skinlink"], "Living Command Console": ["Machine Mind", "Living Network"],
+                   "Living Host": ["Transcendent Network"], "Machine Mastermind": ["Machine Mind"], "Software Emulator": ["Living Network"],
+                   "Transcendent Network": ["Living Network"], "Sprite Symbiosis": ["Sprite Conduit"]}
+METAMAGIC_WHO_MSG = {"adept": "Adepts and mystic adepts only", "magician": "Magicians only (spellcasting / summoning)", "awakened": "Initiates only (needs Magic)",
+                     "technomancer": "Echoes: technomancers only (needs Resonance)"}
 assert len({m[0] for m in METAMAGICS}) == len(METAMAGICS)
+assert all(n_ in {m[0] for m in METAMAGICS} for k_, v_ in METAMAGIC_NEEDS.items() for n_ in [k_] + v_)
+assert all(len(v_) <= 2 for v_ in METAMAGIC_NEEDS.values())

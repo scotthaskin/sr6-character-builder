@@ -20,6 +20,7 @@ pub mod side;
 pub mod actions;
 pub mod classic;
 pub mod lifepath_ui;
+pub mod spirits;
 #[cfg(test)]
 mod tests;
 
@@ -113,7 +114,7 @@ pub enum Act {
 pub enum PriceThen { Buy { name: String, host: Option<usize> }, Sell { gone: Vec<usize>, paid: V, name: String },
                      /// repairing a vehicle, drone or device on the Condition page (user's request, Dec 2026): the cost goes on the nuyen log
                      Repair { row: usize, name: String } }
-pub enum PickFor { Quality(String), Spells, Powers, Forms, MartialArts, Knowledge, Metamagics, LifeModules }
+pub enum PickFor { Quality(String), Spells, Formulas, Powers, Forms, MartialArts, Knowledge, Metamagics, LifeModules }
 
 pub enum Dlg {
     Message { title: String, text: String },

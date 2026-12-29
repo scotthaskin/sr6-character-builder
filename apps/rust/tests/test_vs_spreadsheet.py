@@ -28,6 +28,8 @@ ATT_ROWS, SK_FIRST, KF, PF, NF, CF_, MAF, TH_R, IN_R, MS_R = (g[k] for k in "ATT
 GM0, GM_ROW, GM_KEYS, GM_Q, SIN_Q, GM_ORIGIN_ROW = g["GM0"], g["GM_ROW"], g["GM_KEYS"], g["GROUP_MEMBERSHIP"], g["SIN_QUALITIES"], g["GM_ORIGIN_ROW"]
 CAR = g["CAREER"]
 LIMB_SIDED = g["LIMB_SIDED"]
+KN_ROW, FOCI = g["KN_ROW"], g["FOCI"]
+MENTOR_NAMES = [m[0] for m in g["MENTORS"]]
 SHEET_OF = {}
 for nm, rows in [("Gear - Armor", g["AREA_ROWS_AR"]), ("Gear - Weapons", g["AREA_ROWS_W"]), ("Gear - Drugs", g["AREA_ROWS_D"]),
                  ("Gear - Vehicles", g["AREA_ROWS_V"]), ("Gear - Ware", g["AREA_ROWS_A"])] + [(t, v[0]) for t, v in g["EXTRA"].items()]:
@@ -159,6 +161,10 @@ def rand_char():
     if mg["powers"] and rnd.random() < 0.3: mg["powers"].append(dict(pick(mg["powers"])))          # the same power twice (flagged if single-level)
     mg["metamagics"] = [{"name": pick(METAMAGIC_NAMES)} for _ in range(rnd.choice([0, 0, 1, 2, 3]))]          # random: some not allowed / twice / too many
     mg["forms"] = rnd.sample(list(rules.FORM), rnd.randint(0, 6))
+    # mentor spirits, alchemical formulas, knowledge prices (user's request, Dec 2026)
+    mg["mentor"] = pick(MENTOR_NAMES + ["", "", "", "Nope"]); mg["mentor_side"] = pick(["", "Magician", "Adept"])
+    mg["formulas"] = rnd.sample(list(rules.SPELL), rnd.choice([0, 0, 1, 2]))
+    ch["kn_nuyen_picks"] = pick(["", "", 0, 1, 3])
     count = {}
     gear = []
     for _ in range(rnd.randint(0, 18)):
@@ -203,6 +209,12 @@ def rand_char():
                      "grade": pick([""] * 3 + [x["name"] for x in D["grades"]]) if (gi["cat"] in rules.WARE_CATS or rnd.random() < 0.05) else "",
                      "capacity": rnd.random() < 0.15, "contents": cont, "in_play": rnd.random() < 0.1})
         if rnd.random() < 0.3: gear[-1]["worn"] = False          # armor / clothing owned but not worn (only worn armor counts)
+    for _ in range(rnd.choice([0, 0, 1, 2, 3])):          # foci, bonded or not (Core p.154)
+        if count.get("Magical", 0) < SHEET_OF["Magical"][2] - SHEET_OF["Magical"][1] + 1:
+            count["Magical"] = count.get("Magical", 0) + 1
+            gear.append({"name": pick(FOCI), "rating": pick([1, 2, 3, 4, 6, 8]), "qty": pick(["", "", 1, 2]), "grade": "", "capacity": False, "contents": "", "in_play": rnd.random() < 0.1})
+    for x in gear:
+        if x["name"] in FOCI and rnd.random() < 0.7: x["bonded"] = True
     # hosts sharing a name get the same quantity: the sheet prices a fitted item by the first host with that name, the app by the
     # nearest one above it (mods on a stack are bought once per item), a known difference (see compare())
     first_qty = {}
@@ -220,6 +232,8 @@ def rand_char():
     ch["gm_rules"] = {k: True for k in GM_KEYS if rnd.random() < 0.3}
     ch["gm_all"] = rnd.random() < 0.1
     ch["gm_all_book"] = rnd.random() < 0.1; ch["gm_all_house"] = rnd.random() < 0.1          # a block's all-on cell
+    for q_ in ("Mentor Spirit", "Polyglot", "Scholastic Mage"):
+        if rnd.random() < 0.25 and len(ch["positive"]) < 6 and q_ not in [x["name"] for x in ch["positive"]]: ch["positive"].append({"name": q_, "detail": "", "level": "", "override": ""})
     if rnd.random() < 0.3 and len(ch["positive"]) < 6: ch["positive"].append({"name": GM_Q, "detail": "", "level": pick(["", 1, 2, 3]), "override": ""})
     if rnd.random() < 0.3 and len(ch["negative"]) < 6: ch["negative"].append({"name": pick(SIN_Q), "detail": "", "level": "", "override": ""})
     if rnd.random() < 0.3:
@@ -228,7 +242,7 @@ def rand_char():
     for _ in range(rnd.randint(0, 6)):
         t = pick(rules.ADV_TYPES + ["", "Burn Edge", "Burn Edge"])          # burning Edge (Core p.48), new in Dec 2026
         what = {"Attribute": pick(rules.ALL_ATTRS + ["Foo", "Edge", "Edge"]), "Burn Edge": pick(["Edge", ""]), "Active skill": pick([s["name"] for s in rules.SKILLS]),
-                "Positive quality": pick(POSQ + ["Nope"]), "Remove negative quality": pick(NEGQ)}.get(t, "")
+                "Positive quality": pick(POSQ + ["Nope"]), "Remove negative quality": pick(NEGQ), "Language (Polyglot)": pick(["Japanese", "Or'zet"])}.get(t, "")
         cr["karma_log"].append({"date": "", "reason": "run", "earned": pick(["", 5, 10]), "type": t, "what": what,
                                 "from": pick(["", "", "", 2]), "to": pick(["", 2, 3, 4, 5, 7]), "override": pick(["", "", "", 4])})
     cr["nuyen_log"] = [{"date": "", "desc": "x", "income": pick(["", 1000, 5000]), "expense": pick(["", 300])} for _ in range(rnd.randint(0, 4))]
@@ -269,6 +283,8 @@ def write(ch, path):
     mg = ch["magic"]
     M["B7"] = blank(mg["tradition"]); M["B11"] = mg["mystic_pp"]; M["H4"] = mg["pb_pp"]; M["H5"] = mg["pb_picks"]
     for i, s in enumerate(mg["spells"]): M[f"A{21+i}"] = s
+    for i, s in enumerate(mg.get("formulas", [])): M[f"A{21+len(mg['spells'])+i}"] = s; M[f"I{21+len(mg['spells'])+i}"] = "Alchemical formula"
+    M["B10"] = blank(mg.get("mentor", "")); M["B12"] = blank(mg.get("mentor_side", "")); B[f"F{KN_ROW}"] = blank(ch.get("kn_nuyen_picks", ""))
     for i, p in enumerate(mg["powers"]): M[f"A{45+i}"] = p["name"]; M[f"B{45+i}"] = blank(p["detail"]); M[f"C{45+i}"] = blank(p["level"])
     for i, f in enumerate(mg["forms"]): M[f"A{64+i}"] = f
     nxt = {}
@@ -280,7 +296,7 @@ def write(ch, path):
         r = nxt.get(area, a); nxt[area] = r + 1
         ws = wb[sh]
         ws[f"A{r}"] = it["name"]; ws[f"B{r}"] = blank(it["rating"]); ws[f"C{r}"] = blank(it["qty"]); ws[f"D{r}"] = blank(it["grade"])
-        ws[f"E{r}"] = ("No" if it.get("worn") is False else pick_yes(r)) if sh in ("Gear - Armor", "Gear - Weapons") else "Yes" if it["capacity"] else None; ws[f"W{r}"] = blank(rules.sin_name(it) if it["name"] == "Fake SIN" else it["contents"]); ws[f"Z{r}"] = "Yes" if it["in_play"] else None          # Armor tab: E = worn; Weapons tab: E = in use
+        ws[f"E{r}"] = ("No" if it.get("worn") is False else pick_yes(r)) if sh in ("Gear - Armor", "Gear - Weapons") else ("Yes" if it.get("bonded") else pick(["No", None])) if sh == "Gear - Magical" else "Yes" if it["capacity"] else None; ws[f"W{r}"] = blank(rules.sin_name(it) if it["name"] == "Fake SIN" else it["contents"]); ws[f"Z{r}"] = "Yes" if it["in_play"] else None          # Armor tab: E = worn; Weapons tab: E = in use
         if sh == "Gear - Ware" and it["name"] == "Wrist shield":          # Ware tab CR: deployed (Body Shop p.49)
             ws[f"CR{r}"] = "No" if it.get("worn") is False else pick_yes(r)
         locs.append((sh, r))
@@ -357,6 +373,7 @@ def compare(ch, xlsx, locs, R=None):
         c(f"power {p['name']} status", M[f"I{45+i}"].value, p["status"])
     for i, m in enumerate(R.get("metamagics", [])):
         c(f"metamagic {m['name']} status", M[f"C{79+i}"].value, m["status"]); c(f"metamagic {m['name']} src", M[f"B{79+i}"].value, m["src"])
+    c("mentor", M["C10"].value, R["mentor_status"]); c("know nuyen", B[f"G{KN_ROW}"].value, R["know_nuyen"]); c("know free", B[f"B{KN_ROW}"].value, R["know_free"])
     c("drain", M["B8"].value, R["drain_pool"]); c("fading", M["B9"].value, R["fading_pool"])
     wnames = [x["name"].lower() for x in ch["gear"] if rules.is_weapon(x) or rules._cat(x) in ("Vehicle", "Drone") or x["name"] in rules.CUSTOM_FIT_HOSTS
               or is_cap_host(rules.GEAR[x["name"]]) or rules.GEAR[x["name"]]["cat"] in ("Commlink", "Cyberdeck")

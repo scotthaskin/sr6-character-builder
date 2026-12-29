@@ -11,6 +11,7 @@ from openpyxl.utils import get_column_letter as CL
 OUT = sys.argv[1]
 EXAMPLE = len(sys.argv) > 2 and sys.argv[2] == "example"
 SPELLS = load_spells(os.path.join(os.path.dirname(__file__), "spells.jsonl"))
+from rituals import RITUALS          # rituals, learned like spells (Core p.143)
 import data_supp as DS
 # Qualities: parsed from every book (Core first); curated Core max levels/notes kept
 _cur = {q[0]: q for q in QUALITIES}
@@ -36,6 +37,9 @@ for n_, e_ in zip(_SINQ, ["As the SINner quality (Core p.78).",
                       " Any SINner quality: +1 on Heat checks. Buying it off costs 3 x its Karma (Criminal 4 x)."))
 QUALITIES.sort(key=lambda q: (q[1] != "Positive", q[0].lower()))
 SPELLS = [s_ + ("Core (HK)",) for s_ in SPELLS] + [x for x in DS.load_spells_supp() if x[0] not in {y[0] for y in SPELLS}]
+# rituals (user's request, Dec 2026): learned like spells, same Karma cost (Core p.143), counted with the spells; Drain column = threshold
+SPELLS += [(r_[0], "Ritual", f"{r_[1]} (p.{r_[4]})", "", "", "", f"Threshold {r_[2]}", "", r_[3]) for r_ in RITUALS]
+assert len({s_[0] for s_ in SPELLS}) == len(SPELLS), "a ritual has a spell's name"
 ADEPT_POWERS = [p + ("Core (HK)",) for p in ADEPT_POWERS] + DS.load_powers_supp()
 # printed page of each adept power's entry in its book (user's request, Dec 2026: checked against the PDFs; the powers had none,
 # so the public copy couldn't find their text in the user's PDF): Core p.156-158, Street Wyrd p.77-84, Deadly Arts p.170-172,
@@ -153,7 +157,8 @@ import incompat as INC_
 from cap_parts import CAP_KIND, HOST_ACCEPTS, CAP_KIND_LABEL
 LIMB_INC = {a_: f"Cyberlimb attribute increase ({a_})" for a_ in ("Strength", "Agility")}          # Core p.289          # which ware fits which Capacity host (Body Shop p.46)
 from qty_one import QTY_ONE      # gear whose quantity is always 1 (user's choice, Dec 2026)
-from metamagics import METAMAGICS, METAMAGIC_WHO_MSG          # metamagics learned at initiation (user's request, Dec 2026)
+from metamagics import METAMAGICS, METAMAGIC_WHO_MSG, METAMAGIC_NEEDS          # metamagics learned at initiation (user's request, Dec 2026)
+from mentors import MENTORS, MENTOR_KNOW, MENTOR_SIDES          # mentor spirits (user's request, Dec 2026)
 import lifepath as LP_          # Life Path creation (Sixth World Companion p.31-48; app only, user's request Dec 2026)
 assert all(l in LANGUAGE_SUGGESTIONS for _, l in LP_.NATIONALITIES), "a Life Path nationality's language isn't a language suggestion"
 _lp_ok = set(ATTRS) | {"Edge", "Magic", "Resonance", "NUYEN", "*skill", "*attribute", "*physical", "*mental", "*drain"} | {s_[0] for s_ in SKILLS}
@@ -1028,6 +1033,14 @@ assert (set(VMOD_SLOTS) | set(VMOD_HARDPOINTS) | VEHICLES_ONLY | set(EXTRA_HARDP
 
 
 FOCI = sorted(g_[0] for g_ in GEAR if g_[1] == "Magical" and g_[2] == "Focus")          # foci: only work for the Awakened
+# focus bonding (Core p.154 and the p.153 Magical goods table; user's request, Dec 2026): Karma = Force (the Rating) x this
+FOCUS_BOND = {"Enchanting focus": 3, "Metamagic focus": 3, "Power focus": 6, "Qi focus": 2, "Spell focus": 2, "Spirit focus": 2, "Weapon focus": 3}
+assert sorted(FOCUS_BOND) == FOCI, FOCI
+# mentor spirits: every free power exists (mentors.py)
+assert all(m_[7] is None or m_[7][0] in {p_[0] for p_ in ADEPT_POWERS} for m_ in MENTORS)
+# knowledge skill prices (user's request, Dec 2026): Polyglot (Companion p.135) languages 2 Karma a pick, Scholastic Mage (Street Wyrd
+# p.114, creation only) knowledge skills 2 Karma a pick or 1,000¥ (2,000¥ with In Debt); the free picks go on the dearer ones first
+KN_PRICE, KN_CHEAP, KN_NUYEN, KN_NUYEN_DEBT = 3, 2, 1000, 2000
 # the sheet counts shields by kind: every hand-held shield has the same Defense, and the wrist shield its own
 _HAND_DEF = {g_[13] for g_ in GEAR if g_[0] in DR_GROUP and DR_GROUP[g_[0]][0] == "shield" and g_[0] != WRIST_SHIELD}
 assert len(_HAND_DEF) == 1, _HAND_DEF
@@ -1146,6 +1159,7 @@ DRG = sheet("Gear - Drugs")
 VEH = sheet("Gear - Vehicles")
 EXW = {t: sheet(t) for t, a in EXTRA_TABS}
 MSC = EXW["Gear - Misc"]
+MAGW = EXW["Gear - Magical"]          # foci are bonded in its column E (user's request, Dec 2026)
 CML, ELX = EXW["Gear - Commlinks"], EXW["Gear - Electronics"]          # commlinks and the commlink upgrades / hacks (Hack & Slash p.43-44)
 COMM_UPG, COMM_HACK = ("Armorlink", "Securelink", "Stealthlink"), ("Agent Box", "Decoy Pod", "Persona Booster")
 _cml_l, _elx_l = EXTRA["Gear - Commlinks"][2], EXTRA["Gear - Electronics"][2]
@@ -1446,8 +1460,29 @@ FOCI_RNG = f"Lists!$BU$4:$BU${3+len(FOCI)}"
 LS["DA3"], LS["DB3"], LS["DC3"], LS["DD3"] = "Metamagics A-Z", "Who", "Again?", "Source"
 for i, m_ in enumerate(sorted(METAMAGICS, key=lambda m: m[0].lower())):
     LS[f"DA{4+i}"], LS[f"DB{4+i}"], LS[f"DC{4+i}"], LS[f"DD{4+i}"] = m_[0], m_[1], "Yes" if m_[4] else "No", f"{m_[2]} p.{m_[3]}"
+# DE-DF: what an echo needs learned first (Hack & Slash p.67-69)
+LS["DE3"], LS["DF3"] = "Needs", "Needs (2)"
+for i, m_ in enumerate(sorted(METAMAGICS, key=lambda m: m[0].lower())):
+    for j_, nd_ in enumerate(METAMAGIC_NEEDS.get(m_[0], [])):
+        LS.cell(row=4 + i, column=109 + j_, value=nd_)
 LR["Metamagics A-Z"] = f"Lists!$DA$4:$DA${3+len(METAMAGICS)}"
-MM_T = f"Lists!$DA$4:$DD${3+len(METAMAGICS)}"
+MM_T = f"Lists!$DA$4:$DF${3+len(METAMAGICS)}"
+# DG-DK: mentor spirits A-Z (mentors.py): name, free adept power, levels / rows free, details allowed ("|Con|Influence|", blank = any),
+# knowledge picks given (Snake)
+LS["DG3"], LS["DH3"], LS["DI3"], LS["DJ3"], LS["DK3"] = "Mentor spirits", "Free power", "Free levels", "Details", "Knowledge picks"
+for i, m_ in enumerate(sorted(MENTORS, key=lambda m: m[0].lower())):
+    LS[f"DG{4+i}"] = m_[0]
+    if m_[7]:
+        LS[f"DH{4+i}"], LS[f"DI{4+i}"] = m_[7][0], m_[7][1]
+        if m_[7][2]: LS[f"DJ{4+i}"] = "|" + "|".join(m_[7][2]) + "|"
+    LS[f"DK{4+i}"] = MENTOR_KNOW.get(m_[0], 0)
+# DL-DM: focus bonding multipliers (Core p.153 table)
+LS["DL3"], LS["DM3"] = "Focus", "Bonding Karma per Force"
+for i, (k_, v_) in enumerate(sorted(FOCUS_BOND.items())):
+    LS[f"DL{4+i}"], LS[f"DM{4+i}"] = k_, v_
+BOND_T = f"Lists!$DL$4:$DM${3+len(FOCUS_BOND)}"
+LR["Mentor spirits"] = f"Lists!$DG$4:$DG${3+len(MENTORS)}"
+MEN_T = f"Lists!$DG$4:$DK${3+len(MENTORS)}"
 # SURGE collectives (Sixth World Companion p.117): BW name, BX Karma, BY usual metatypes, BZ region, then (quality, detail, level)
 # for each of its qualities from CA on
 LS["BW3"], LS["BX3"], LS["BY3"], LS["BZ3"] = "SURGE collective", "Karma", "Usual metatypes", "Region"
@@ -1762,11 +1797,24 @@ for r in range(KF, KL + 1):          # the name list follows the row's Type: lan
     dv_list(B, f"A{r}", f'=IF(OR(LEFT(Build!$B${r},8)="Language",Build!$B${r}="Native Language"),{LR["Language suggestions"]},{LR["Knowledge suggestions"]})', strict=False,
             prompt="Pick a suggestion (Core p.99; languages for a language Type) or type your own. Replace [bracketed] parts, e.g. Seattle Gangs.")
 label(B[f"A{KL+1}"], "Free / used / extra Karma", bold=True)
-fx(B[f"B{KL+1}"], f"={NV('Logic')}")
+# free picks: Logic, plus a mentor spirit's knowledge skills (Snake: two magic-related, Core p.166) while it applies (Magic tab C10 = OK)
+fx(B[f"B{KL+1}"], f"={NV('Logic')}+IF(Magic!$C$10=\"OK\",IFERROR(INDEX({MEN_T},MATCH(Magic!$B$10,{LR['Mentor spirits']},0),5),0),0)")
 # picks used: knowledge / language 1, Specialist 2, Expert 3, Native free (Core p.67, p.99)
 fx(B[f"C{KL+1}"], f'=COUNTIFS(A{KF}:A{KL},"<>",B{KF}:B{KL},"Knowledge")+COUNTIFS(A{KF}:A{KL},"<>",B{KF}:B{KL},"Language")'
                   f'+2*COUNTIFS(A{KF}:A{KL},"<>",B{KF}:B{KL},"Language (Specialist)")+3*COUNTIFS(A{KF}:A{KL},"<>",B{KF}:B{KL},"Language (Expert)")')
-fx(B[f"D{KL+1}"], f"=MAX(0,C{KL+1}-B{KL+1})*3", bold=True)
+# extra picks (Core p.99: 3 Karma each). Polyglot (Companion p.135): languages 2 a pick; Scholastic Mage (Street Wyrd p.114, creation
+# only): every knowledge skill 2 a pick, or paid with nuyen (F: how many picks; 1,000¥ each, 2,000¥ with In Debt; G: the nuyen, in the
+# nuyen budget). The free picks go on knowledge skills first (the dearer ones).
+_kk = f'COUNTIFS(A{KF}:A{KL},"<>",B{KF}:B{KL},"Knowledge")'
+_kl = f'(C{KL+1}-{_kk})'
+_poly, _schol = HAS_POS("Polyglot"), HAS_POS("Scholastic Mage")
+_ek, _el = f"MAX(0,{_kk}-B{KL+1})", f"MAX(0,{_kl}-MAX(0,B{KL+1}-{_kk}))"
+KN_NUY = f'IF({_schol},MIN(MAX(0,N(F{KL+1})),{_ek}+{_el}),0)'
+fx(B[f"D{KL+1}"], f"={_ek}*IF({_schol},{KN_CHEAP},{KN_PRICE})+{_el}*IF(OR({_poly},{_schol}),{KN_CHEAP},{KN_PRICE})-{KN_NUY}*{KN_CHEAP}", bold=True)
+inp(B[f"F{KL+1}"])
+B[f"F{KL+1}"].comment = Comment("Scholastic Mage (Street Wyrd p.114): how many extra knowledge picks are paid with starting nuyen instead of Karma "
+                                "(1,000¥ each, 2,000¥ with In Debt). Creation only.", "Builder")
+fx(B[f"G{KL+1}"], f'={KN_NUY}*IF(COUNTIF($A${NF}:$A${NL},"In Debt")>0,{KN_NUYEN_DEBT},{KN_NUYEN})', '#,##0"¥"')
 # complete: one native language (free, Core p.67), every row has a name and a type, all free picks used
 fx(B[f"E{KL+1}"], f'=IF(COUNTIFS(A{KF}:A{KL},"<>",B{KF}:B{KL},"Native Language")=0,"No native language",'
                   f'IF(COUNTIF(B{KF}:B{KL},"Native Language")>1,"Only 1 native",'
@@ -2038,9 +2086,9 @@ srow(5, "+ Negative quality bonus", f"=H{QT}")
 srow(6, "− Positive quality cost", f"=G{QT}")
 srow(7, "− Attributes raised with Karma", f"=M{R_T}")
 srow(8, "− Skills & specializations (Karma)", f"=L{SKP_ROW}")
-srow(9, "− Extra knowledge skills (3 each)", f"=D{KN_ROW}")
-srow(10, "− Metavariant, martial arts, spells, transhuman, initiation", f"=IFERROR(INDEX(Metatypes!$M$4:$M${3+NMT},MATCH($B$8,{MT_A},0)),0)+N({COL_LOOK('BX')})+$F${MA_T}+Magic!$H$7+$B${TH_R}+$B${IN_R}+{LOYALTY0_KARMA}*{L0_N}")
-B["P10"].comment = Comment("Metavariant Karma cost + SURGE collective Karma (K8) + martial arts (section 8) + Point Buy spells/forms paid with Karma (Magic tab) + Transhumanism grades (section 9) + initiation / submersion grades (section 10) + Loyalty 0 contacts (1 Karma each, game master's optional rule).", "Builder")
+srow(9, "− Extra knowledge skills (3 each; 2 with Polyglot / Scholastic Mage)", f"=D{KN_ROW}")
+srow(10, "− Metavariant, martial arts, spells, transhuman, initiation, bonded foci", f"=IFERROR(INDEX(Metatypes!$M$4:$M${3+NMT},MATCH($B$8,{MT_A},0)),0)+N({COL_LOOK('BX')})+$F${MA_T}+Magic!$H$7+$B${TH_R}+$B${IN_R}+{LOYALTY0_KARMA}*{L0_N}+SUM('Gear - Magical'!$CX${EXTRA['Gear - Magical'][1]}:$CX${EXTRA['Gear - Magical'][2]})")
+B["P10"].comment = Comment("Metavariant Karma cost + SURGE collective Karma (K8) + martial arts (section 8) + Point Buy spells/forms paid with Karma (Magic tab) + Transhumanism grades (section 9) + initiation / submersion grades (section 10) + Loyalty 0 contacts (1 Karma each, game master's optional rule) + foci bonded at creation (Gear - Magical tab column E: Force x 2, 3 or 6, Core p.153).", "Builder")
 srow(11, "− Karma converted to nuyen", None, inpt=True)
 srow(12, "− Other Karma spent (GM-approved)", None, inpt=True)
 srow(13, "Karma remaining", "=Q4+Q5-Q6-Q7-Q8-Q9-Q10-N(Q11)-N(Q12)", bold=True)
@@ -2049,7 +2097,7 @@ fx(B["R13"], '=IF(Q13<0,"Overspent",IF(Q13>5,"Max 5 left over","OK"))')
 section(B, 15, 16, "NUYEN", 3)
 srow(16, "Resources (priority)", f"=C{r_res}", '#,##0"¥"')
 srow(17, "+ From Karma", f'=N(Q11)*IF(COUNTIF($A${NF}:$A${NL},"In Debt")>0,5000,2000)', '#,##0"¥"')
-srow(18, "− Gear & item tabs (see Gear totals)", "=" + tabs_sum("J"), '#,##0"¥"')
+srow(18, "− Gear & item tabs (see Gear totals); knowledge skills paid with nuyen", "=" + tabs_sum("J") + f"+G{KN_ROW}", '#,##0"¥"')
 srow(19, "− Lifestyle", "='Gear - Summary'!$C$7", '#,##0"¥"')
 srow(20, "Nuyen remaining", "=Q16+Q17-Q18-Q19", '#,##0"¥"', bold=True)
 fx(B["R20"], '=IF(Q20<0,"Overspent",IF(Q20>5000,"Max 5,000¥ left over","OK"))')
@@ -2057,6 +2105,8 @@ fx(B["R20"], '=IF(Q20<0,"Overspent",IF(Q20>5000,"Max 5,000¥ left over","OK"))')
 section(B, 22, 16, "ESSENCE & MAGIC", 3)
 srow(23, "Magic/Resonance after Essence loss", f'=IF(I{ATT_ROWS["Magic/Resonance"]}=0,0,MAX(0,I{ATT_ROWS["Magic/Resonance"]}-ROUNDUP(MAX(0,ROUND(6-Q24,5)),0)))')
 srow(24, "Essence", f"=ROUND(6-$E${TH_R},5)", "0.00###", bold=True)
+# Magic now (bonded foci limits, Core p.154): after Essence loss, plus Magic raised in play (Career tab current - creation rating)
+MAGIC_NOW = f'(Build!$Q$23+IF(Career!$B$4="Yes",Career!$C${12+names.index("Magic/Resonance")}-Career!$B${12+names.index("Magic/Resonance")},0))'
 B["Q24"].comment = Comment("6 − augmentation Essence (Gear - Ware tab), less any Transhumanism Essence hole (Build section 9).", "Builder")
 fx(B["R24"], '=IF(Q24<=0,"Essence at 0 = dead","OK")')
 B["R23"] = "=Q23"; B["R23"].font = F(color="FFFFFF")  # helper for skills (avoid circularity confusion)
@@ -2153,6 +2203,7 @@ mrows = [
     ("Fading pool (WIL + LOG)", f'=IF(B4="Technomancer",{AV("Willpower").replace("$L","Build!$L")}+{AV("Logic").replace("$L","Build!$L")},"")', False),
     ("Mentor spirit (if quality taken)", None, True),
     ("Mystic adept: Magic put into powers", None, True),
+    ("Mentor: a mystic adept's advantage", None, True),
 ]
 for i, (t, f_, isin) in enumerate(mrows):
     r = 4 + i
@@ -2162,6 +2213,17 @@ for i, (t, f_, isin) in enumerate(mrows):
     else:
         link(M[f"B{r}"], f_)
 dv_list(M, "B7", "=" + LR["Tradition"])
+# mentor spirit (user's request, Dec 2026; mentors.py): pick one (typed names are kept but get no rules), with the Mentor Spirit
+# quality (Core p.73), the Awakened only; a mystic adept chooses the magician or adept advantage (Core p.162, B12)
+dv_list(M, "B10", "=" + LR["Mentor spirits"], strict=False, prompt="Pick your mentor spirit (needs the Mentor Spirit quality, Core p.73).")
+dv_list(M, "B12", '"' + ",".join(MENTOR_SIDES) + '"', prompt="Mystic adepts: which advantage of the mentor spirit you took (Core p.162).")
+MEN_I = f"MATCH($B$10,{LR['Mentor spirits']},0)"
+fx(M["C10"], f'=IF(B10="","",IF(ISNA({MEN_I}),"Not in list (no rules applied)",IF(OR(B4="",B4="Mundane",B4="Technomancer"),"The Awakened only",'
+             f'IF(COUNTIF(Build!$A${PF}:$A${PL},"Mentor Spirit")=0,"Take the Mentor Spirit quality (Core p.73)",'
+             f'IF(AND(B4="Mystic Adept",B12=""),"Mystic adepts: choose the magician or adept advantage","OK")))))')
+status_fmt(M, "C10")
+# the adept advantage's free power applies to adepts, and to mystic adepts who chose it
+MEN_ADEPT = 'AND($C$10="OK",OR($B$4="Adept",AND($B$4="Mystic Adept",$B$12="Adept")))'
 MPB = 'Build!$B$10="Point Buy"'
 MAGR = f"Build!$I${ATT_ROWS['Magic/Resonance']}"
 section(M, 3, 4, "POINT BUY ONLY (Companion p.29)", 5)
@@ -2192,7 +2254,7 @@ fx(M["B16"], f'=IF({MPB},IF(OR(B4="Adept",B4="Mystic Adept"),N(H4),0),IF(B4="Ade
              f'+IF(OR(B4="Adept",B4="Mystic Adept"),N(Build!$E${IN_R}),0)'
              # an adept's Magic raised in play adds power points (Core p.156; Career tab current - creation rating, career.py AT0 = 12)
              f'+IF(AND(Career!$B$4="Yes",B4="Adept"),Career!$C${12+names.index("Magic/Resonance")}-Career!$B${12+names.index("Magic/Resonance")},0)', "0.00")          # initiate grades taken as power points (Core p.168)
-fx(M["C16"], "=SUM(E45:E59)", "0.00")
+fx(M["C16"], "=SUM(E45:E59)-E61", "0.00")          # less the mentor spirit's free power (row 61)
 label(M["A17"], "Complex forms", True)
 fx(M["B17"], f'=IF(B4="Technomancer",IF({MPB},{MAGR},B5)*2,0)')
 # the spell / complex form counts limit creation only: in play each new one costs 5 Karma on the Karma log (Core p.69)
@@ -2206,12 +2268,14 @@ M["D15"] = "Priority / Sum-to-Ten: spells & forms are free picks (Magic×2), no 
 M["D15"].font = F(italic=True, size=9)
 
 section(M, 19, 1, "SPELLS", 8)
-header(M, 20, 1, ["Spell", "Category", "Subtype", "Type", "Range", "Duration", "Drain", "Damage"])
+header(M, 20, 1, ["Spell / ritual", "Category", "Subtype", "Type", "Range", "Duration", "Drain", "Damage", "Learned as (blank = spell)"])
 for r in range(21, 41):
-    inp(M[f"A{r}"], center=False)
+    inp(M[f"A{r}"], center=False); inp(M[f"I{r}"])
     for j, col in enumerate("BCDEFGH"):
         fx(M[f"{col}{r}"], f'=IF($A{r}="","",IFERROR(INDEX({SP_T},MATCH($A{r},{SP_N},0),{j+2})&"","?"))')
 dv_list(M, "A21:A40", "=" + LR["Spells A-Z"])
+# an alchemical formula is learned on its own, like a spell (Core p.130, p.143; user's request, Dec 2026): a row of its own, counted with the spells
+dv_list(M, "I21:I40", '"Spell,Alchemical formula"', prompt="Alchemical formula: the spell learned for making preparations (Core p.149), counted like a spell. Blank = a spell.")
 
 section(M, 43, 1, "ADEPT POWERS", 9)
 _mw = lambda n_: PWL(n_).replace("Magic!", "")
@@ -2248,6 +2312,12 @@ for dvv in M.data_validations.dataValidation:
         dvv.showErrorMessage = False
 label(M["A60"], "Totals", True)
 fx(M["E60"], "=SUM(E45:E59)", "0.00", bold=True)
+# the mentor spirit's free adept power (mentors.py): up to its free levels / rows of that power (with an allowed detail) cost nothing
+label(M["A61"], "Free from the mentor spirit", True)
+_mp = f"INDEX({MEN_T},{MEN_I},2)"
+_md = f"INDEX({MEN_T},{MEN_I},4)&\"\""
+fx(M["E61"], f'=IF({MEN_ADEPT},IFERROR(MIN(INDEX({MEN_T},{MEN_I},3),SUMPRODUCT(($A$45:$A$59={_mp})*((({_md})="")+ISNUMBER(SEARCH("|"&$B$45:$B$59&"|",{_md}))>0)'
+             f'*(($C$45:$C$59>1)*($C$45:$C$59-1)+1)))*INDEX({AP_T},MATCH({_mp},{AP_N},0),2),0),0)', "0.00", bold=True)
 fx(M["H60"], "=SUM(H45:H59)", bold=True)
 
 section(M, 62, 1, "COMPLEX FORMS", 3)
@@ -2260,8 +2330,8 @@ dv_list(M, "A64:A75", "=" + LR["Complex forms A-Z"])
 
 # metamagics (user's request, Dec 2026): one per initiate grade (Core p.166), less the grades an adept / mystic adept took as power points
 # (Core p.168, Build E{IN_R}); who may learn each (METAMAGICS); learned once unless noted; the count is checked at creation only
-section(M, 77, 1, "METAMAGICS (one per initiate grade, Core p.166)", 3)
-header(M, 78, 1, ["Metamagic", "Source", "Status"])
+section(M, 77, 1, "METAMAGICS / ECHOES (one per initiate grade, Core p.166; one echo per submersion grade, p.195)", 3)
+header(M, 78, 1, ["Metamagic / echo", "Source", "Status"])
 _MM_ALLOWED = f'MAX(0,N(Build!$A${IN_R})-IF(OR($B$4="Adept",$B$4="Mystic Adept"),N(Build!$E${IN_R}),0))'
 for r in range(79, 91):
     inp(M[f"A{r}"], center=False)
@@ -2272,9 +2342,13 @@ for r in range(79, 91):
     fx(M[f"C{r}"], f'=IF($A{r}="","",IF(ISNA({mi}),"Not in list",'
                    f'IF(AND({who}="adept",$B$4<>"Adept",$B$4<>"Mystic Adept"),"{METAMAGIC_WHO_MSG["adept"]}",'
                    f'IF(AND({who}="magician",$B$4<>"Full Magician",$B$4<>"Aspected Magician",$B$4<>"Mystic Adept"),"{METAMAGIC_WHO_MSG["magician"]}",'
-                   f'IF(OR($B$4="",$B$4="Mundane",$B$4="Technomancer"),"{METAMAGIC_WHO_MSG["awakened"]}",'
+                   f'IF(AND({who}="technomancer",$B$4<>"Technomancer"),"{METAMAGIC_WHO_MSG["technomancer"]}",'
+                   f'IF(AND({who}<>"technomancer",OR($B$4="",$B$4="Mundane",$B$4="Technomancer")),"{METAMAGIC_WHO_MSG["awakened"]}",'
                    f'IF({again},"Already learned (once only)",'
-                   f'IF(AND(Career!$B$4<>"Yes",COUNTIF($A$79:$A{r},"?*")>{_MM_ALLOWED}),"More metamagics than grades allow","OK")))))))')
+                   # an echo that needs others first (Hack & Slash p.67-69): Lists DE / DF
+                   f'IF(AND(INDEX({MM_T},{mi},5)&""<>"",COUNTIF($A$79:$A$90,INDEX({MM_T},{mi},5)&"")=0),"Needs "&INDEX({MM_T},{mi},5),'
+                   f'IF(AND(INDEX({MM_T},{mi},6)&""<>"",COUNTIF($A$79:$A$90,INDEX({MM_T},{mi},6)&"")=0),"Needs "&INDEX({MM_T},{mi},6),'
+                   f'IF(AND(Career!$B$4<>"Yes",COUNTIF($A$79:$A{r},"?*")>{_MM_ALLOWED}),"More metamagics than grades allow","OK"))))))))))')
 status_fmt(M, "C79:C90")
 dv_list(M, "A79:A90", "=" + LR["Metamagics A-Z"])
 M.freeze_panes = "A4"
@@ -2467,7 +2541,7 @@ for ws, _AR, F0, L0, T0 in ((ARM, AREA_ROWS_AR, ARF, ARLR, ART), (WP, AREA_ROWS_
         # column headings repeated under each section bar
         for j, lab in enumerate(GEAR_COLS, 1):
             if lab in ("#", "wpn#", "aug#", "play", "wkey", "mount") or lab.startswith(("ar", "vm", "vs", "cf", "cp")): continue           # hidden helper columns stay blank
-            c = ws.cell(row=hr + 1, column=j, value="Worn? (No = not worn)" if ws is ARM and lab.startswith("In capacity") else "In use? (No = not in use)" if ws is WP and lab.startswith("In capacity") else lab)
+            c = ws.cell(row=hr + 1, column=j, value="Worn? (No = not worn)" if ws is ARM and lab.startswith("In capacity") else "In use? (No = not in use)" if ws is WP and lab.startswith("In capacity") else "Bonded? (foci; Yes = bonded)" if ws is MAGW and lab.startswith("In capacity") else lab)
             c.font = F(bold=True, color="FFFFFF"); c.fill = HDR_FILL; c.border = BOX
             c.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
         ws.row_dimensions[hr + 1].height = 48
@@ -2500,6 +2574,19 @@ for ws, _AR, F0, L0, T0 in ((ARM, AREA_ROWS_AR, ARF, ARLR, ART), (WP, AREA_ROWS_
                                  for i_, (w_, t_) in IMPLANT_DEV.items())
             limb_note += f'&IF(A{r}="Commlink implant","Includes a sim module. ","")'
         qty = f"IF(C{r}=\"\",1,N(C{r}))"
+        bonded_ = f'AND(COUNTIF({FOCI_RNG},A{r})>0,E{r}="Yes")'
+        bond_ifs, bond_close = "", ""
+        if ws is MAGW:          # foci are on the Magical tab: CY = bonded foci in the row, CZ = their Force
+            fx(ws[f"CY{r}"], f'=IF({bonded_},{qty},0)')
+            fx(ws[f"CZ{r}"], f'=IF({bonded_},{qty}*{rating},0)')
+            _cy, _cz = f"SUM($CY${F0}:$CY${L0})", f"SUM($CZ${F0}:$CZ${L0})"
+            bond_ifs = (f'IF(AND({bonded_},{rating}>{MAGIC_NOW}),"Force above your Magic ("&{MAGIC_NOW}&"; Core p.154)",'
+                        f'IF(AND({bonded_},{_cy}>{MAGIC_NOW}),"More bonded foci than your Magic ("&{MAGIC_NOW}&"; Core p.154)",'
+                        f'IF(AND({bonded_},{_cz}>5*{MAGIC_NOW}),"Bonded foci\'s total Force above Magic x 5 ("&5*{MAGIC_NOW}&"; Core p.154)",'
+                        f'IF(AND(E{r}="Yes",COUNTIF({FOCI_RNG},A{r})=0),"Only foci are bonded (column E)",')
+            bond_close = "))))"
+            # bonding Karma at creation (Core p.153 table: Force x 2 / 3 / 6), not for a focus bought in play
+            fx(ws[f"CX{r}"], f'=IF(AND({bonded_},Z{r}<>"Yes"),{rating}*IFERROR(VLOOKUP(A{r},{BOND_T},2,FALSE()),0)*{qty},0)')
         fx(ws[f"F{r}"], f'=IF(S{r}=0,"",{gl("B")})')
         fx(ws[f"G{r}"], f'=IF(S{r}=0,0,ROUNDUP(ROUND({gl("F")}+{gl("G")}*{rating},6),0)+IF({ware},{gcol(4)},0))', '0;-0;""')
         fx(ws[f"H{r}"], f'=IF(S{r}=0,"",{gl("H")}&"")')
@@ -2716,6 +2803,9 @@ for ws, _AR, F0, L0, T0 in ((ARM, AREA_ROWS_AR, ARF, ARLR, ART), (WP, AREA_ROWS_
                         + (f'IF(AND(CP{r}<>"",{_drworn},{_drcount}>IFERROR(VLOOKUP(A{r},{DRGRP_T},4,FALSE()),99)),VLOOKUP(A{r},{DRGRP_T},3,FALSE()),') +
                         # foci only work for the Awakened (user's request, Dec 2026: kept, but flagged)
                         f'IF(AND(COUNTIF({FOCI_RNG},A{r})>0,OR(Build!$B$9="Mundane",Build!$B$9="Technomancer")),"Foci only work for the Awakened",'
+                        # bonded foci (Core p.154; user's request, Dec 2026; Magical tab column E): no Force above Magic, no more foci
+                        # than Magic, total Force at most Magic x 5
+                        + bond_ifs +
                         f'IF(AND(A{r}<>"Skill hardwires",A{r}<>"Reflex recorder (Skill)",A{r}<>"Fake SIN",A{r}<>"Fake license",F{r}<>"Weapon Accessory",F{r}<>"Vehicle Mod",A{r}<>"{CUSTOM_FIT}",NOT({cap_item}),NOT({comm}),A{r}<>"Agent",NOT({prog_}),NOT({skso_}),NOT({dev_}),NOT({sided}),A{r}<>"{GO_ATTR}",A{r}<>"{GO_SKILL}",NOT({inj}),W{r}<>""),"Column W only for hardwires, recorders, auto-injectors, fake SINs / licenses, weapon accessories, vehicle mods",'
                         f'IF(AND(OR(A{r}="Skill hardwires",A{r}="Reflex recorder (Skill)"),ISNA(MATCH(W{r},Skills!$A$4:$A$22,0))),"Pick a skill in column W",'
                         # Genetic Optimization (attribute): one Physical or Mental attribute, each only once (Body Shop p.95)
@@ -2747,7 +2837,7 @@ for ws, _AR, F0, L0, T0 in ((ARM, AREA_ROWS_AR, ARF, ARLR, ART), (WP, AREA_ROWS_
                         f'IF(AND(F{r}="Weapon Accessory",AC{r}="Top or Under",COUNTIFS($F${F0}:$F${L0},"Weapon Accessory",$W${F0}:$W${L0},W{r},$AC${F0}:$AC${L0},"Top or Under")>'
                         f'(COUNTIFS($F${F0}:$F${L0},"Weapon Accessory",$W${F0}:$W${L0},W{r},$AC${F0}:$AC${L0},"Top")=0)+(COUNTIFS($F${F0}:$F${L0},"Weapon Accessory",$W${F0}:$W${L0},W{r},$AC${F0}:$AC${L0},"Under")=0)),"No free top or under mount on "&W{r},'
                         f'IF({gl("V")}<>"{AREA}","Belongs in "&{gl("V")},IF(AND({rmax}>0,OR({rating}<{rmin},{rating}>{rmax})),"Rating "&{rmin}&"-"&{rmax},'
-                        f'IF(AND({rmax}=0,{rating}>0),"No rating",IF(AND(D{r}<>"",NOT({ware})),"Grade only for ware",IF(AND(G{r}>6,AA{r}=0),"Avail "&G{r}&" > 6","OK")))))))))))))))))))))))))))))))))))))))))' + cap_close + ")))))"))
+                        f'IF(AND({rmax}=0,{rating}>0),"No rating",IF(AND(D{r}<>"",NOT({ware})),"Grade only for ware",IF(AND(G{r}>6,AA{r}=0),"Avail "&G{r}&" > 6","OK")))))))))))))))))))))))))))))))))))))))))' + cap_close + ")))))" + bond_close))
         if ws is CML:          # Commlinks tab: CL Device Rating, CM Data Processing, CN Firewall, from the stats text
             st_ = gl("T")
             fx(ws[f"CL{r}"], f'=IF(S{r}=0,"",IFERROR(VALUE(MID({st_},SEARCH("Device Rating ",{st_})+14,1)),""))')
@@ -2981,6 +3071,9 @@ for ws, _AR, F0, L0, T0 in ((ARM, AREA_ROWS_AR, ARF, ARLR, ART), (WP, AREA_ROWS_
     if ws is ARM:          # Armor tab: column E = worn (user's request, Dec 2026); armor costs no Essence, so "In capacity" isn't needed here
         dv_list(ws, f"E{F0}:E{L0}", "=" + LR["Yes/No"], prompt="Worn? Blank or Yes = worn, No = owned but not worn. Only what's worn counts "
                 "toward Defense Rating (the best body armor, plus helmets, shields and accessories, Core p.266). An armor mod goes with the armor it's fitted to.")
+    elif ws is MAGW:       # Magical tab: column E = bonded (user's request, Dec 2026; Core p.154)
+        dv_list(ws, f"E{F0}:E{L0}", "=" + LR["Yes/No"], prompt="Bonded? Yes = the focus is bonded to you (Karma = Force x 2, 3 or 6, Core p.153; "
+                "at creation on the Karma budget, in play on the Karma log). At most Magic foci, Force up to Magic, total Force up to Magic x 5.")
     elif ws is WP:         # Weapons tab: column E = in use (user's request, Dec 2026): a shield not in use doesn't count toward Defense Rating
         dv_list(ws, f"E{F0}:E{L0}", "=" + LR["Yes/No"], prompt="In use? Blank or Yes = in use, No = owned but not in use. A shield counts toward "
                 "Defense Rating only while in use. A weapon accessory goes with the weapon it's fitted to.")

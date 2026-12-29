@@ -768,6 +768,23 @@ pub(crate) fn skills(app: &mut App, ui: &mut Ui) {
         // free picks are a creation matter: unspent ones aren't flagged in play
         if !(career && r["know_status"].s().starts_with("Unspent")) { ui.status(r["know_status"].s()); }
     });
+    // prices of extra picks (user's request, Dec 2026): Polyglot (Companion p.135), Scholastic Mage (Street Wyrd p.114), a mentor's picks
+    let has_q = |q: &str| app.ch["positive"].l().iter().any(|x| x["name"].s() == q);
+    let (poly, schol) = (has_q("Polyglot"), has_q("Scholastic Mage"));
+    if !career && (poly || schol) {
+        ui.hint(&format!("Extra picks: knowledge skills {} Karma each, languages {} Karma each{}.",
+            if schol { 2 } else { 3 }, if poly || schol { 2 } else { 3 },
+            if schol { " (Scholastic Mage: knowledge skills may be paid with nuyen instead)" } else { " (Polyglot)" }));
+    }
+    if !career && (schol || n(&app.ch["kn_nuyen_picks"]).truthy()) {
+        ui.horizontal(|ui| {
+            ui.label("Extra picks paid with nuyen (Scholastic Mage)");
+            int(ui, &mut app.ch["kn_nuyen_picks"], 0, 30, false);
+            ui.tip_last("Scholastic Mage (Street Wyrd p.114): at creation an extra knowledge skill may be bought for 1,000¥ (2,000¥ with In Debt) instead of Karma.");
+            ui.label(format!("= {}¥", num(&r["know_nuyen"])));
+        });
+    }
+    if career && poly { ui.hint("Polyglot (Companion p.135): in play log a new language or a higher language level as \"Language (Polyglot)\" on the Karma log: a new one 2 Karma per rank, raising one 1 Karma per rank, up to rank 4 (native)."); }
 }
 
 // ============================================================================================== Qualities
@@ -987,6 +1004,10 @@ pub fn picked(app: &mut App, target: PickFor, names: Vec<String>) {
         PickFor::Spells => { for nm in names { if !app.ch["magic"]["spells"].l().iter().any(|x| x.s() == nm) {
             app.ch["magic"]["spells"].push(nm.as_str());
             if career { app.log_raise("Spell", &nm, V::from(""), "Learned on the Magic page", ""); } } } app.st.sp_search.clear(); }
+        // an alchemical formula is learned like a spell (Core p.130, p.149): 5 Karma in play
+        PickFor::Formulas => { for nm in names { if !app.ch["magic"]["formulas"].l().iter().any(|x| x.s() == nm) {
+            app.ch["magic"]["formulas"].push(nm.as_str());
+            if career { app.log_raise("Spell", &nm, V::from(""), "Alchemical formula learned on the Magic page", ""); } } } }
         PickFor::Metamagics => { for nm in names { app.ch["magic"]["metamagics"].push(d! {"name" => nm}); } }
         PickFor::Forms => { for nm in names { if !app.ch["magic"]["forms"].l().iter().any(|x| x.s() == nm) {
             app.ch["magic"]["forms"].push(nm.as_str());
@@ -1053,8 +1074,9 @@ pub(crate) fn contacts(app: &mut App, ui: &mut Ui) {
     let mut del = None;
     ui.grid(true, |ui| {
         // contact points are a creation budget: the Points column isn't shown in play (user's request, Dec 2026)
-        for h in ["Name", "Role", "Type", "Type 2", "Connection", "Loyalty", "Points", "Karma", "Paid with", "Status", ""] {
+        for h in ["Name", "Role", "Type", "Type 2", "Connection", "Loyalty", "Points", "Karma", "Paid with", "Favor points", "Status", ""] {
             if career && (h == "Points" || h == "Karma" || h == "Paid with") { continue; }
+            if !career && h == "Favor points" { continue; }          // favors are earned in play (Companion p.172)
             if lpm && h == "Points" { continue; }          // Life Path: Connection + Loyalty, said in the Paid with hover
             if !lpm && (h == "Type" || h == "Type 2" || h == "Karma" || h == "Paid with") { continue; }
             ui.strong(h);
@@ -1089,6 +1111,9 @@ pub(crate) fn contacts(app: &mut App, ui: &mut Ui) {
                 }
                 else { ui.label(num(&r["contacts"][i]["points"])); }
             }
+            // Favor Points (Sixth World Companion p.172-174; user's request, Dec 2026): earned with Karma or nuyen, spent on favors,
+            // or on raising Loyalty (as many points as the new Loyalty)
+            if career { favor_cell(app, ui, i); }
             ui.status(r["contacts"][i]["status"].s());
             if ui.button(X).tip("Remove").clicked() { del = Some(i); }
             ui.end_row();
@@ -1120,6 +1145,40 @@ pub(crate) fn contacts(app: &mut App, ui: &mut Ui) {
         if !career && !lpm { ui.label(format!("Points used / available: {} / {}", num(&r["contact_pts"]), num(&r["contact_avail"]))); }
         ui.status(chk(&r, 13));
     });
+    if career {
+        ui.hint("Favor Points (Sixth World Companion p.172-174): buy them with 1 Karma (once a week) or 1,000¥ × Connection; a small favor uses 1, a large one 3, \
+                 never more than the contact's Loyalty at a time; raising Loyalty by 1 takes as many points as the new Loyalty. Lower the box when you use a favor.");
+    }
+}
+
+/// a contact's Favor Points in play (Companion p.172-174): the points, buying one with 1 Karma or 1,000¥ x Connection, and Loyalty + 1
+/// for as many points as the new Loyalty
+fn favor_cell(app: &mut App, ui: &mut Ui, i: usize) {
+    let fp = n(&app.ch["contacts"][i]["favor"]).int();
+    let (conn, loy) = (n(&app.ch["contacts"][i]["connection"]).int(), n(&app.ch["contacts"][i]["loyalty"]).int());
+    let who = if app.ch["contacts"][i]["name"].truthy() { app.ch["contacts"][i]["name"].py() } else { "a contact".into() };
+    let price = 1000 * conn.max(1);
+    let (mut buy_k, mut buy_y, mut raise) = (false, false, false);
+    ui.horizontal(|ui| {
+        int(ui, &mut app.ch["contacts"][i]["favor"], 0, 99, false);
+        ui.tip_last(&format!("Favor Points with this contact (Companion p.172): a small favor uses 1, a large one 3; at most {loy} (the Loyalty) at a time."));
+        buy_k = ui.button("+1 Karma").tip("Buy a Favor Point with 1 Karma (once a week; Companion p.173): goes on the Karma log").clicked();
+        buy_y = ui.button(&format!("+1 {}¥", fmt_fixed(price as f64, 0, true))).tip("Buy a Favor Point with 1,000¥ × Connection (Companion p.173): goes on the nuyen log").clicked();
+        raise = ui.button_e(fp >= loy + 1 && loy < 12, "Loyalty +1").tip(&format!("Raise Loyalty to {} for {} Favor Points (Companion p.174)", loy + 1, loy + 1)).clicked();
+    });
+    if buy_k {
+        app.ch["contacts"][i].set("favor", fp + 1);
+        log_add(&mut app.ch, Some(d! {"date" => "", "reason" => format!("Favor Point with {who}: Contacts page"), "earned" => "", "type" => "Other",
+            "what" => "", "from" => "", "to" => "", "override" => 1, "from_page" => "Contacts"}), None);
+    }
+    if buy_y {
+        app.ch["contacts"][i].set("favor", fp + 1);
+        log_add(&mut app.ch, None, Some(d! {"date" => "", "desc" => format!("Favor Point with {who}"), "income" => "", "expense" => price, "from_page" => "Contacts"}));
+    }
+    if raise {
+        app.ch["contacts"][i].set("favor", fp - (loy + 1));
+        app.ch["contacts"][i].set("loyalty", loy + 1);
+    }
 }
 
 // ============================================================================================== Martial Arts
@@ -1323,7 +1382,20 @@ pub(crate) fn magic(app: &mut App, ui: &mut Ui) {
                 if u_spells { ui.label("Drain pool (WIL + tradition attr.)"); ui.label(cell(&r["drain_pool"])); ui.end_row(); }
                 if u_forms { ui.label("Fading pool (WIL + LOG)"); ui.label(cell(&r["fading_pool"])); ui.end_row(); }
                 if u_mentor || app.ch["magic"]["mentor"].truthy() {
-                    ui.label("Mentor spirit"); text(ui, &mut app.ch["magic"]["mentor"], "if you took the Mentor Spirit quality", 260.0); ui.end_row();
+                    // a mentor from the list (mentors.py); an older file's typed name stays as an extra entry (no rules applied)
+                    let mut names: Vec<String> = vec![String::new()];
+                    names.extend(dt.data["mentors"].l().iter().map(|m| m["name"].py()));
+                    let cur = app.ch["magic"]["mentor"].py();
+                    if app.ch["magic"]["mentor"].is_str() && !cur.is_empty() && !names.contains(&cur) { names.push(cur.clone()); }
+                    ui.label("Mentor spirit"); combo(ui, "mentor", &mut app.ch["magic"]["mentor"], &names, 260.0);
+                    ui.tip_last("Needs the Mentor Spirit quality (10 Karma, Core p.73). Each mentor gives every follower an advantage, plus one for magicians and one for adepts (a mystic adept chooses which, Core p.162), and a drawback.");
+                    ui.end_row();
+                    if mt == "Mystic Adept" || app.ch["magic"]["mentor_side"].truthy() {
+                        ui.label("Mentor's advantage (mystic adept)"); combo(ui, "mentor_side", &mut app.ch["magic"]["mentor_side"], &[vec![String::new()], rules::data().data["mentor_sides"].l().iter().map(|x| x.py()).collect()].concat(), 160.0);
+                        ui.tip_last("A mystic adept takes either the magician or the adept advantage of the mentor spirit (Core p.162)."); ui.end_row();
+                    }
+                    let ms = r["mentor_status"].py();
+                    if !ms.is_empty() { ui.label(""); ui.status(&ms); ui.end_row(); }
                     if !u_mentor { ui.label(""); ui.colored(format!("{a_mt} can't have a mentor spirit: clear it."), BAD_FG, false); ui.end_row(); }
                 }
                 if u_mystic || n(&app.ch["magic"]["mystic_pp"]).truthy() {
@@ -1332,6 +1404,31 @@ pub(crate) fn magic(app: &mut App, ui: &mut Ui) {
                 }
             });
         });
+        // the chosen mentor spirit: what it gives and its drawback (mentors.py, our summaries)
+        if let Some(m) = rules::mentor_data(app.ch["magic"]["mentor"].s()) {
+            ui.group(|ui| {
+                ui.strong(format!("Mentor spirit: {} ({} p.{})", m["name"].py(), m["src"].py(), m["page"].py()));
+                ui.grid(false, |ui| {
+                    let side = app.ch["magic"]["mentor_side"].s().to_string();
+                    let split = m["magician"].truthy() || m["adept"].truthy();
+                    ui.label(if split { "All followers" } else { "Gifts" }); ui.label(m["all"].py()); ui.end_row();
+                    if m["magician"].truthy() { ui.label(if mt == "Mystic Adept" && side == "Magician" { "Magicians (your choice)" } else { "Magicians" }); ui.label(m["magician"].py()); ui.end_row(); }
+                    if m["adept"].truthy() { ui.label(if mt == "Mystic Adept" && side == "Adept" { "Adepts (your choice)" } else { "Adepts" }); ui.label(m["adept"].py()); ui.end_row(); }
+                    ui.label("Drawback"); ui.label(m["disadvantage"].py()); ui.end_row();
+                    if m["free"].is_dict() {
+                        let f = &m["free"];
+                        let applies = rules::mentor_adept(&app.ch);
+                        ui.label("Free adept power");
+                        ui.label(format!("{}{}{}: {}", f["power"].py(), if f["count"].int() > 1 { format!(" ×{}", f["count"].py()) } else { String::new() },
+                            if f["details"].is_list() { format!(" ({})", f["details"].l().iter().map(|x| x.py()).collect::<Vec<_>>().join(" or ")) } else { String::new() },
+                            if applies { format!("take it below; it costs no power points (saves {} PP now)", num(&r["mentor_free_pp"])) } else { "for adepts (a mystic adept who chose the adept advantage)".into() }));
+                        ui.end_row();
+                    }
+                    let know = rules::data().data["mentor_know"][m["name"].s()].int();
+                    if know > 0 { ui.label("Knowledge skills"); ui.label(format!("{know} free knowledge skill picks (magic-related), counted on the Skills page while the mentor applies.")); ui.end_row(); }
+                });
+            });
+        }
         });
         ui.col(|ui| {
             // Life Path (Companion p.31): spells / complex forms equal to Magic / Resonance free, more at 5 Karma up to x 2; a mystic
@@ -1405,6 +1502,8 @@ pub(crate) fn magic(app: &mut App, ui: &mut Ui) {
             columns: [("Spell", "name"), ("Category", "category"), ("Type", "type"), ("Range", "range"), ("Duration", "duration"), ("Drain", "drain"), ("Source", "src")]
                 .iter().map(|(a, b)| (a.to_string(), b.to_string())).collect() }, target: PickFor::Spells });
     }
+    ui.hint("Rituals (category Ritual: keywords and threshold) are learned like spells and count with them (Core p.143).");
+    alchemy(app, ui, u_spells);
     }
     // adept powers
     if u_powers || has_powers {
@@ -1496,6 +1595,7 @@ pub(crate) fn magic(app: &mut App, ui: &mut Ui) {
     // initiation / submersion grade, metamagics, and an adept's grades taken as power points (user's request, Dec 2026: on the Magic page)
     grade_entries(app, ui, "initiation");
     metamagics(app, ui);
+    super::spirits::section(app, ui);          // spirits and sprites in play (user's request, Dec 2026)
     });
 }
 
@@ -1583,18 +1683,21 @@ fn metamagics(app: &mut App, ui: &mut Ui) {
     let dt = rules::data();
     let career = app.career();
     let mt = app.ch["magic_type"].py();
-    let awakened = !(mt.is_empty() || mt == "Mundane" || mt == "Technomancer");
+    let tm = mt == "Technomancer";          // echoes: one per submersion grade (Core p.195), in the same list
+    let awakened = !(mt.is_empty() || mt == "Mundane");          // the Awakened, or a technomancer (echoes)
     let adeptish = mt == "Adept" || mt == "Mystic Adept";
     let has = !app.ch["magic"]["metamagics"].l().is_empty() || n(&app.ch["init_pp"]).truthy();
     if !awakened && !has { return; }
+    let (what, whats) = if tm { ("echo", "echoes") } else { ("metamagic", "metamagics") };
     let grade = if career { n(&r["career"]["initiation"]).int() } else { n(&app.ch["initiation"]).int() };
     let ipp = n(&app.ch["init_pp"]).int();
-    ui.strong("Initiation: metamagics");
+    ui.strong(if tm { "Submersion: echoes" } else { "Initiation: metamagics" });
     if !awakened { ui.colored(format!("{} can't learn metamagics: remove them.", if mt.is_empty() { "A character without a Magic type".to_string() } else { format!("A {mt}") }), BAD_FG, false); }
     let allowed = (grade - if adeptish { ipp } else { 0 }).max(0);
     ui.horizontal(|ui| {
-        ui.label(format!("Initiate grade {grade}"));
-        ui.tip_last("Bought above (10 + new grade Karma each). Each grade brings one metamagic, or for an adept or mystic adept a power point instead (Core p.166-168).");
+        ui.label(format!("{} grade {grade}", if tm { "Submersion" } else { "Initiate" }));
+        ui.tip_last(if tm { "Bought above (10 + new grade Karma each). Each grade raises the Resonance maximum by 1 and brings one echo (Core p.195)." }
+            else { "Bought above (10 + new grade Karma each). Each grade brings one metamagic, or for an adept or mystic adept a power point instead (Core p.166-168)." });
         if adeptish || ipp != 0 {
             ui.label("· Grades taken as power points");
             let mut v = app.ch["init_pp"].clone();
@@ -1602,29 +1705,33 @@ fn metamagics(app: &mut App, ui: &mut Ui) {
             ui.tip_last("Instead of a metamagic, an adept or mystic adept may take a power point at each grade (Core p.168). Each adds a power point above.");
         }
         let used = app.ch["magic"]["metamagics"].l().len() as i64;
-        ui.label(format!("· Metamagics {used} of {allowed}"));
+        ui.label(format!("· {} {used} of {allowed}", if tm { "Echoes" } else { "Metamagics" }));
     });
     if !adeptish && ipp != 0 { ui.status("Power points: adepts and mystic adepts only"); }
     let mut del = None;
     let rows = r["metamagics"].l().to_vec();
     ui.grid(true, |ui| {
-        for h in ["Metamagic", "Who may learn it", "Source", "Status", ""] { ui.strong(h); }
+        for h in [if tm { "Echo" } else { "Metamagic" }, "Who may learn it", "Source", "Status", ""] { ui.strong(h); }
         ui.end_row();
         for (i, m) in rows.iter().enumerate() {
             let d_ = rules::metamagic(m["name"].s());
             ui.strong(m["name"].py());
-            if let Some(d_) = &d_ { ui.tip_last(&format!("{}{}", d_["text"].py(), if d_["multi"].truthy() { " May be learned again." } else { "" })); }
+            if let Some(d_) = &d_ {
+                let needs = rules::data().data["metamagic_needs"][m["name"].s()].l().iter().map(|x| x.py()).collect::<Vec<_>>();
+                ui.tip_last(&format!("{}{}{}", d_["text"].py(), if d_["multi"].truthy() { " May be learned again." } else { "" },
+                    if needs.is_empty() { String::new() } else { format!(" Needs {} first.", needs.join(" and ")) }));
+            }
             ui.label(d_.as_ref().map(|d| who_label(d["who"].s())).unwrap_or("?"));
             ui.label(m["src"].py());
             // in play the grade rises, so the count is checked here (the rules check it at creation)
-            let st = if career && m["status"].s() == "OK" && i as i64 >= allowed { "More metamagics than grades allow".to_string() } else { m["status"].py() };
+            let st = if career && m["status"].s() == "OK" && i as i64 >= allowed { format!("More {whats} than grades allow") } else { m["status"].py() };
             ui.status(&st);
             if ui.button(X).tip("Remove").clicked() { del = Some(i); }
             ui.end_row();
         }
     });
     if let Some(i) = del { app.ch["magic"]["metamagics"].lm().remove(i); }
-    if awakened && ui.button("Add metamagic…").clicked() {
+    if awakened && ui.button(if tm { "Add echo…" } else { "Add metamagic…" }).clicked() {
         let have: Vec<String> = app.ch["magic"]["metamagics"].l().iter().map(|m| m["name"].py()).collect();
         let rows: Vec<V> = dt.data["metamagics"].l().iter()
             .filter(|m| (m["multi"].truthy() || !have.contains(&m["name"].py())) && rules::metamagic_unmet(m, &mt).is_none())
@@ -1632,13 +1739,81 @@ fn metamagics(app: &mut App, ui: &mut Ui) {
             .collect();
         let mut rows = rows;
         rows.sort_by(|a, b| sort_key(&a["name"]).partial_cmp(&sort_key(&b["name"])).unwrap_or(std::cmp::Ordering::Equal));
-        app.dialogs.push(Dlg::Picker { picker: Picker { title: "Add metamagic".into(), rows, multi: true, search: String::new(), selected: vec![], sort: None, custom: vec![], by: None, filter: None, detail: metamagic_detail,
-            columns: [("Metamagic", "name"), ("Who may learn it", "who_shown"), ("Source", "src_shown")].iter().map(|(a, b)| (a.to_string(), b.to_string())).collect() },
+        app.dialogs.push(Dlg::Picker { picker: Picker { title: format!("Add {what}"), rows, multi: true, search: String::new(), selected: vec![], sort: None, custom: vec![], by: None, filter: None, detail: metamagic_detail,
+            columns: [(if tm { "Echo" } else { "Metamagic" }, "name"), ("Who may learn it", "who_shown"), ("Source", "src_shown")].iter().map(|(a, b)| (a.to_string(), b.to_string())).collect() },
             target: PickFor::Metamagics });
     }
-    ui.hint("One metamagic per initiate grade (Core p.166); each can be learned once unless noted. Only those your Magic type can learn are offered.");
+    ui.hint(if tm { "One echo per submersion grade (Core p.195); each can be learned once unless noted, some need others first (Hack & Slash p.67-69)." }
+        else { "One metamagic per initiate grade (Core p.166); each can be learned once unless noted. Only those your Magic type can learn are offered." });
 }
-fn who_label(who: &str) -> &'static str { match who { "adept" => "Adepts", "magician" => "Magicians", _ => "Any initiate" } }
+fn who_label(who: &str) -> &'static str { match who { "adept" => "Adepts", "magician" => "Magicians", "technomancer" => "Technomancers (echo)", _ => "Any initiate" } }
+
+pub const TRIGGERS: [&str; 3] = ["Command", "Contact", "Time"];          // Core p.150
+/// alchemical formulas (learned like spells, counted with them) and the preparations made from them (in play; Core p.149-151;
+/// user's request, Dec 2026; app only)
+fn alchemy(app: &mut App, ui: &mut Ui, can: bool) {
+    let dt = rules::data();
+    let career = app.career();
+    let have = app.ch["magic"]["formulas"].l().to_vec();
+    if !can && have.is_empty() && app.ch["magic"]["preparations"].l().is_empty() { return; }
+    ui.strong("Alchemical formulas");
+    let mut del = None;
+    if !have.is_empty() {
+        ui.grid(true, |ui| {
+            for h in ["Formula (spell)", "Category", "Type", "Drain", "Source", ""] { ui.strong(h); }
+            ui.end_row();
+            for (i, nm) in have.iter().enumerate() {
+                let s = dt.spell.get_or(nm.s(), V::dict());
+                ui.strong(nm.py());
+                for k in ["category", "type", "drain", "src"] { ui.label(cell(&s.get_or(k, V::from("?")))); }
+                if ui.button(X).tip("Remove").clicked() { del = Some(i); }
+                ui.end_row();
+            }
+        });
+    }
+    if let Some(i) = del { app.ch["magic"]["formulas"].lm().remove(i); }
+    if can && ui.button("Add alchemical formulas…").clicked() {
+        let hv: Vec<String> = have.iter().map(|x| x.py()).collect();
+        let rows = dt.data["spells"].l().iter().filter(|s| s["category"].s() != "Ritual" && !hv.contains(&s["name"].py())).cloned().collect();
+        app.dialogs.push(Dlg::Picker { picker: Picker { title: "Add alchemical formulas".into(), rows, multi: true, search: String::new(), selected: vec![], sort: None, custom: vec![], by: None, filter: None, detail: spell_detail,
+            columns: [("Spell", "name"), ("Category", "category"), ("Type", "type"), ("Drain", "drain"), ("Source", "src")]
+                .iter().map(|(a, b)| (a.to_string(), b.to_string())).collect() }, target: PickFor::Formulas });
+    }
+    ui.hint(&format!("A formula is the spell learned for alchemy (Core p.149): {}. It counts with your spells.",
+        if career { "in play it costs 5 Karma on the Karma log" } else { "at creation it takes one of the free spell picks" }));
+    // preparations made (in play): spell, Potency, trigger, notes
+    let preps = app.ch["magic"]["preparations"].l().to_vec();
+    if !career && preps.is_empty() { return; }
+    ui.strong("Alchemical preparations made");
+    let mut del = None;
+    let opts: Vec<String> = [vec![String::new()], have.iter().map(|x| x.py()).collect()].concat();
+    if !preps.is_empty() {
+        ui.grid(true, |ui| {
+            for h in ["Formula", "Potency", "Trigger", "Full power for", "Notes (made when, object, …)", ""] { ui.strong(h); }
+            ui.end_row();
+            for i in 0..preps.len() {
+                let mut o = opts.clone();
+                let cur = app.ch["magic"]["preparations"][i]["spell"].py();
+                if !cur.is_empty() && !o.contains(&cur) { o.push(cur); }
+                combo(ui, &format!("prep_s{i}"), &mut app.ch["magic"]["preparations"][i]["spell"], &o, 200.0);
+                int(ui, &mut app.ch["magic"]["preparations"][i]["potency"], 0, 30, false);
+                ui.tip_last("Net hits on the Alchemy test (Core p.150).");
+                combo(ui, &format!("prep_t{i}"), &mut app.ch["magic"]["preparations"][i]["trigger"], &[vec![String::new()], strs(&TRIGGERS)].concat(), 110.0);
+                ui.tip_last("Command: the maker sets it off by will (+2 Drain; the only trigger for Health spells). Contact: goes off when touched (+1 Drain). Time: goes off after a set number of hours, at most its Potency (+2 Drain). Core p.150.");
+                let pot = n(&app.ch["magic"]["preparations"][i]["potency"]).int();
+                ui.label(if pot > 0 { format!("{} hours", pot * 2) } else { rules::DASH.into() });
+                ui.tip_last("Full power for Potency × 2 hours; then Potency drops 1 every (current Potency × 2) hours until it fizzles at 0 (Core p.150).");
+                text(ui, &mut app.ch["magic"]["preparations"][i]["notes"], "", 240.0);
+                if ui.button(X).tip("Used up or fizzled: remove").clicked() { del = Some(i); }
+                ui.end_row();
+            }
+        });
+    }
+    if let Some(i) = del { app.ch["magic"]["preparations"].lm().remove(i); }
+    if career && !have.is_empty() && ui.button("Add preparation").tip("Note a preparation made with the Alchemy test (Core p.150). Making one costs no Karma.").clicked() {
+        app.ch["magic"]["preparations"].push(d! {"spell" => have[0].clone(), "potency" => 1, "trigger" => "", "notes" => ""});
+    }
+}
 fn metamagic_detail(m: &V) -> String {
     format!("<h3>{}</h3><p>{}{}</p><p>{} · {} p.{}</p>", m["name"].py(), m["text"].py(), if m["multi"].truthy() { " May be learned again." } else { "" },
             who_label(m["who"].s()), m["src"].py(), m["page"].py())
@@ -1973,6 +2148,9 @@ pub(crate) fn gear(app: &mut App, ui: &mut Ui) {
             let mount_t = weap_t && !vehicles.is_empty();
             if mount_t { ui.strong("Mounted on"); }
             if wrist_t { ui.strong("Deployed"); }
+            // a table holding a focus: bonded or not (Core p.154; user's request, Dec 2026)
+            let focus_t = (0..app.ch["gear"].len()).any(|k| grp[k] == gi && shown[k] && rules::is_focus(app.ch["gear"][k]["name"].s()));
+            if focus_t { ui.strong("Bonded"); }
             // a table holding ammunition: rounds left, to count them down one at a time (user's request, Dec 2026)
             let ammo_t = (0..app.ch["gear"].len()).any(|k| grp[k] == gi && shown[k] && rules::rounds_per_pack(app.ch["gear"][k]["name"].s()).is_some());
             if ammo_t { ui.strong("Rounds left"); }
@@ -2092,6 +2270,24 @@ pub(crate) fn gear(app: &mut App, ui: &mut Ui) {
                             dr_hint(ui, &rr_);
                         });
                         if changed { app.ch["gear"][i].set("worn", b); }
+                    }
+                }
+                if focus_t {
+                    if !rules::is_focus(&nm) { ui.label(""); } else {
+                        let mut b = rules::bonded(&x);
+                        let karma = n(&r["gear"][i]["rating"]).int() * rules::bond_mult(&nm) * if x["qty"].blank() { 1 } else { n(&x["qty"]).int().max(1) };
+                        let tip = format!("Bonded: the focus works for you (Core p.154). Bonding costs Force × {} = {karma} Karma{}. At most Magic bonded foci, each Force up to Magic, total Force up to Magic × 5.",
+                            rules::bond_mult(&nm), if app.career() { " on the Karma log" } else { " at creation" });
+                        if ui.checkbox(&mut b, "") {
+                            app.ch["gear"][i].set("bonded", b);
+                            // bonded in play: the Karma goes on the Karma log (asked like any spending); at creation the rules count it
+                            if b && app.career() {
+                                app.ch["gear"][i].set("bond_in_play", true);
+                                log_add(&mut app.ch, Some(d! {"date" => "", "reason" => format!("Bonded {nm} (Force {}): Gear page", n(&r["gear"][i]["rating"]).py()), "earned" => "",
+                                    "type" => "Other", "what" => "", "from" => "", "to" => "", "override" => karma, "from_page" => "Gear"}), None);
+                            }
+                        }
+                        ui.tip_last(&tip);
                     }
                 }
                 if rules::is_sided(&nm) { combo(ui, ("side", i), &mut app.ch["gear"][i]["contents"], &strs(&["", "Left", "Right"]), 110.0); ui.tip_last("Which side this limb is on: at most one arm part and one leg part per side"); }
@@ -2747,6 +2943,33 @@ pub(crate) fn career(app: &mut App, ui: &mut Ui) {
                 ui.label("Essence").tip(&attr_tip("Essence")); ui.label(ess(&c["essence"])); ui.end_row();
             });
         }));
+        // Reputation and Heat (Core p.235-237; user's request, Dec 2026; app only): set by the game master after each session
+        if fin {
+            let (mut bribe, mut low) = (false, false);
+            ui.col(|ui| ui.group(|ui| {
+                ui.strong("Reputation and Heat");
+                ui.grid(false, |ui| {
+                    ui.label("Reputation"); int(ui, &mut app.ch["career"]["reputation"], -99, 99, false);
+                    ui.tip_last("Changes right after the actions that earn it (Core p.235). It can add to the Heat roll when above 10 or below −10."); ui.end_row();
+                    ui.label(""); ui.label(rules::reputation_effect(n(&app.ch["career"]["reputation"]).int())); ui.end_row();
+                    ui.label("Heat"); int(ui, &mut app.ch["career"]["heat"], 0, 99, false);
+                    ui.tip_last("After a session the game master rolls for Heat: +1, or +2 on 15 or more (Core p.236)."); ui.end_row();
+                    for e in rules::heat_effects(n(&app.ch["career"]["heat"]).int()) { ui.label(""); ui.label(e); ui.end_row(); }
+                });
+                ui.horizontal(|ui| {
+                    let h = n(&app.ch["career"]["heat"]).int();
+                    bribe = ui.button_e(h > 0, "Pay a bribe (1,000¥)").tip("Each 1,000¥ in bribes takes 1 off one person's Heat (Core p.237): goes on the nuyen log").clicked();
+                    low = ui.button_e(h > 0, "Lie low a month").tip("A month without shadowrunning takes 1 off Heat, at most 3 a year (Core p.237)").clicked();
+                });
+                ui.hint("Also lowers Heat (Core p.237): a major favor from a law enforcement or security contact with Connection 3+ (Heat −2, that contact's Loyalty −1), or pinning a crime on a fall guy (at least −3).");
+            }));
+            if bribe {
+                let h = n(&app.ch["career"]["heat"]).int();
+                app.ch["career"].set("heat", h - 1);
+                log_add(&mut app.ch, None, Some(d! {"date" => "", "desc" => "Bribe: Heat −1", "income" => "", "expense" => 1000, "from_page" => "Career"}));
+            }
+            if low { let h = n(&app.ch["career"]["heat"]).int(); app.ch["career"].set("heat", (h - 1).max(0)); }
+        }
     });
     }
     // one log for Karma and nuyen (user's request, Dec 2026): a line has a Karma part, a nuyen part or both. Saved as the two logs

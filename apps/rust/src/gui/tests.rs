@@ -4739,3 +4739,238 @@ fn quality_picker_marks_what_cant_be_taken() {
     let r = rules::compute(&c);
     assert_eq!(rules::quality_unavailable(&c, &r, "Analytical Mind").as_deref(), Some("Six qualities already (Core p.66)"));
 }
+
+fn has_text(app: &mut App, t: &str) -> bool { shown(app).cells().iter().any(|c| c.text.contains(t)) }
+fn magic_char(mt: &str) -> V {
+    let mut ch = rules::new_character();
+    ch.set("magic_type", mt);
+    ch["attributes"]["Magic/Resonance"].set("adj", 4);
+    ch
+}
+
+/// mentor spirits (user's request, Dec 2026): a dropdown with a status; the adept advantage's free power costs no power points, Snake's
+/// two knowledge picks are free, and the spreadsheet's Magic tab works the same (C10, E61)
+#[test]
+fn mentor_spirits_free_power_and_knowledge() {
+    setup();
+    let mut app = App::new(None);
+    app.ch = magic_char("Adept");
+    app.ch["magic"].set("mentor", "Bear");
+    app.ch["magic"]["powers"].push(crate::d! {"name" => "Rapid Healing", "detail" => "", "level" => 1});
+    app.after_change();
+    assert_eq!(app.r["mentor_status"].s(), "Take the Mentor Spirit quality (Core p.73)");
+    assert!(app.r["pp_used"] > 0, "no quality: the power is paid for");
+    app.ch["positive"].push(crate::d! {"name" => "Mentor Spirit", "detail" => "", "level" => "", "override" => ""});
+    app.after_change();
+    assert_eq!(app.r["mentor_status"].s(), "OK");
+    assert_eq!(rules::n(&app.r["pp_used"]).num(), 0.0, "Bear's Rapid Healing is free for an adept");
+    app.page = MAGIC_PAGE;
+    assert!(has_text(&mut app, "Mentor spirit: Bear (Core p.163)"), "the mentor's box");
+    assert!(has_text(&mut app, "Drawback"));
+    // a mystic adept chooses the side; the free power only with the adept side
+    app.ch.set("magic_type", "Mystic Adept"); app.ch["magic"].set("mystic_pp", 2);
+    app.after_change();
+    assert_eq!(app.r["mentor_status"].s(), "Mystic adepts: choose the magician or adept advantage");
+    app.ch["magic"].set("mentor_side", "Magician"); app.after_change();
+    assert!(app.r["pp_used"] > 0, "the magician side: no free power");
+    app.ch["magic"].set("mentor_side", "Adept"); app.after_change();
+    assert_eq!(rules::n(&app.r["pp_used"]).num(), 0.0);
+    // Snake: two free knowledge picks
+    let logic = app.r["know_free"].int();
+    app.ch["magic"].set("mentor", "Snake"); app.after_change();
+    assert_eq!(app.r["know_free"].int(), logic + 2);
+    // a technomancer can't have one; a typed name gets no rules
+    app.ch["magic"].set("mentor", "Old Fred"); app.after_change();
+    assert_eq!(app.r["mentor_status"].s(), "Not in list (no rules applied)");
+    let mut ch = app.ch.clone();
+    rules::clear_for_type(&mut ch, "Technomancer");
+    assert!(!ch["magic"]["mentor"].truthy() && !ch["magic"]["mentor_side"].truthy(), "a technomancer has no mentor");
+}
+
+/// rituals are spells of category Ritual; alchemical formulas are learned like spells and count with them; preparations are noted in play
+#[test]
+fn rituals_formulas_and_preparations() {
+    setup();
+    let dt = rules::data();
+    let rituals: Vec<&V> = dt.data["spells"].l().iter().filter(|s| s["category"].s() == "Ritual").collect();
+    assert!(rituals.len() >= 20 && rituals.iter().any(|s| s["name"].s() == "Ward" && s["drain"].s() == "Threshold 6"));
+    let mut app = App::new(None);
+    app.ch = magic_char("Full Magician");
+    app.ch["magic"]["spells"].push("Ward");
+    app.ch["magic"]["formulas"].push("Heal");
+    app.after_change();
+    assert_eq!(app.r["spells_chosen"].int(), 2, "a ritual and a formula count with the spells");
+    app.page = MAGIC_PAGE;
+    assert!(has_text(&mut app, "Alchemical formulas"));
+    click(&mut app, "Add alchemical formulas…");
+    assert!(matches!(app.dialogs.last(), Some(crate::gui::Dlg::Picker { target: crate::gui::PickFor::Formulas, .. })));
+    app.dialogs.clear();
+    // in play: a formula costs 5 Karma on the Karma log; preparations can be added
+    app.ch["career"].set("finished", true); app.after_change();
+    pages::picked(&mut app, crate::gui::PickFor::Formulas, vec!["Fireball".into()]);
+    let e = app.ch["career"]["karma_log"].l().last().unwrap().clone();
+    assert_eq!((e["type"].s(), e["what"].s()), ("Spell", "Fireball"));
+    click(&mut app, "Add preparation");
+    assert_eq!(app.ch["magic"]["preparations"].len(), 1);
+    assert!(crate::sheet::html_sheet(&app.ch, &rules::compute(&app.ch), "test").contains("Alchemical formula"));
+    // changing to an adept removes formulas and preparations, listed in the question
+    assert!(rules::type_plan(&app.ch, "Adept").iter().any(|x| x.contains("alchemical formula")));
+}
+
+/// echoes (Core p.195, Hack & Slash p.67-69): technomancers only, one per submersion grade, some needing others first
+#[test]
+fn echoes_for_technomancers() {
+    setup();
+    let mut app = App::new(None);
+    app.ch = magic_char("Technomancer");
+    app.ch.set("initiation", 2);
+    app.ch["magic"]["metamagics"].push(crate::d! {"name" => "Aura Link"});
+    app.after_change();
+    assert_eq!(app.r["metamagics"][0]["status"].s(), "Needs Skinlink");
+    app.ch["magic"]["metamagics"].push(crate::d! {"name" => "Skinlink"});
+    app.after_change();
+    assert_eq!(app.r["metamagics"][0]["status"].s(), "OK");
+    app.ch["magic"]["metamagics"].push(crate::d! {"name" => "Centering"});
+    app.after_change();
+    assert_ne!(app.r["metamagics"][2]["status"].s(), "OK", "a metamagic isn't an echo");
+    app.page = MAGIC_PAGE;
+    assert!(has_text(&mut app, "Submersion: echoes"));
+    click(&mut app, "Add echo…");
+    match app.dialogs.last() { Some(crate::gui::Dlg::Picker { picker, .. }) => assert!(picker.rows.iter().all(|m| m["who"].s() == "technomancer")), _ => panic!("picker") }
+    // an echo on a magician
+    let mut ch = magic_char("Full Magician");
+    ch["magic"]["metamagics"].push(crate::d! {"name" => "Skinlink"});
+    assert_eq!(rules::compute(&ch)["metamagics"][0]["status"].s(), "Echoes: technomancers only (needs Resonance)");
+}
+
+/// Polyglot and Scholastic Mage (user's request, Dec 2026): cheaper extra knowledge picks; Scholastic Mage may pay with nuyen; a Polyglot
+/// language in play on the Karma log
+#[test]
+fn polyglot_and_scholastic_mage_prices() {
+    setup();
+    let mut ch = rules::new_character();
+    ch["attributes"]["Logic"].set("pts", 0);
+    let free = rules::compute(&ch)["know_free"].int();
+    for i in 0..free { ch["knowledge"].push(crate::d! {"name" => format!("K{i}"), "type" => "Knowledge"}); }
+    ch["knowledge"].push(crate::d! {"name" => "Japanese", "type" => "Language"});
+    ch["knowledge"].push(crate::d! {"name" => "Arcana", "type" => "Knowledge"});
+    assert_eq!(rules::compute(&ch)["know_karma"].int(), 6, "two extra picks at 3");
+    ch["positive"].push(crate::d! {"name" => "Polyglot", "detail" => "", "level" => "", "override" => ""});
+    assert_eq!(rules::compute(&ch)["know_karma"].int(), 5, "free picks on the knowledge skills; the language 2 with Polyglot");
+    ch.set("magic_type", "Full Magician");
+    ch["positive"].push(crate::d! {"name" => "Scholastic Mage", "detail" => "", "level" => "", "override" => ""});
+    assert_eq!(rules::compute(&ch)["know_karma"].int(), 4);
+    ch.set("kn_nuyen_picks", 1);
+    let r = rules::compute(&ch);
+    assert_eq!((r["know_karma"].int(), r["know_nuyen"].int()), (2, 1000));
+    assert_eq!(r["nuyen"]["gear"].int(), r["gear_cost"].int() + 1000, "the nuyen is spent at creation");
+    // Polyglot in play: a new language 2 Karma per rank, raising one 1 per rank
+    ch["career"].set("finished", true);
+    ch["career"]["karma_log"].push(crate::d! {"date" => "", "reason" => "", "earned" => "", "type" => "Language (Polyglot)", "what" => "Or'zet", "from" => "", "to" => 2, "override" => ""});
+    ch["career"]["karma_log"].push(crate::d! {"date" => "", "reason" => "", "earned" => "", "type" => "Language (Polyglot)", "what" => "Or'zet", "from" => "", "to" => 4, "override" => ""});
+    let rows = rules::compute(&ch)["career"]["karma_rows"].clone();
+    assert_eq!((rows[0]["used"].int(), rows[1]["used"].int(), rows[1]["status"].s()), (4, 2, "OK"));
+}
+
+/// focus bonding (Core p.153-154; user's request, Dec 2026): Karma = Force x 2 / 3 / 6, on the creation budget or the Karma log in play;
+/// at most Magic bonded foci, each Force up to Magic, total Force up to Magic x 5
+#[test]
+fn focus_bonding_karma_and_limits() {
+    setup();
+    let mut app = App::new(None);
+    app.ch = magic_char("Full Magician");
+    app.ch["gear"].push(crate::d! {"name" => "Power focus", "rating" => 2, "qty" => 1, "grade" => "", "capacity" => "", "contents" => "", "label" => ""});
+    app.after_change();
+    let before = app.r["karma"]["other_costs"].int();
+    app.page = 6;
+    assert!(has_text(&mut app, "Bonded"), "the Gear page's Bonded column");
+    app.ch["gear"][0].set("bonded", true); app.after_change();
+    assert_eq!(app.r["karma"]["other_costs"].int(), before + 12, "Power focus Force 2: 12 Karma");
+    let magic = rules::n(&app.r["magic_now"]).int();
+    app.ch["gear"][0].set("rating", magic + 1); app.after_change();
+    assert!(app.r["gear"][0]["status"].s().starts_with("Force above your Magic"));
+    app.ch["gear"][0].set("rating", 1); app.ch["gear"][0].set("qty", magic + 1); app.after_change();
+    assert!(app.r["gear"][0]["status"].s().starts_with("More bonded foci than your Magic"));
+    // a Mundane's focus: the Awakened check first
+    app.ch["gear"][0].set("qty", 1);
+    app.ch.set("magic_type", "Mundane"); app.after_change();
+    assert_eq!(app.r["gear"][0]["status"].s(), "Foci only work for the Awakened");
+    // in play: bonding logs the Karma
+    app.ch.set("magic_type", "Full Magician");
+    app.ch["gear"][0].set("bonded", false);
+    app.ch["career"].set("finished", true); app.after_change();
+    let n0 = app.ch["career"]["karma_log"].len();
+    let ui = shown(&mut app);
+    let id = ui.cells().iter().find(|c| c.kind == crate::gui::ui::K_CHECK && c.tip.starts_with("Bonded:")).map(|c| c.id).expect("bonded checkbox");
+    app.event(Ev::Edit(id, "1".into())); app.view();
+    assert_eq!(app.ch["career"]["karma_log"].len(), n0 + 1);
+    let e = app.ch["career"]["karma_log"].l().last().unwrap().clone();
+    assert_eq!((e["type"].s(), e["override"].int(), e["from_page"].s()), ("Other", 6, "Gear"));
+}
+
+/// spirits and sprites in play (user's request, Dec 2026): stats from Force / Level and the limits
+#[test]
+fn spirits_and_sprites_tracked() {
+    setup();
+    assert!(crate::gui::spirits::spirit_stats("Air", 4).starts_with("B 2 A 7 R 8 S 1 W 4"));
+    assert!(crate::gui::spirits::sprite_stats("Data", 3).starts_with("A 2 S 3 D 7 F 4 · Init 10+4D6"));
+    let mut app = App::new(None);
+    app.ch = magic_char("Full Magician");
+    app.ch["career"].set("finished", true);
+    app.after_change();
+    app.page = MAGIC_PAGE;
+    click(&mut app, "Add spirit");
+    assert_eq!(app.ch["magic"]["spirits"].len(), 1);
+    let magic = rules::n(&app.r["magic_now"]).int();
+    app.ch["magic"]["spirits"][0].set("force", magic * 3 + 1);
+    app.after_change();
+    assert!(has_text(&mut app, "Active spirits' Force above Magic × 3"));
+    let mut app = App::new(None);
+    app.ch = magic_char("Technomancer");
+    app.ch["career"].set("finished", true);
+    app.after_change();
+    app.page = MAGIC_PAGE;
+    click(&mut app, "Add sprite");
+    click(&mut app, "Add sprite");
+    assert!(has_text(&mut app, "Only one unregistered sprite at a time"));
+    assert!(crate::sheet::html_sheet(&app.ch, &rules::compute(&app.ch), "test").contains("Sprite"));
+}
+
+/// contact Favor Points (Sixth World Companion p.172-174; user's request, Dec 2026): bought with Karma or nuyen, spent on Loyalty
+#[test]
+fn contact_favor_points() {
+    setup();
+    let mut app = App::new(None);
+    app.ch = rules::new_character();
+    app.ch["contacts"].push(crate::d! {"name" => "Mags", "role" => "Fixer", "connection" => 3, "loyalty" => 2});
+    app.ch["career"].set("finished", true);
+    app.after_change();
+    app.page = CONTACTS_PAGE;
+    click(&mut app, "+1 Karma");
+    assert_eq!(rules::n(&app.ch["contacts"][0]["favor"]).int(), 1);
+    assert_eq!(app.ch["career"]["karma_log"].l().last().unwrap()["override"].int(), 1);
+    click(&mut app, "+1 3,000¥");
+    assert_eq!(app.ch["career"]["nuyen_log"].l().last().unwrap()["expense"].int(), 3000);
+    app.ch["contacts"][0].set("favor", 3);
+    click(&mut app, "Loyalty +1");
+    assert_eq!((rules::n(&app.ch["contacts"][0]["loyalty"]).int(), rules::n(&app.ch["contacts"][0]["favor"]).int()), (3, 0));
+}
+
+/// Reputation and Heat on the Career page (Core p.235-237; user's request, Dec 2026)
+#[test]
+fn reputation_and_heat() {
+    setup();
+    assert_eq!(rules::heat_effects(2), vec!["No effect (0-3)".to_string()]);
+    assert_eq!(rules::heat_effects(12).len(), 3);
+    assert!(rules::reputation_effect(10).starts_with("+10"));
+    let mut app = App::new(None);
+    app.ch = rules::new_character();
+    app.ch["career"].set("finished", true);
+    app.ch["career"].set("heat", 5);
+    app.after_change();
+    app.page = 9;
+    assert!(has_text(&mut app, "Law enforcement responds 25% faster"));
+    click(&mut app, "Pay a bribe (1,000¥)");
+    assert_eq!(rules::n(&app.ch["career"]["heat"]).int(), 4);
+    assert_eq!(app.ch["career"]["nuyen_log"].l().last().unwrap()["expense"].int(), 1000);
+}

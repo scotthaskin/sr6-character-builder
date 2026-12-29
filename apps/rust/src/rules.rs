@@ -503,6 +503,42 @@ pub fn qual_needs_unmet(name: &str, mtype: &str) -> Option<String> {
 }
 /// foci only work for the Awakened (flagged on a Mundane / technomancer; the gear is kept)
 pub fn is_focus(name: &str) -> bool { data().data["foci"].l().iter().any(|f| f.s() == name) }
+/// a focus marked bonded (gear row field "bonded"; Core p.154)
+pub fn bonded(item: &V) -> bool { item["bonded"].truthy() && is_focus(item["name"].s()) }
+/// bonding Karma per point of Force (Core p.153 table)
+pub fn bond_mult(name: &str) -> i64 { let v = &data().data["focus_bond"][name]; if v.is_int() { v.int() } else { 0 } }
+fn qty_of(item: &V) -> V { if item["qty"].blank() { V::Int(1) } else { n(&item["qty"]) } }
+/// a mentor spirit by name (mentors.py), case as written
+pub fn mentor_data(name: &str) -> Option<V> { data().data["mentors"].l().iter().find(|m| m["name"].s() == name).cloned() }
+/// the mentor spirit's status (Magic tab C10): blank when none is chosen
+pub fn mentor_status(ch: &V) -> String {
+    let nm = if ch["magic"]["mentor"].is_str() { ch["magic"]["mentor"].s().to_string() } else { String::new() };
+    let mt = ch["magic_type"].s();
+    if nm.is_empty() { String::new() }
+    else if mentor_data(&nm).is_none() { "Not in list (no rules applied)".into() }
+    else if mt.is_empty() || mt == "Mundane" || mt == "Technomancer" { "The Awakened only".into() }
+    else if !has_quality(ch, "positive", "Mentor Spirit") { "Take the Mentor Spirit quality (Core p.73)".into() }
+    else if mt == "Mystic Adept" && !ch["magic"]["mentor_side"].truthy() { "Mystic adepts: choose the magician or adept advantage".into() }
+    else { "OK".into() }
+}
+/// whether the mentor's adept advantage applies (adepts, and mystic adepts who chose it; Core p.162)
+pub fn mentor_adept(ch: &V) -> bool {
+    let mt = ch["magic_type"].s();
+    mentor_status(ch) == "OK" && (mt == "Adept" || (mt == "Mystic Adept" && ch["magic"]["mentor_side"].s() == "Adept"))
+}
+/// power points the mentor spirit's free adept power saves (Magic tab E61)
+fn mentor_free_pp(ch: &V, powers: &[V]) -> V {
+    if !mentor_adept(ch) { return V::Int(0); }
+    let m = mentor_data(ch["magic"]["mentor"].s()).unwrap();
+    let f = &m["free"];
+    if !f.is_dict() { return V::Int(0); }
+    let pw = f["power"].s();
+    let okd = |d: &V| { let d = if d.is_str() { d.s() } else { "" }; !f["details"].is_list() || f["details"].l().iter().any(|x| x.s().eq_ignore_ascii_case(d)) };
+    let lv = pysum(powers.iter().filter(|p| p["name"].s().eq_ignore_ascii_case(pw) && okd(&p["detail"])).map(|p| vmax(&V::Int(1), &n(&p["level"]))).collect::<Vec<V>>().iter());
+    let d_ = data().power.get(pw);
+    if d_.is_none() { return V::Int(0); }
+    &vmin(&f["count"], &lv) * &d_["pp"]
+}
 
 /// Game master's optional rules (builder/gm_rules.py; user's request, Dec 2026; off by default): `ch["gm_rules"]` = {key: true},
 /// `ch["gm_all"]` turns every one on (the sheet's "Turn on every optional rule" cell). An older file's `soak_armor` still counts.
@@ -1299,6 +1335,10 @@ fn mundane_plan(ch: &V) -> (Vec<String>, bool, bool) {
         if c > 0 { out.push(if c == 1 { format!("1 {one}") } else { format!("{c} {many}") }); }
     };
     count("spells", "spell", "spells", &mut out);
+    count("formulas", "alchemical formula", "alchemical formulas", &mut out);
+    count("preparations", "alchemical preparation", "alchemical preparations", &mut out);
+    count("spirits", "spirit", "spirits", &mut out);
+    count("sprites", "sprite", "sprites", &mut out);
     count("powers", "adept power", "adept powers", &mut out);
     count("forms", "complex form", "complex forms", &mut out);
     count("metamagics", "metamagic", "metamagics", &mut out);
@@ -1345,7 +1385,10 @@ pub fn type_plan(ch: &V, mt: &str) -> Vec<String> {
         let c = mg[k].l().iter().filter(|x| x.truthy() && !(x.is_dict() && !x["name"].truthy())).count();
         if c > 0 { out.push(if c == 1 { format!("1 {one}") } else { format!("{c} {many}") }); }
     };
-    if !sp { count("spells", "spell", "spells", &mut out); if mg["tradition"].truthy() { out.push(format!("Tradition: {}", mg["tradition"].py())); } }
+    if !sp { count("spells", "spell", "spells", &mut out); count("formulas", "alchemical formula", "alchemical formulas", &mut out);
+             count("preparations", "alchemical preparation", "alchemical preparations", &mut out); count("spirits", "spirit", "spirits", &mut out); }
+    if !cf { count("sprites", "sprite", "sprites", &mut out); }
+    if !sp && mg["tradition"].truthy() { out.push(format!("Tradition: {}", mg["tradition"].py())); }
     if !pw { count("powers", "adept power", "adept powers", &mut out); }
     if !cf { count("forms", "complex form", "complex forms", &mut out); }
     if !me && mg["mentor"].truthy() { out.push(format!("Mentor spirit: {}", mg["mentor"].py())); }
@@ -1386,11 +1429,13 @@ pub fn clear_for_type(ch: &mut V, mt: &str) {
     let (sp, pw, cf, my, me) = type_uses(mt);
     let base = new_character();
     let mut reset = |k: &str| { let v = base["magic"][k].clone(); ch["magic"].set(k, v); };
-    if !sp { reset("spells"); reset("tradition"); }
+    if !sp { reset("spells"); reset("tradition"); reset("formulas"); reset("preparations"); reset("spirits"); }
+    if !cf { reset("sprites"); }
+    if mt != "Mystic Adept" { reset("mentor_side"); }
     if !pw { reset("powers"); reset("pb_pp"); }
     if !cf { reset("forms"); }
     if !sp && !cf { reset("pb_picks"); }
-    if !me { reset("mentor"); }
+    if !me { reset("mentor"); reset("mentor_side"); }
     if !my { reset("mystic_pp"); }
     if !pw { ch.set("init_pp", 0); }
     if !mt.is_empty() { ch.set("transhuman", 0); }
@@ -1412,7 +1457,7 @@ pub fn magic_to_remove(ch: &V) -> Vec<String> { mundane_plan(ch).0 }
 pub fn clear_magic(ch: &mut V) {
     let (_, talent, astral_ok) = mundane_plan(ch);
     let base = new_character();
-    for k in ["tradition", "mentor", "mystic_pp", "pb_pp", "pb_picks", "spells", "powers", "forms", "metamagics"] { ch["magic"].set(k, base["magic"][k].clone()); }
+    for k in ["tradition", "mentor", "mentor_side", "mystic_pp", "pb_pp", "pb_picks", "spells", "formulas", "preparations", "powers", "forms", "metamagics", "spirits", "sprites"] { ch["magic"].set(k, base["magic"][k].clone()); }
     if !talent { for k in ["adj", "pts", "karma", "other", "set"] { ch["attributes"]["Magic/Resonance"].set(k, base["attributes"]["Magic/Resonance"][k].clone()); } }
     for sk in data().skills.l() {
         let req = sk["req"].s();
@@ -1443,7 +1488,7 @@ pub fn new_character() -> V {
         "attributes" => attrs, "skills" => sk, "knowledge" => V::list(), "positive" => V::list(), "negative" => V::list(),
         "contacts" => V::list(), "martial_arts" => V::list(), "transhuman" => 0, "initiation" => 0, "init_pp" => 0, "missions" => true,
         "karma_to_nuyen" => 0, "other_karma" => 0,
-        "magic" => d! {"tradition" => "", "mentor" => "", "mystic_pp" => 0, "pb_pp" => 0, "pb_picks" => 0, "spells" => V::list(), "powers" => V::list(), "forms" => V::list(), "metamagics" => V::list()},
+        "magic" => d! {"tradition" => "", "mentor" => "", "mentor_side" => "", "mystic_pp" => 0, "pb_pp" => 0, "pb_picks" => 0, "spells" => V::list(), "formulas" => V::list(), "preparations" => V::list(), "powers" => V::list(), "forms" => V::list(), "metamagics" => V::list(), "spirits" => V::list(), "sprites" => V::list()},
         "gear" => V::list(), "lifestyle" => "", "months" => 0, "notes" => "",
         "career" => d! {"finished" => false, "start_date" => "", "karma_log" => V::list(), "nuyen_log" => V::list()}
     }
@@ -1996,6 +2041,9 @@ pub fn compute(ch0: &V) -> V {
         + pysum(rows.iter().filter(|x| x["found"].truthy() && is_lacing(x["name"].s())).map(|x| &x["defense"]))          // bone lacing (Core p.287)
         + pysum(rows.iter().filter(|x| x["found"].truthy() && has(&DR_BY_RATING, x["name"].s())).map(|x| &x["rating"]));
     r.set("shield_max", smax as i64);          // shields counting toward DR (the game master's ruling)
+    // foci bonded at creation (Core p.153 table: Force x 2 / 3 / 6): on the Karma budget; bonded in play: on the Karma log
+    r.set("bond_karma", pysum(rows.iter().zip(gear_l.iter()).map(|(x, it)| if bonded(it) && !it["in_play"].truthy() && !it["bond_in_play"].truthy() {
+        &(&n(&x["rating"]) * bond_mult(x["name"].s())) * &qty_of(it) } else { V::Int(0) }).collect::<Vec<V>>().iter()));
     r.set("gear", V::List(rows.clone()));
     r.set("adapsin", ctx.adapsin);
     r.set("gear_cost", gear_cost);
@@ -2283,11 +2331,26 @@ pub fn compute(ch0: &V) -> V {
     // ---------- knowledge ----------
     let kn: Vec<&V> = ch["knowledge"].l().iter().filter(|k| k["name"].truthy()).collect();
     let know_free = if lpm { lpr["know"].clone() } else { nv("Logic") };          // Life Path: the modules' picks, not Logic (p.31)
+    // a mentor spirit's knowledge skills (Snake: two magic-related ones, Core p.166) count as free picks while it applies
+    let know_free = &know_free + &V::Int(if mentor_status(&ch) == "OK" { mentor_data(ch["magic"]["mentor"].s()).map(|m| data().data["mentor_know"][m["name"].s()].int()).unwrap_or(0) } else { 0 });
     r.set("know_free", know_free.clone());
     let picks: Vec<V> = kn.iter().map(|k| V::Int(KNOWLEDGE_PICKS.iter().find(|(t, _)| k["type"].is_str() && *t == k["type"].s()).map(|x| x.1).unwrap_or(0))).collect();
     let used = pysum(picks.iter());
     r.set("know_used", used.clone());
-    r.set("know_karma", if manual { V::Int(0) } else { vmax(&V::Int(0), &(&used - &know_free)) * 3 });
+    // extra picks 3 Karma each (Core p.99); Polyglot (Companion p.135): languages 2 a pick; Scholastic Mage (Street Wyrd p.114, creation
+    // only): knowledge skills 2 a pick, or paid with nuyen (knowledge field "nuyen_picks": 1,000¥ each, 2,000¥ with In Debt). The free
+    // picks go on knowledge skills first (the dearer ones; user's choice, Dec 2026)
+    let kk_n = V::Int(kn.iter().filter(|k| k["type"].s() == "Knowledge").count() as i64);
+    let kl_n = &used - &kk_n;
+    let (poly, schol) = (has_quality(&ch, "positive", "Polyglot"), has_quality(&ch, "positive", "Scholastic Mage"));
+    let ek = vmax(&V::Int(0), &(&kk_n - &know_free));
+    let el = vmax(&V::Int(0), &(&kl_n - &vmax(&V::Int(0), &(&know_free - &kk_n))));
+    let (kp, cheap) = (dt.data["kn_price"].int(), dt.data["kn_cheap"].int());
+    let kn_nuy = if schol { vmin(&vmax(&V::Int(0), &n(&ch["kn_nuyen_picks"])), &(&ek + &el)) } else { V::Int(0) };
+    let in_debt = ch["negative"].l().iter().any(|q| q["name"].s() == "In Debt");
+    r.set("know_nuyen_picks", kn_nuy.clone());
+    r.set("know_nuyen", &kn_nuy * dt.data[if in_debt { "kn_nuyen_debt" } else { "kn_nuyen" }].int());
+    r.set("know_karma", if manual { V::Int(0) } else { &ek * if schol { cheap } else { kp } + &el * if poly || schol { cheap } else { kp } - &kn_nuy * cheap });
     let native = kn.iter().any(|k| k["type"].s() == "Native Language");
     let nnat = ch["knowledge"].l().iter().filter(|k| k["type"].s() == "Native Language").count();
     let rowbad = ch["knowledge"].l().iter().any(|k| k["name"].truthy() != k["type"].truthy());
@@ -2520,12 +2583,16 @@ pub fn compute(ch0: &V) -> V {
     let mg = &ch["magic"];
     let (pb_pp, pb_picks, mystic_pp) = (n(&mg["pb_pp"]), n(&mg["pb_picks"]), n(&mg["mystic_pp"]));
     let spells: Vec<&V> = mg["spells"].l().iter().filter(|s| s.truthy()).collect();
+    // alchemical formulas (Core p.149; user's request, Dec 2026): learned like spells and counted with them (Core p.130)
+    let formulas: Vec<&V> = mg["formulas"].l().iter().filter(|s| s.truthy()).collect();
+    let nsp = spells.len() + formulas.len();
+    r.set("formulas", V::List(formulas.iter().map(|s| { let mut x = d! {"name" => (*s).clone()}; let d_ = dt.spell.get(&s.py()); if d_.is_none() { x.set("category", "?"); } else { x.update(d_); } x }).collect()));
     let forms: Vec<&V> = mg["forms"].l().iter().filter(|f| f.truthy()).collect();
     r.set("spells", V::List(spells.iter().map(|s| { let mut x = d! {"name" => (*s).clone()}; let d_ = dt.spell.get(&s.py()); if d_.is_none() { x.set("category", "?"); } else { x.update(d_); } x }).collect()));
     r.set("forms", V::List(forms.iter().map(|f| { let mut x = d! {"name" => (*f).clone()}; let d_ = dt.form.get(&f.py()); if d_.is_none() { x.set("fade", "?"); x.set("duration", "?"); } else { x.update(d_); } x }).collect()));
     let magic_cp = if pb { &pb_pp * if mtype == "Mystic Adept" { 8 } else { 4 } + &pb_picks * 2 } else { V::Int(0) };
     r.set("magic_cp", magic_cp.clone());
-    r.set("magic_karma", if pb { V::Int(5) * vmax(&V::Int(0), &(V::Int((spells.len() + forms.len()) as i64) - &pb_picks)) } else { V::Int(0) });
+    r.set("magic_karma", if pb { V::Int(5) * vmax(&V::Int(0), &(V::Int((nsp + forms.len()) as i64) - &pb_picks)) } else { V::Int(0) });
     let magician2 = mtype == "Full Magician" || mtype == "Aspected Magician";
     // Life Path (Companion p.31): spells / complex forms equal to Magic / Resonance free, more at 5 Karma each up to x 2; an adept's
     // power points = Magic; a mystic adept takes a power point or a spell per point of Magic ("Magic put into powers") and may buy more
@@ -2534,7 +2601,7 @@ pub fn compute(ch0: &V) -> V {
     if lpm {
         let free_sp = if magician2 { mag_nat.clone() } else if mtype == "Mystic Adept" { vmax(&V::Int(0), &(&mag_nat - &mystic_pp)) } else { V::Int(0) };
         let free_cf = if mtype == "Technomancer" { mag_nat.clone() } else { V::Int(0) };
-        let k = vmax(&V::Int(0), &(V::Int(spells.len() as i64) - &free_sp)) + vmax(&V::Int(0), &(V::Int(forms.len() as i64) - &free_cf)) + &lp_pp;
+        let k = vmax(&V::Int(0), &(V::Int(nsp as i64) - &free_sp)) + vmax(&V::Int(0), &(V::Int(forms.len() as i64) - &free_cf)) + &lp_pp;
         r.set("magic_karma", V::Int(5) * k);
         r.set("lp_free_spells", free_sp);
         r.set("lp_free_forms", free_cf);
@@ -2557,15 +2624,19 @@ pub fn compute(ch0: &V) -> V {
     } else { pp_allowed };
     let pp_allowed = &pp_allowed + &r["init_pp"];          // initiate grades taken as power points (Core p.168)
     let cf_allowed = if mtype == "Technomancer" { (if pb || lpm { mag_nat.clone() } else { magbase.clone() }) * 2 } else { V::Int(0) };
-    let pp_used = pysum(powers.iter().map(|p| &p["pp"]));
+    // the mentor spirit's free adept power (mentors.py; Core p.163-166): up to its free levels / rows cost nothing
+    let mentor_free = mentor_free_pp(&ch, &powers);
+    r.set("mentor_free_pp", mentor_free.clone());
+    r.set("mentor_status", mentor_status(&ch));
+    let pp_used = pysum(powers.iter().map(|p| &p["pp"])) - &mentor_free;
     r.set("spells_allowed", sp_allowed.clone());
-    r.set("spells_chosen", spells.len());
+    r.set("spells_chosen", nsp);
     r.set("pp_allowed", pp_allowed.clone());
     r.set("pp_used", pp_used.clone());
     r.set("forms_allowed", cf_allowed.clone());
     r.set("forms_chosen", forms.len());
     r.set("power_init", pysum(powers.iter().map(|p| &p["init"])));
-    let (ns, nf) = (V::Int(spells.len() as i64), V::Int(forms.len() as i64));
+    let (ns, nf) = (V::Int(nsp as i64), V::Int(forms.len() as i64));
     // the spell / complex form counts limit creation only: in play each new one costs 5 Karma on the Karma log (Core p.69)
     let magic_status = |ppa: &V| if !finished && ns > sp_allowed { "Too many spells" } else if pp_used > (ppa + 0.0001) { "Too many power points" }
         else if !finished && nf > cf_allowed { "Too many complex forms" } else if !pb && !lpm && mtype == "Mystic Adept" && mystic_pp > magbase { "Mystic PP > Magic" }
@@ -2612,6 +2683,8 @@ pub fn compute(ch0: &V) -> V {
             None => "Not in list".to_string(),
             Some(d_) => if let Some(msg) = metamagic_unmet(d_, &mtype) { msg }
                 else if !d_["multi"].truthy() && mm_names[..k].contains(&nm) { "Already learned (once only)".into() }
+                // an echo that needs others first (Hack & Slash p.67-69)
+                else if let Some(nd) = dt.data["metamagic_needs"][nm.as_str()].l().iter().find(|x| !mm_names.contains(&x.py())) { format!("Needs {}", nd.py()) }
                 else if !ch["career"]["finished"].truthy() && V::Int(mm_names[..=k].iter().filter(|x| !x.is_empty()).count() as i64) > mm_allowed { "More metamagics than grades allow".into() }
                 else { "OK".into() },
         };
@@ -2643,7 +2716,7 @@ pub fn compute(ch0: &V) -> V {
     let k2n = n(&ch["karma_to_nuyen"]);
     let start = if ch["prime"].truthy() { if ch["prime_karma"].blank() { V::Int(100) } else { n(&ch["prime_karma"]) } } else { V::Int(50) };     // Core p.63, p.66
     let other_costs = (if meta.is_none() { V::Int(0) } else { meta["karma"].clone() }) + n(&coll["karma"]) + &r["ma_karma"] + &r["magic_karma"] + &r["th_cost"] + &r["init_cost"]
-        + gm_data("loyalty0_karma") * &r["loyalty0_n"] + &r["contact_karma"];
+        + gm_data("loyalty0_karma") * &r["loyalty0_n"] + &r["contact_karma"] + &r["bond_karma"];
     let mut kk = d! {"start" => start, "neg_bonus" => qbonus.clone(), "pos_cost" => qcost.clone(), "attributes" => r["attr_karma"].clone(),
         "skills" => r["skill_karma"].clone(), "knowledge" => r["know_karma"].clone(), "other_costs" => other_costs, "to_nuyen" => k2n.clone(), "other" => n(&ch["other_karma"])};
     let rem = &kk["start"] + &kk["neg_bonus"] - &kk["pos_cost"] - &kk["attributes"] - &kk["skills"] - &kk["knowledge"] - &kk["other_costs"] - &kk["to_nuyen"] - &kk["other"];
@@ -2668,7 +2741,7 @@ pub fn compute(ch0: &V) -> V {
     r.set("lifestyles", lrows);
     let rate = if in_debt { 5000 } else { 2000 };          // Core p.66 (In Debt: 5,000¥)
     r.set("karma_nuyen_rate", rate);
-    let mut nu = d! {"resources" => gives["resources"].clone(), "from_karma" => &k2n * rate, "gear" => r["gear_cost"].clone(), "lifestyle" => life};
+    let mut nu = d! {"resources" => gives["resources"].clone(), "from_karma" => &k2n * rate, "gear" => &r["gear_cost"] + &r["know_nuyen"], "lifestyle" => life};
     let nrem = &nu["resources"] + &nu["from_karma"] - &nu["gear"] - &nu["lifestyle"];
     nu.set("remaining", nrem.clone());
     r.set("nuyen_status", if nrem < 0 { "Overspent" } else if nrem > 5000 { "Max 5,000¥ left over" } else { "OK" });
@@ -2755,6 +2828,29 @@ pub fn compute(ch0: &V) -> V {
     // ---------- validation ----------
     let over = |u: &V, a: &V| if u > a { format!("Overspent {}/{}", fmt_num(u), fmt_num(a)) } else if u < a { format!("Unspent {}", fmt_num(&(a - u))) } else { "OK".into() };
     let prio_ok = r["method_status"].s() == "OK" && status.d().unwrap().values().all(|v| v.s() == "OK");
+    // bonded foci (Core p.154; user's request, Dec 2026): no Force above Magic, no more bonded foci than Magic, total Force at most
+    // Magic x 5; Magic now = after Essence loss, plus Magic raised in play. Checked after the checks before "Foci only work for the Awakened"
+    let mut rows = rows;
+    {
+        let mut mnow = r["magic_after_essence"].clone();
+        if ch["career"]["finished"].truthy() {
+            let c0 = career(&ch, &r);
+            mnow = &mnow + &(&c0["attrs"]["Magic/Resonance"]["current"] - &r["attrs"]["Magic/Resonance"]["rating"]);
+        }
+        let gl = ch["gear"].l();
+        let nb = pysum(rows.iter().zip(gl.iter()).filter(|(_, it)| bonded(it)).map(|(_, it)| qty_of(it)).collect::<Vec<V>>().iter());
+        let fb = pysum(rows.iter().zip(gl.iter()).filter(|(_, it)| bonded(it)).map(|(x, it)| &qty_of(it) * &n(&x["rating"])).collect::<Vec<V>>().iter());
+        let earlier = ["Bought in play", "Not in", "Incompatible", "One per row", "Foci only work"];
+        for (x, it) in rows.iter_mut().zip(gl.iter()) {
+            if !bonded(it) || earlier.iter().any(|e| x["status"].s().starts_with(e)) { continue; }
+            let st = if n(&x["rating"]) > mnow { format!("Force above your Magic ({}; Core p.154)", fmt_num(&mnow)) }
+                else if nb > mnow { format!("More bonded foci than your Magic ({}; Core p.154)", fmt_num(&mnow)) }
+                else if fb > &mnow * 5 { format!("Bonded foci's total Force above Magic x 5 ({}; Core p.154)", fmt_num(&(&mnow * 5))) } else { continue };
+            x.set("status", st);
+        }
+        r.set("gear", V::List(rows.clone()));
+        r.set("magic_now", mnow);
+    }
     let gear_bad = rows.iter().any(|x| !(x["status"].s() == "OK" || x["status"].s().is_empty()));
     let qual_bad = rpos.iter().chain(rneg.iter()).any(|q| q["status"].s() != "OK");
     let attrs_ok = dt.all_attrs.iter().all(|a| aa[a.as_str()]["status"].s() == "OK");
@@ -3119,6 +3215,8 @@ fn career(ch: &V, r: &V) -> V {
                 _ if gtyp => if to > frm { V::Int(10) * (&to - &frm) + tri(&to) - tri(&frm)
                     - if typ == "Transhumanism" { V::Int(0) } else { V::Int(2) * (&to - &frm) * &r["gm_level"] } } else { V::Int(0) },
                 "Knowledge skill" => V::Int(3),
+                // Polyglot (Companion p.135): a new language 2 Karma per rank, raising one 1 per rank (up to 4, native)
+                "Language (Polyglot)" => if to > frm { if frm == 0 { &to * 2 } else { &to - &frm } } else { V::Int(0) },
                 "Specialization" | "Expertise" | "Spell" | "Complex form" => V::Int(5),
                 "Positive quality" | "Remove negative quality" => {
                     let q = dt.quality.get(&nm);
@@ -3151,6 +3249,9 @@ fn career(ch: &V, r: &V) -> V {
             else if typ == "Active skill" && !gm_on(ch, "unrestricted_skills") && to > (&sk[nm.as_str()]["max"] + 3) { format!("Above skill max ({})", (&sk[nm.as_str()]["max"] + 3).py()) }
             else if typ == "Active skill" && ((req == "MAG" && !has(&MAGICIANS, mt)) || (req == "AST" && !has(&ASTRAL, mt) && !r["astral_skill_ok"].truthy()) || (req == "RES" && mt != "Technomancer")) { "Needs magic / Resonance".into() }
             else if typ == "Active skill" && (nm == "Conjuring" || nm == "Enchanting") && mt == "Mystic Adept" && gm_on(ch, "alt_mystic_adept") { gm_msg("alt_ma") }
+            else if typ == "Language (Polyglot)" && !has_quality(ch, "positive", "Polyglot") { "Needs the Polyglot quality".into() }
+            else if typ == "Language (Polyglot)" && to <= frm { format!("To must be above {}", fmt_num(&frm)) }
+            else if typ == "Language (Polyglot)" && to > 4 { "At most rank 4 (native)".into() }
             else if typ == "Other" && ov.blank() { "Enter the cost in Cost override".into() }
             else { "OK".into() };
         if edge_row && st == "OK" { edge_run = to.clone(); }
@@ -3425,6 +3526,8 @@ pub fn metamagic(name: &str) -> Option<V> { data().data["metamagics"].l().iter()
 /// why a magic type can't learn a metamagic (None: it can)
 pub fn metamagic_unmet(m: &V, mt: &str) -> Option<String> {
     let who = m["who"].s();
+    // echoes (Core p.195, Hack & Slash p.67-69): technomancers only
+    if who == "technomancer" { return if mt == "Technomancer" { None } else { Some(data().data["metamagic_who_msg"]["technomancer"].py()) }; }
     let ok = match who {
         "adept" => mt == "Adept" || mt == "Mystic Adept",
         "magician" => MAGICIANS.contains(&mt),
@@ -3457,4 +3560,23 @@ pub fn drug_names() -> Vec<String> {
     for x in strs(&data().inj_extra) { if !dn.contains(&x) { dn.push(x); } }
     dn.sort_by_key(|a| a.to_lowercase());
     dn
+}
+
+// ---------------------------------------------------------------- Reputation and Heat (Core p.235-237; user's request, Dec 2026; app only)
+/// what a Reputation gives (Core p.235-236), in our words
+pub fn reputation_effect(rep: i64) -> String {
+    if rep >= 10 { "+10 or more: you gain an Edge at the start of social dealings with the law, ordinary residents and other runners; hardened criminals gain one on you".into() }
+    else if rep <= -10 { "−10 or less: the law, ordinary residents and other runners gain an Edge at the start of social dealings with you; you gain one with hardened criminals".into() }
+    else { "No effect between −9 and +9".into() }
+}
+/// what a Heat score brings (Core p.236 table), in our words: every band reached
+pub fn heat_effects(heat: i64) -> Vec<String> {
+    let mut out = vec![];
+    if heat >= 4 { out.push(format!("Law enforcement responds {} faster", if heat >= 7 { "50%" } else { "25%" })); }
+    if heat >= 10 { out.push("At 10 the team's lowest-rated SIN is burned (flagged criminal, alerts when used)".into()); }
+    if heat >= 11 { out.push("Two extra officers answer any call involving you".into()); }
+    if heat >= 14 { out.push("On a Most Wanted list (law, a Big Ten corp or a major nation): regular pursuit".into()); }
+    if heat >= 17 { out.push("Pursued across any border by deniable assets".into()); }
+    if out.is_empty() { out.push("No effect (0-3)".into()); }
+    out
 }

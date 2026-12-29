@@ -173,9 +173,17 @@ pub fn html_sheet(ch: &V, r: &V, version: &str) -> String {
     }
     if !qs.is_empty() { parts += "<h2>Qualities</h2>"; parts += &table(&["Quality", "Detail", "Type", "Karma"], &qs, &[]); }
     // contacts
+    // in play with Favor Points (Companion p.172; user's request, Dec 2026)
+    let favors = fin && ch["contacts"].l().iter().any(|x| n(&x["favor"]).truthy());
     let cons: Vec<Vec<String>> = ch["contacts"].l().iter().filter(|x| x["name"].truthy())
-        .map(|x| vec![escv(&x["name"]), escv(&x.get_or("role", V::from(""))), num(&n(&x["connection"])), num(&n(&x["loyalty"]))]).collect();
-    if !cons.is_empty() { parts += "<h2>Contacts</h2>"; parts += &table(&["Name", "Role", "Connection", "Loyalty"], &cons, &[]); }
+        .map(|x| { let mut v = vec![escv(&x["name"]), escv(&x.get_or("role", V::from(""))), num(&n(&x["connection"])), num(&n(&x["loyalty"]))];
+                   if favors { v.push(num(&n(&x["favor"]))); } v }).collect();
+    if !cons.is_empty() { parts += "<h2>Contacts</h2>"; parts += &table(if favors { &["Name", "Role", "Connection", "Loyalty", "Favor points"] } else { &["Name", "Role", "Connection", "Loyalty"] }, &cons, &[]); }
+    // Reputation and Heat (Core p.235-237), in play
+    if fin && (n(&ch["career"]["reputation"]).truthy() || n(&ch["career"]["heat"]).truthy()) {
+        let (rep, heat) = (n(&ch["career"]["reputation"]).int(), n(&ch["career"]["heat"]).int());
+        parts += &format!("<p><b>Reputation</b> {rep} ({}) · <b>Heat</b> {heat}: {}</p>", esc(&rules::reputation_effect(rep)), esc(&rules::heat_effects(heat).join("; ")));
+    }
     // weapons, armor, augmentations, other gear
     let g = r["gear"].l();
     let found = |x: &V| x["found"].truthy();
@@ -218,7 +226,8 @@ pub fn html_sheet(ch: &V, r: &V, version: &str) -> String {
         let mut rows = vec![];
         for &i in &other {
             let x = &g[i];
-            rows.push(vec![format!("<b>{}</b>", escv(&x["name"])), if x["rating"].truthy() { num(&x["rating"]) } else { String::new() }, qty_cell(ch, i, x), small(&x["notes"]), small(&x["page"])]);
+            let bond = if rules::bonded(&ch["gear"][i]) { " <span class='small'>(bonded)</span>" } else { "" };
+            rows.push(vec![format!("<b>{}</b>{bond}", escv(&x["name"])), if x["rating"].truthy() { num(&x["rating"]) } else { String::new() }, qty_cell(ch, i, x), small(&x["notes"]), small(&x["page"])]);
             for &m in mods.iter().filter(|&&m| g[m]["on"] == i as i64) {          // a vehicle's / drone's mods, indented under it
                 let y = &g[m];
                 rows.push(vec![format!("&nbsp;&nbsp;&nbsp;↳ {}", escv(&y["name"])), if y["rating"].truthy() { num(&y["rating"]) } else { String::new() }, num(&y["qty"]), small(&y["notes"]), small(&y["page"])]);
@@ -240,13 +249,41 @@ pub fn html_sheet(ch: &V, r: &V, version: &str) -> String {
         let mut info = vec![];
         if ch["magic"]["tradition"].truthy() { info.push(format!("<b>Tradition:</b> {} · <b>Drain pool</b> {}", escv(&ch["magic"]["tradition"]), num(&r["drain_pool"]))); }
         if !r["fading_pool"].is_none() { info.push(format!("<b>Fading pool</b> {}", num(&r["fading_pool"]))); }
-        if ch["magic"]["mentor"].truthy() { info.push(format!("<b>Mentor spirit:</b> {}", escv(&ch["magic"]["mentor"]))); }
+        if ch["magic"]["mentor"].truthy() {
+            let side = if ch["magic"]["mentor_side"].truthy() { format!(" ({} advantage)", escv(&ch["magic"]["mentor_side"]).to_lowercase()) } else { String::new() };
+            info.push(format!("<b>Mentor spirit:</b> {}{side}", escv(&ch["magic"]["mentor"])));
+        }
         if !info.is_empty() { parts += &format!("<p>{}</p>", info.join(" · ")); }
         let gv = |x: &V, k: &str| escv(&x.get_or(k, V::from("")));
         if r["spells"].len() > 0 {
             let rows: Vec<Vec<String>> = r["spells"].l().iter().map(|s| vec![format!("<b>{}</b>", escv(&s["name"])), gv(s, "category"), gv(s, "type"), gv(s, "range"),
                                                                              gv(s, "duration"), gv(s, "drain"), gv(s, "damage")]).collect();
             parts += &table(&["Spell", "Category", "Type", "Range", "Duration", "Drain", "Damage"], &rows, &[]);
+        }
+        if r["formulas"].len() > 0 {
+            let rows: Vec<Vec<String>> = r["formulas"].l().iter().map(|s| vec![format!("<b>{}</b>", escv(&s["name"])), gv(s, "category"), gv(s, "type"), gv(s, "drain")]).collect();
+            parts += &table(&["Alchemical formula", "Category", "Type", "Drain"], &rows, &[]);
+        }
+        let preps = ch["magic"]["preparations"].l();
+        if !preps.is_empty() {
+            let rows: Vec<Vec<String>> = preps.iter().map(|p| vec![format!("<b>{}</b>", escv(&p["spell"])), num(&n(&p["potency"])), escv(&p["trigger"]), escv(&p["notes"])]).collect();
+            parts += &table(&["Preparation", "Potency", "Trigger", "Notes"], &rows, &[]);
+        }
+        let spirits = ch["magic"]["spirits"].l();
+        if !spirits.is_empty() {
+            let rows: Vec<Vec<String>> = spirits.iter().map(|x| vec![format!("<b>{}</b>{}", escv(&x["type"]), if x["bound"].truthy() { " (bound)" } else { "" }), num(&n(&x["force"])),
+                num(&n(&x["services"])), small(&V::from(crate::gui::spirits::spirit_stats(x["type"].s(), n(&x["force"]).int())))]).collect();
+            parts += &table(&["Spirit", "Force", "Services", "Stats"], &rows, &["16%", "8%", "9%", ""]);
+        }
+        let sprites = ch["magic"]["sprites"].l();
+        if !sprites.is_empty() {
+            let rows: Vec<Vec<String>> = sprites.iter().map(|x| vec![format!("<b>{}</b>{}", escv(&x["type"]), if x["registered"].truthy() { " (registered)" } else { "" }), num(&n(&x["level"])),
+                num(&n(&x["tasks"])), small(&V::from(crate::gui::spirits::sprite_stats(x["type"].s(), n(&x["level"]).int())))]).collect();
+            parts += &table(&["Sprite", "Level", "Tasks", "Stats"], &rows, &["16%", "8%", "9%", ""]);
+        }
+        if r["metamagics"].len() > 0 {
+            let rows: Vec<Vec<String>> = r["metamagics"].l().iter().map(|m| vec![format!("<b>{}</b>", escv(&m["name"])), escv(&m["src"])]).collect();
+            parts += &table(&[if mt == "Technomancer" { "Echo" } else { "Metamagic" }, "Book / page"], &rows, &[]);
         }
         if r["powers"].len() > 0 {
             let rows: Vec<Vec<String>> = r["powers"].l().iter().map(|p| vec![format!("<b>{}</b>", escv(&p["name"])), escv(&p["detail"]),

@@ -1,0 +1,92 @@
+# Mentor spirits (user's request, Dec 2026): taken with the Mentor Spirit quality (Core p.73), the Awakened only. Hand-checked from
+# the books' entries (Core p.162-166, Smooth Operations p.112-113, Deus ex Arcana p.131-134; the toxic mentors, Deus ex Arcana p.169,
+# aren't modeled); the advantages and drawbacks are summaries in our own words. Each Core-style mentor gives one advantage to all
+# followers, one to magicians and one to adepts; a mystic adept chooses the magician or the adept one when taking the mentor (Core
+# p.162). The Deus ex Arcana mentors without that split give their gifts / talisman to every follower.
+# (name, source, printed page, all, magician, adept, disadvantage, free adept power: (power, levels or rows, details allowed or None) or None)
+MENTORS = [
+    ("Bear", "Core", 163, "Edge Boosts cost 1 less on damage resistance tests (not Drain).",
+     "Edge Boosts cost 1 less for Health spells, preparations and rituals.", "Rapid Healing, 1 level free.",
+     "May go berserk when hurt or when someone in their care is badly hurt (Charisma + Willpower test).", ("Rapid Healing", 1, None)),
+    ("Cat", "Core", 163, "Edge Boosts cost 1 less on Athletics or Stealth tests (choose one).",
+     "Edge Boosts cost 1 less for Illusion spells, preparations and rituals.", "Traceless Walk free.",
+     "Plays with the prey: can't make an incapacitating attack at the start of a fight without a Willpower + Charisma (3) test, until hurt.", ("Traceless Walk", 1, None)),
+    ("Coyote", "Core", 163, "Edge Boosts cost 1 less on Con tests.",
+     "Edge Boosts cost 1 less for Manipulation spells, preparations and rituals.", "Vocal Control free.",
+     "Needs a Willpower + Charisma (3) test to pass up a trick or a chance to profit from someone's misfortune.", ("Vocal Control", 1, None)),
+    ("Dog", "Core", 163, "Edge Boosts cost 1 less on Outdoors tests.",
+     "Edge Boosts cost 1 less for Detection spells, preparations and rituals.", "Improved Sense, two of them free.",
+     "Stubbornly loyal: leaving someone behind or betraying a comrade takes a Willpower + Charisma (3) test.", ("Improved Sense", 2, None)),
+    ("Dragonslayer", "Core", 163, "Edge Boosts cost 1 less on Influence tests.",
+     "Edge Boosts cost 1 less for Combat spells, preparations and rituals.", "Danger Sense free.",
+     "A broken promise means -1 die on every action until it's made good.", ("Danger Sense", 1, None)),
+    ("Eagle", "Core", 164, "Edge Boosts cost 1 less on Perception tests.",
+     "Edge Boosts cost 1 less for summoning spirits of air.", "Combat Sense, 1 level free.",
+     "Allergy (pollutants, mild), with no Karma bonus for it.", ("Combat Sense", 1, None)),
+    ("Fire-Bringer", "Core", 164, "Edge Boosts cost 1 less on Engineering or Enchanting tests (choose one).",
+     "Edge Boosts cost 1 less for Manipulation spells, preparations and rituals.", "Improved Ability on a non-combat skill, 1 level free.",
+     "Can't turn down a sincere request for help without a Willpower + Charisma (3) test.", ("Improved Ability (Other skill)", 1, None)),
+    ("Mountain", "Core", 164, "Edge Boosts cost 1 less on Outdoors tests.",
+     "Edge Boosts cost 1 less for Counterspelling tests and anchored rituals.", "Mystic Armor, 2 levels free.",
+     "Sticks to a plan: changing it, or acting without one, takes a Willpower + Charisma (3) test.", ("Mystic Armor", 2, None)),
+    ("Rat", "Core", 164, "Edge Boosts cost 1 less on Stealth tests.",
+     "Edge Boosts cost 1 less on Enchanting tests to harvest reagents; reagents of any tradition work without penalty.", "Pain Resistance, 1 level free.",
+     "Has to pass a Willpower + Charisma (3) test not to flee or take cover when a fight starts.", ("Pain Resistance", 1, None)),
+    ("Sea", "Core", 165, "Edge Boosts cost 1 less on swimming Athletics tests; base swimming rate +1 m per combat round.",
+     "Edge Boosts cost 1 less for summoning spirits of water.", "Improved Ability (Athletics), 1 level free.",
+     "Giving something away or being charitable takes a Willpower + Charisma (3) test.", ("Improved Ability (Other skill)", 1, ["Athletics"])),
+    ("Seducer", "Core", 165, "Edge Boosts cost 1 less on Con tests.",
+     "Edge Boosts cost 1 less for Illusion spells, preparations and rituals.", "Improved Ability (Con or Influence, chosen with the mentor), 1 level free.",
+     "Resisting a vice on offer takes a Willpower + Charisma (3) test.", ("Improved Ability (Other skill)", 1, ["Con", "Influence"])),
+    ("Shark", "Core", 165, "Edge Boosts cost 1 less on Close Combat tests with blades or unarmed.",
+     "Edge Boosts cost 1 less for Combat spells, preparations and rituals.", "Killing Hands free.",
+     "May go berserk when taking Physical damage in combat (Willpower + Charisma test).", ("Killing Hands", 1, None)),
+    ("Snake", "Core", 166, "Two magic-related Knowledge skills free.",
+     "Edge Boosts cost 1 less for Detection spells, preparations and rituals.", "Kinesics free.",
+     "Chasing a rare secret after a hint of it takes a Willpower + Charisma (3) test to resist.", ("Kinesics", 1, None)),
+    ("Thunderbird", "Core", 166, "Edge Boosts cost 1 less on Influence tests.",
+     "Edge Boosts cost 1 less for summoning spirits of air.", "Critical Strike, 1 level free.",
+     "Not answering an insult in kind takes a Willpower + Charisma (3) test.", ("Critical Strike", 1, None)),
+    ("Wise Warrior", "Core", 166, "Edge Boosts cost 1 less on Influence tests.",
+     "Edge Boosts cost 1 less for Combat spells, preparations and rituals.", "Improved Ability on a combat skill, 1 level free.",
+     "Acting dishonorably means -1 die on every action until atoned for.", ("Improved Ability (Combat skill)", 1, None)),
+    ("Wolf", "Core", 166, "Edge Boosts cost 1 less on Counterspelling tests.",
+     "Edge Boosts cost 1 less for Combat spells, preparations and rituals.", "Attribute Boost (Agility), 2 levels free.",
+     "Retreating from a fight takes a Willpower + Charisma (3) test.", ("Attribute Boost (Attribute)", 2, ["Agility"])),
+    # Smooth Operations p.112-113
+    ("Chaos", "Smooth Operations", 112, "Edge Boosts cost 1 less on Con tests.",
+     "Edge Boosts cost 1 less for Illusion spells, preparations and rituals.", "Pheromone Control free.",
+     "A gossip who stirs up trouble; a scene that's too calm takes a Willpower + Intuition (3) test not to shake it up.", ("Pheromone Control", 1, None)),
+    ("Moon", "Smooth Operations", 113, "Edge Boosts cost 1 less on Influence tests.",
+     "Edge Boosts cost 1 less for Illusion and transformation Manipulation spells, preparations and rituals.", "Facial Sculpt, 2 levels free.",
+     "Direct confrontation takes a Charisma + Willpower (3) test (talking it out doesn't).", ("Facial Sculpt", 2, None)),
+    ("Peacemaker", "Smooth Operations", 113, "Edge Boosts cost 1 less on Influence tests.",
+     "Edge Boosts cost 1 less for Detection spells, preparations and rituals.", "Enhanced Perception free.",
+     "At the start of combat a Charisma + Intuition (3) test, or no actions causing Physical damage in that fight.", ("Enhanced Perception", 1, None)),
+    # Deus ex Arcana p.131-134
+    ("The Eldest", "Deus ex Arcana", 131, "Followers get +2 on social tests with the Awakened world; quests for answers. Talisman (Terra Stone): Spirit Affinity "
+     "with spirits present while worn and visible, a wild die on a Conjuring test when activated.", "", "",
+     "Champions of life; straying far enough brings Spirit Bane for every spirit category until atoned.", None),
+    ("Fae Godmother and Pauper Lord", "Deus ex Arcana", 131, "Talisman (Fae Glamour): clothing that changes to the look wanted for 12 hours "
+     "and adds a wild die to Influence and Con tests while worn.", "", "",
+     "Kind to the less fortunate, can't refuse a sincere request for help; breaking it means -1 on social tests and no Edge until amends.", None),
+    ("Goblin King", "Deus ex Arcana", 132, "Talisman (coin purse): Magic-rating coins, each buying a bout of gremlin glitches on a target; more "
+     "are bought with reagents once a month.", "", "",
+     "Everything is a deal: giving something away takes a Willpower + Charisma (3) test, and owed favors are paid back at once.", None),
+    ("Triple Goddess", "Deus ex Arcana", 132, "Talisman (Moon Pendant), by phase: a wild die on an unskilled test (waxing), Engineering build / "
+     "repair threshold -2 (full), a wild die on social tests (waning).", "", "",
+     "Follow the phase's tenets (try new things / build connections / guide others), or Insomnia or Loss of Confidence until put right.", None),
+    ("Pestilence, War, Famine, and Doom", "Deus ex Arcana", 133, "+2 dice on Toxin Resistance tests against pathogens and toxins.",
+     "+1 Edge to summon one toxic spirit.", "Elemental Weapon, 1 level free.",
+     "Keeping attachments, interests or possessions that don't serve the end takes a Willpower + Charisma (3) test.", ("Elemental Weapon (Element)", 1, None)),
+    ("The Red Bear", "Deus ex Arcana", 133, "+1 Edge on social tests within a Russian community.",
+     "+1 die for Combat and Health spells.", "Mystic Armor, 1 level free.",
+     "Composure thresholds +1 around anti-Russian people.", ("Mystic Armor", 1, None)),
+    ("Knowledge-Seeker", "Deus ex Arcana", 134, "+1 Edge on social tests within academia.",
+     "+1 die for Detection and Manipulation spells.", "Iron Will free.",
+     "-1 on Willpower tests to break away from a new source of knowledge; may risk harm to save knowledge.", ("Iron Will", 1, None)),
+]
+assert len({m_[0] for m_ in MENTORS}) == len(MENTORS)
+# knowledge picks a mentor gives (Snake: two magic-related Knowledge skills, Core p.166)
+MENTOR_KNOW = {"Snake": 2}
+MENTOR_SIDES = ["Magician", "Adept"]
