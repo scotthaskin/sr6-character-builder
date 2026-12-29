@@ -126,6 +126,8 @@ pub struct Picker {
     /// rows that give something first (user's request, Dec 2026: life modules by an attribute or skill): the row key holding a dict
     /// name -> how much, the choices (the first, "Any", sorts nothing) and the one chosen
     pub by: Option<(String, Vec<String>, usize)>,
+    /// rows that can't be picked ("_why") left out of the list (user's request, Dec 2026: a button in the quality picker)
+    pub hide_bad: bool,
 }
 
 /// Sort key for a list cell: numbers (also "1,250¥", "12.5") by value before text, text in natural A-Z order
@@ -192,8 +194,18 @@ impl Picker {
             }
         }
         let n_bad = shown.iter().filter(|&&i| self.rows[i]["_why"].is_str()).count();
+        if self.hide_bad { shown.retain(|&i| !self.rows[i]["_why"].is_str()); }
         let count = match giving { Some((k, w)) => format!("{} shown, {k} give {w}", shown.len()), None => format!("{} shown", shown.len()) };
-        ui.label(if n_bad > 0 { format!("{count}; {n_bad} in red can't be taken now (hover one for why)") } else { count });
+        let mut flip = false;
+        ui.horizontal(|ui| {
+            ui.label(if n_bad > 0 && !self.hide_bad { format!("{count}; {n_bad} in red can't be taken now (hover one for why)") }
+                     else if n_bad > 0 { format!("{count}; {n_bad} that can't be taken now hidden") } else { count });
+            if n_bad > 0 || self.hide_bad {
+                flip = ui.button(if self.hide_bad { "Show the ones you can't take" } else { "Hide the ones you can't take" })
+                    .tip(if self.hide_bad { "List the rows you can't pick now as well, in red with the reason as hover text" } else { "Leave the red rows (the ones you can't pick now) out of the list" }).clicked();
+            }
+        });
+        if flip { self.hide_bad = !self.hide_bad; self.selected.retain(|&i| !self.rows[i]["_why"].is_str()); }
         let widths: Vec<f32> = self.columns.iter().enumerate().map(|(k, _)| if k == 0 { 300.0 } else { 110.0 }).collect();
         // a row with "_why" can't be picked (user's request, Dec 2026: qualities the character can't take): red, its hover the reason
         let why = |i: usize| -> String { let w = &self.rows[i]["_why"]; if w.is_str() { w.py() } else { String::new() } };

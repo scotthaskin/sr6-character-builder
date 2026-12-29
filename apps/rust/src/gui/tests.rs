@@ -4720,6 +4720,14 @@ fn quality_picker_marks_what_cant_be_taken() {
     let good = ui.lists[1].iter().position(|r| r.cols[0] == "Guts").unwrap();
     app.event(Ev::List(1, good as i32, false));
     assert_eq!(sel(&app).len(), 1);
+    // the button hides the ones that can't be taken, and shows them again (user's request, Dec 2026)
+    let all = app.dialog_pass(None).unwrap().lists[1].len();
+    click(&mut app, "Hide the ones you can't take");
+    let ui = app.dialog_pass(None).unwrap();
+    assert!(ui.lists[1].iter().all(|r| !r.bad) && ui.lists[1].len() < all && ui.lists[1].iter().any(|r| r.cols[0] == "Guts"));
+    assert!(ui.cells().iter().any(|c| c.text.contains("that can't be taken now hidden")));
+    click(&mut app, "Show the ones you can't take");
+    assert_eq!(app.dialog_pass(None).unwrap().lists[1].len(), all);
     // the reasons match the status a row would get: every quality refused for a status reason reads a problem when added anyway
     let base = app.ch.clone();
     for q in rules::data().data["qualities"].l() {

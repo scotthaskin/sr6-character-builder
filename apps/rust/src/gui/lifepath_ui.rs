@@ -346,7 +346,7 @@ pub fn page(app: &mut App, ui: &mut Ui) {
                     by.extend(rules::data().all_attrs.iter().cloned());
                     by.extend(skill_names());
                     rows.sort_by(|a, b| sort_key(&a["name"]).partial_cmp(&sort_key(&b["name"])).unwrap_or(std::cmp::Ordering::Equal));
-                    app.dialogs.push(Dlg::Picker { picker: Picker { title: "Add life modules".into(), rows, multi: true, search: String::new(), selected: vec![], sort: None,
+                    app.dialogs.push(Dlg::Picker { picker: Picker { hide_bad: false, title: "Add life modules".into(), rows, multi: true, search: String::new(), selected: vec![], sort: None,
                         custom: vec![], by: Some(("_gives".into(), by, 0)), filter: Some(("kind_l".into(), strs(&["All", "Choice", "Event"]), 0)), detail: module_detail,
                         columns: [("Module", "name"), ("Kind", "kind_l"), ("Only for", "req_l"), ("Gives", "gives"), ("Page", "page")]
                             .iter().map(|(a, b)| (a.to_string(), b.to_string())).collect() }, target: PickFor::LifeModules });
