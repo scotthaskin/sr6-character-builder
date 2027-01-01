@@ -5289,3 +5289,34 @@ fn no_collective_metagenic_picker_and_roll() {
     app.ch.set("collective", "Monolith"); app.after_change();
     assert!(!has_text(&mut app, "Roll a random trait"));
 }
+
+/// Natural Venom's options chosen in a dialog (Companion p.119; user's request, Jan 2027): the level = their Karma, the choices in Detail
+#[test]
+fn natural_venom_chooser() {
+    setup();
+    // the book's example: Injected and Spat, 1 Turn, Power 6, Stun = 18 Karma
+    let v = pages::venom_parse("Injected + Spat, 1 Turn, Power 6, Stun");
+    assert_eq!(pages::venom_cost(&v), (18, 6));
+    assert_eq!(pages::venom_detail(&v), "Injected + Spat, 1 Turn, Power 6, Stun");
+    let mut app = App::new(None);
+    app.ch["positive"].push(crate::d! {"name" => "Natural Venom", "detail" => "", "level" => "", "override" => ""});
+    app.after_change();
+    app.page = crate::gui::QUALITIES_PAGE;
+    click(&mut app, "Choose…");
+    assert!(matches!(app.dialogs.last(), Some(Dlg::Venom { i: 0, .. })));
+    tick(&mut app, "Injected (1)");
+    tick(&mut app, "Spat (5)");
+    assert!(has_text(&mut app, "You don't have the Fangs quality yet"), "a warning, not a block");
+    let spin = shown(&mut app).cells().into_iter().find(|c| c.kind == ui::K_SPIN).unwrap().id;
+    app.event(Ev::Edit(spin, "3".into())); app.view();          // 3 power levels = Power 6
+    assert!(has_text(&mut app, "Karma 18 · Power 6"));
+    click(&mut app, "OK");
+    assert!(app.dialogs.is_empty());
+    app.after_change();
+    assert_eq!(app.ch["positive"][0]["detail"].s(), "Injected + Spat, 1 Turn, Power 6, Stun");
+    assert_eq!(app.ch["positive"][0]["level"].int(), 18);
+    assert_eq!(rules::n(&app.r["positive"][0]["cost"]).int(), 18);
+    // opening it again reads the Detail back
+    click(&mut app, "Choose…");
+    assert!(has_text(&mut app, "Karma 18 · Power 6"));
+}

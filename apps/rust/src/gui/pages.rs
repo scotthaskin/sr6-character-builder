@@ -986,6 +986,15 @@ pub(crate) fn qualities(app: &mut App, ui: &mut Ui) {
                 let what = rules::data().data["qual_detail"][qn.as_str()].py();
                 let has_detail = !rules::data().data["qual_detail"][qn.as_str()].is_none();
                 if !opts.is_empty() { combo(ui, ("qd", key, i), &mut app.ch[key][i]["detail"], &opts, 200.0); }
+                else if qn == "Natural Venom" && key == "positive" {          // its options chosen in a dialog (user's request, Jan 2027)
+                    ui.horizontal(|ui| {
+                        text(ui, &mut app.ch[key][i]["detail"], &what, 150.0);
+                        if ui.button("Choose…").tip("Choose the venom's vectors, speed, power and effect; the level is set to their Karma").clicked() {
+                            let v = venom_parse(app.ch[key][i]["detail"].s());
+                            app.dialogs.push(Dlg::Venom { i, v });
+                        }
+                    });
+                }
                 else if has_detail { text(ui, &mut app.ch[key][i]["detail"], &what, 210.0); }
                 else {
                     let stray = app.ch[key][i]["detail"].truthy();
@@ -1043,6 +1052,83 @@ pub(crate) fn qualities(app: &mut App, ui: &mut Ui) {
     }); }
 }
 
+/// Natural Venom (Companion p.119): its Karma is the sum of the chosen vectors (one or more), speed, power and effect costs
+pub const VENOM_VECTORS: [(&str, i64); 4] = [("Contact", 3), ("Exhaled", 3), ("Injected", 1), ("Spat", 5)];
+pub const VENOM_SPEEDS: [(&str, i64); 2] = [("1 Turn", 3), ("Immediate", 5)];
+pub const VENOM_EFFECTS: [(&str, i64); 2] = [("Stun", 3), ("Physical", 5)];
+/// the choices read back from a Detail text such as "Injected + Spat, 1 Turn, Power 6, Stun" (anything missing: the cheapest)
+pub fn venom_parse(detail: &str) -> V {
+    let low = detail.to_lowercase();
+    let mut v = d! {};
+    for (n_, _) in VENOM_VECTORS { v.set(n_, low.contains(&n_.to_lowercase())); }
+    v.set("speed", if low.contains("immediate") { "Immediate" } else { "1 Turn" });
+    v.set("effect", if low.contains("physical") { "Physical" } else { "Stun" });
+    let power = regex::Regex::new(r"power\s*(\d+)").unwrap().captures(&low).and_then(|c| c[1].parse::<i64>().ok()).unwrap_or(2);
+    v.set("levels", ((power + 1) / 2).clamp(1, 4));
+    v
+}
+/// (Karma, Power) of the choices
+pub fn venom_cost(v: &V) -> (i64, i64) {
+    let vec: i64 = VENOM_VECTORS.iter().filter(|(n_, _)| v[*n_].truthy()).map(|(_, c)| c).sum();
+    let sp = VENOM_SPEEDS.iter().find(|(n_, _)| v["speed"].s() == *n_).map(|x| x.1).unwrap_or(3);
+    let ef = VENOM_EFFECTS.iter().find(|(n_, _)| v["effect"].s() == *n_).map(|x| x.1).unwrap_or(3);
+    let lv = v["levels"].int().clamp(1, 4);
+    (vec + sp + 2 * lv + ef, 2 * lv)
+}
+/// the Detail text for the choices
+pub fn venom_detail(v: &V) -> String {
+    let vecs: Vec<&str> = VENOM_VECTORS.iter().filter(|(n_, _)| v[*n_].truthy()).map(|(n_, _)| *n_).collect();
+    format!("{}, {}, Power {}, {}", vecs.join(" + "), v["speed"].s(), venom_cost(v).1, v["effect"].s())
+}
+/// the Natural Venom dialog; false = closed
+pub fn venom_dialog(app: &mut App, ui: &mut Ui, i: usize, v: &mut V) -> bool {
+    ui.title = "Natural Venom".into();
+    ui.width = 560.0;
+    let mut done: Option<bool> = None;
+    ui.hint("Companion p.119: the quality's Karma is the sum of what you choose below.");
+    ui.grid(false, |ui| {
+        ui.label("Vectors (one or more)");
+        ui.horizontal(|ui| { for (n_, c) in VENOM_VECTORS { check(ui, &mut v[n_], &format!("{n_} ({c})")); } });
+        ui.end_row();
+        ui.label("Speed");
+        ui.horizontal(|ui| { for (n_, c) in VENOM_SPEEDS { let mut on = v["speed"].s() == n_; if ui.radio(&mut on, true, &format!("{n_} ({c})")) { v.set("speed", n_); } } });
+        ui.end_row();
+        ui.label("Power levels (2 Karma each)");
+        ui.horizontal(|ui| { int(ui, &mut v["levels"], 1, 4, false); ui.label(format!("Power {}", venom_cost(v).1)); });
+        ui.end_row();
+        ui.label("Effect");
+        ui.horizontal(|ui| { for (n_, c) in VENOM_EFFECTS { let mut on = v["effect"].s() == n_; if ui.radio(&mut on, true, &format!("{n_} ({c})")) { v.set("effect", n_); } } });
+        ui.end_row();
+    });
+    let (karma, power) = venom_cost(v);
+    let any = VENOM_VECTORS.iter().any(|(n_, _)| v[*n_].truthy());
+    ui.strong(format!("Karma {karma} · Power {power}"));
+    ui.hint(&format!("A hit leaves the target Dazed and Poisoned (level {power}), with {} damage.", v["effect"].s().to_lowercase()));
+    let mut needs = vec![];
+    if v["Injected"].truthy() { needs.push("Injected needs Fangs."); }
+    if v["Contact"].truthy() { needs.push("Contact needs a touch attack (Close Combat, unarmed), or goes with Quills, Frog Tongue, Razor Claws or Thorns."); }
+    if v["Spat"].truthy() { needs.push("Spat uses Exotic Weapons (Spittle), AR 5/—/—/—/—."); }
+    for t in needs { ui.hint(t); }
+    if v["Injected"].truthy() && !app.ch["positive"].l().iter().any(|q| q["name"].s() == "Fangs") {
+        ui.colored("You don't have the Fangs quality yet (needed for Injected).", WARN_FG, false);
+    }
+    if !any { ui.colored("Choose at least one vector.", WARN_FG, false); }
+    ui.horizontal(|ui| {
+        if ui.button_e(any, "OK").tip("Set the quality's level to the Karma and write the choices in Detail").clicked() { done = Some(true); }
+        if ui.button("Cancel").clicked() { done = Some(false); }
+    });
+    match done {
+        None => true,
+        Some(false) => false,
+        Some(true) => {
+            if i < app.ch["positive"].len() && app.ch["positive"][i]["name"].s() == "Natural Venom" {
+                app.ch["positive"][i].set("detail", venom_detail(v).as_str());
+                set_quality_level(app, "positive", i, karma);
+            }
+            false
+        }
+    }
+}
 pub(crate) fn set_quality_level(app: &mut App, key: &str, i: usize, v: i64) {
     let q = app.ch[key][i].clone();
     if app.career() {          // levels bought (positive) or bought off (negative) on the Karma log

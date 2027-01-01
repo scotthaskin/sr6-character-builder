@@ -130,6 +130,8 @@ pub enum Dlg {
     Contact { c: V },
     /// the classic interface's Select dialog (classic.rs)
     Select(classic::Select),
+    /// Natural Venom's options (Companion p.119; user's request, Jan 2027): the quality row (positive, index) and the choices
+    Venom { i: usize, v: V },
 }
 
 #[derive(Default)]
@@ -633,6 +635,7 @@ impl App {
             },
             Dlg::Deck { mut d } => if let deck::Done::Open = deck::show(self, ui, &mut d) { keep = Some(Dlg::Deck { d }); },
             Dlg::Vehicle { mut d } => if let vehicle::Done::Open = vehicle::show(self, ui, &mut d) { keep = Some(Dlg::Vehicle { d }); },
+            Dlg::Venom { i, mut v } => if pages::venom_dialog(self, ui, i, &mut v) { keep = Some(Dlg::Venom { i, v }); },
             Dlg::Contact { mut c } => {
                 let mut done: Option<bool> = None;
                 let career = self.career();
