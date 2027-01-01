@@ -224,6 +224,7 @@ SHIELD_MAX = f"IF(ISNUMBER('Gear - Summary'!$C${GM0 + 2}),'Gear - Summary'!$C${G
 # qualities that are taken for something (user's request, Dec 2026: the app greys out the Detail box of every other quality): name ->
 # what goes in Detail (the box's placeholder), hand-checked from the quality texts; a quality not here has no detail
 QUAL_DETAIL = {
+    "Natural Venom": "vector(s), speed, power, Stun or Physical",          # Companion p.119
     # positive
     "Affinity for Transit (Source)": "form of mass transit", "An Extension of Yourself": "the weapon", "Aptitude (Skill)": "skill",
     "Arcane Resilience Training (Attribute)": "Logic, Intuition or Charisma", "Attribute Mastery": "attribute",
@@ -1049,14 +1050,45 @@ _WRIST_DEF = next(g_[13] for g_ in GEAR if g_[0] == WRIST_SHIELD)
 assert all(any(q_[0] == n_ for q_ in QUALITIES) for n_ in QUAL_NEEDS), [n_ for n_ in QUAL_NEEDS if not any(q_[0] == n_ for q_ in QUALITIES)]
 assert all(any(q_[0] == n_ for q_ in QUALITIES) for n_ in QUAL_DETAIL), [n_ for n_ in QUAL_DETAIL if not any(q_[0] == n_ for q_ in QUALITIES)]
 # Metagenic qualities (Companion p.118-130, the positive and negative metagenic qualities): only for a changeling, so only
-# with a SURGE collective chosen (user's request, Dec 2026; "Random (no collective)" for one that fits none)
+# with a SURGE collective chosen (user's request, Dec 2026; "No collective" for one that fits none, Jan 2027: was "Random (no collective)")
 METAGENIC = sorted(q_[0] for q_ in QUALITIES if q_[5] == "Companion" and isinstance(q_[6], int) and 118 <= q_[6] <= 130)
 assert len(METAGENIC) == 96 and "360 Degree Sight" in METAGENIC and not any(n_.startswith("Infected") for n_ in METAGENIC), len(METAGENIC)
 METAGENIC_MSG = "Changelings only: choose a SURGE collective (Companion p.117)"
-RANDOM_COLL = "Random (no collective)"
-METAGENIC_CAP = 30          # Companion p.118: a random changeling's metagenic qualities, chosen at creation, up to 30 points
-METAGENIC_CAP_MSG = "Metagenic qualities at most 30 Karma for a random changeling (now "
+RANDOM_COLL = "No collective"
+METAGENIC_CAP = 30          # Companion p.118: a changeling with no collective: metagenic qualities chosen at creation, up to 30 points
+METAGENIC_CAP_MSG = "Metagenic qualities at most 30 Karma with no collective (now "
 assert any(c_[0] == RANDOM_COLL for c_ in DS.COLLECTIVES)
+# the categories of the metagenic qualities (Companion p.118-130 headings), in the book's order (p.118 Random Selection: a D6 picks one of
+# the six positive or six negative categories, in this order; user's request, Jan 2027). Hand-checked from the pages; app only.
+METAGENIC_CATS = {
+    "Positive": {
+        "Animal Pelage": ["Camouflage", "Insulating Coat", "Quills"],
+        "Beneficial Secretions and Spittle": ["Corrosive Spit", "Defensive Secretion", "Greasy Skin", "Natural Venom"],
+        "Complex Traits": ["Arcane Arrester", "Climate Adaptation", "Gills (Air)", "Gills (Freshwater)", "Gills (Saltwater)", "Glamour",
+                           "Metagenic (Attribute) Improvement", "Metahuman Traits", "Nasty Vibe", "Photometabolism", "Tough Gut"],
+        "Dermal Alterations": ["Bark", "Blubber", "Camouflage (Basic)", "Camouflage (Dynamic)", "Dragon", "Granite", "Rhino", "Thorns"],
+        "Metagenic Senses": ["Balance Receptor", "Biosonar", "Broadened Auditory Spectrum", "Electrosense", "Magnetosense", "Manasense",
+                             "Thermal Sense", "Underwater Vision", "Vomeronasal Gland"],
+        "Metagenic Morphisms": ["360 Degree Sight", "Beak, Raptor", "Beak, Standard", "Bicardiac", "Bone Spikes", "Celerity", "Claws (Digging)",
+                                "Claws (Razor)", "Claws (Retractable)", "Elongated Limbs", "Fangs", "Frog Tongue", "Functional Tail (Balance)",
+                                "Functional Tail (Paddle)", "Functional Tail (Prehensile)", "Functional Tail (Thagomizer)", "Functional Tail (Whip)",
+                                "Functional Wings (Type 1)", "Functional Wings (Type 2)", "Goring Horns", "Keen-Eared", "Larger Tusks",
+                                "Marsupial Pouch", "Monkey Paws", "Proboscis", "Satyr Legs", "Setae", "Shiva Arms",
+                                "Webbed Digits"],
+    },
+    "Negative": {
+        "Aural Helix Dysmorphia (AHD)": ["Avian", "Canine/Feline", "Cephalopod", "Pachy (Rhino, Elephant, Hippo)"],
+        "Biological Dysmorphia": ["Asymmetric Deformity (Picasso/Mild)", "Asymmetric Deformity (Quasimodo/Severe)", "Broad Feet", "Reflective Eyes",
+                                  "Third Eye"],
+        "Metagenic Anomalies": ["Bioluminescence", "Critter Spook", "Cyclopean Eye", "Mad Eyes", "Mood Hair", "Striking Skin Pigmentation",
+                                "Unusual Hair"],
+        "Metagenic Defects": ["Impaired", "Neoteny", "Poor Healer", "Progeria", "Symbiosis"],
+        "Metagenic Throwbacks": ["Cold-Blooded", "Feathers", "Hairless", "Insectoid Features", "Scales", "Scent Gland", "Stubby Arms", "Vestigial Tail"],
+        "Neuropathic Adjusted States (NAS)": ["Berserker", "Neuralgia", "Nocturnal"],
+    },
+}
+METAGENIC_CAT = {q_: c_ for t_ in METAGENIC_CATS.values() for c_, qs_ in t_.items() for q_ in qs_}
+assert sorted(METAGENIC_CAT) == METAGENIC and all(len(t_) == 6 for t_ in METAGENIC_CATS.values()), set(METAGENIC) ^ set(METAGENIC_CAT)
 FONT = "Times New Roman"
 MINSZ = 14
 SCALE = 1.45

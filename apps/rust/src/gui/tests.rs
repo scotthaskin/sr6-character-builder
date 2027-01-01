@@ -2064,7 +2064,7 @@ fn surge_collective_adds_racial_qualities_and_karma() {
     // the Identity page and the printed sheet show it
     app.page = 0;
     let cells: Vec<String> = shown(&mut app).cells().iter().map(|c| c.text.clone()).collect();
-    assert!(cells.iter().any(|t| t == "SURGE"), "beside the metatype");
+    assert!(cells.iter().any(|t| t == "SURGE collective"), "beside the metatype");
     assert!(shown(&mut app).cells().iter().any(|c| c.opts.iter().any(|o| o.starts_with("Kali-Ani")) && c.text == "optional"), "a grey \"optional\" blank entry");
     let opts: Vec<String> = shown(&mut app).cells().iter().filter(|c| c.opts.iter().any(|o| o.starts_with("Kali-Ani"))).flat_map(|c| c.opts.iter().cloned()).collect();
     assert!(opts.contains(&"Anubis\u{1f}8 Karma · usually Elf, human".to_string()), "each option's hover text gives its Karma");
@@ -4643,7 +4643,7 @@ fn edge_boosts_and_actions_on_the_actions_page() {
 #[test]
 fn metagenic_qualities_need_a_surge_collective() {
     // Companion p.118-130: metagenic qualities are for changelings only, so a SURGE collective must be chosen (user's request,
-    // Dec 2026); "Random (no collective)" (p.118) has no qualities or Karma of its own
+    // Dec 2026); "No collective" (p.118) has no qualities or Karma of its own
     setup();
     let mut app = App::new(None);
     let mut ch = rules::new_character();
@@ -4660,7 +4660,7 @@ fn metagenic_qualities_need_a_surge_collective() {
     assert!(rules::is_metagenic("360 Degree Sight") && !rules::is_metagenic("Low-Light Vision") && !rules::is_metagenic("Infected: Ghoul"));
     let k0 = app.r["karma"]["remaining"].int();
     let n0 = app.r["racial"].l().len();
-    app.ch.set("collective", "Random (no collective)"); app.after_change();
+    app.ch.set("collective", "No collective"); app.after_change();
     assert_eq!(st(&app, "positive", 0), "OK");
     assert_eq!(st(&app, "negative", 0), "OK");
     assert_eq!(app.r["karma"]["remaining"].int(), k0, "no Karma of its own");
@@ -4671,13 +4671,13 @@ fn metagenic_qualities_need_a_surge_collective() {
     app.ch.set("positive", l![d!{"name" => "360 Degree Sight", "detail" => "", "level" => 2, "override" => ""}]); app.after_change();
     assert_eq!((app.r["positive"][0]["status"].py(), app.r["positive"][0]["cost"].int()), ("OK".to_string(), 10));
     // a random changeling's metagenic qualities: at most 30 Karma, positive costs and negative bonuses added (Companion p.118)
-    app.ch.set("collective", "Random (no collective)");
+    app.ch.set("collective", "No collective");
     app.ch.set("positive", l![q("Celerity"), q("Granite"), q("Ambidextrous")]);          // 5 + 15
     app.ch.set("negative", l![q("Neoteny")]);                                            // 10: 30 in all
     app.after_change();
     assert_eq!((st(&app, "positive", 0), st(&app, "negative", 0)), ("OK".to_string(), "OK".to_string()), "30 is allowed");
     app.ch.set("negative", l![q("Neoteny"), q("Hairless")]); app.after_change();       // + 4 = 34
-    let over = "Metagenic qualities at most 30 Karma for a random changeling (now 34; Companion p.118)";
+    let over = "Metagenic qualities at most 30 Karma with no collective (now 34; Companion p.118)";
     assert_eq!((st(&app, "positive", 1), st(&app, "negative", 1)), (over.to_string(), over.to_string()));
     assert_eq!(st(&app, "positive", 2), "OK", "an ordinary quality doesn't count");
     app.ch.set("collective", "Monolith"); app.after_change();
@@ -5118,4 +5118,174 @@ fn mentor_picker_columns() {
     assert!(has_text(&mut app, "Change…") && has_text(&mut app, "Clear"));
     click(&mut app, "Clear");
     assert!(!app.ch["magic"]["mentor"].truthy());
+}
+
+/// situational adept powers (user's request, Jan 2027): shown beside the skills, weapons, Edge and in the side panel, never added to the pools
+#[test]
+fn situational_adept_powers_shown() {
+    setup();
+    let mut app = App::new(None);
+    app.ch = magic_char("Adept");
+    app.ch["skills"]["Athletics"].set("pts", 3);
+    app.ch["skills"]["Firearms"].set("pts", 3);
+    app.after_change();
+    let athletics = app.r["skills"]["Athletics"]["pool"].int();
+    for (p, l, d) in [("Great Leap", 2, ""), ("Hip Shooter", 2, ""), ("Danger Sense", 1, ""), ("Enhanced Perception", 1, ""), ("Improved Sense", 1, "Sight"),
+                      ("Kinesics", 1, ""), ("Kinesics Mastery", 1, ""), ("Nail Driver", 1, "")] {
+        app.ch["magic"]["powers"].push(crate::d! {"name" => p, "detail" => d, "level" => l});
+    }
+    app.ch["gear"].push(crate::d! {"name" => "Ares Predator VI", "rating" => 0, "qty" => 1, "grade" => "", "capacity" => false, "contents" => "", "label" => "", "in_play" => false});
+    app.after_change();
+    assert_eq!(app.r["skills"]["Athletics"]["pool"].int(), athletics, "not added to the pool");
+    let sits = rules::situational_powers(&app.ch, &app.r);
+    let strength = app.r["attrs"]["Strength"]["augmented"].int();
+    let gl = sits.iter().find(|s| s.power == "Great Leap").unwrap();
+    assert_eq!(gl.short, format!("{} jumping", athletics - app.r["attrs"]["Agility"]["augmented"].int() + strength + 2));
+    assert!(sits.iter().any(|s| s.power == "Improved Sense" && s.short == "+1 Edge (sight)"));
+    assert!(sits.iter().any(|s| s.power == "Kinesics" && s.short.contains("2 times")), "Kinesics Mastery adds a time");
+    assert!(rules::situational_for_skill(&sits, "Perception").len() == 2);
+    let gun = app.r["gear"].l().iter().find(|g| g["name"].s() == "Ares Predator VI").unwrap().clone();
+    let ws = rules::weapon_situational(&app.ch, &gun, "Firearms", false, 9);
+    assert!(ws.iter().any(|w| w.0 == "Hip Shooter" && w.1 == 2) && ws.iter().any(|w| w.0 == "Nail Driver" && w.1 == 1));
+    assert!(rules::weapon_situational(&app.ch, &gun, "Firearms", true, 9).is_empty(), "not on a mounted weapon");
+    app.page = 2;
+    assert!(has_text(&mut app, "Great Leap:"), "beside the skill");
+    app.page = crate::gui::ACTIONS_PAGE;
+    assert!(has_text(&mut app, "Edge from your adept powers") && has_text(&mut app, "Surprise test"));
+    app.ch["career"].set("finished", true); app.after_change();
+    let ui = app.side_pass(None).unwrap();
+    let cells: Vec<String> = ui.cells().iter().map(|c| c.text.clone()).collect();
+    assert!(cells.iter().any(|t| t == "Adept powers (situational)"));
+    assert!(cells.iter().any(|t| t.starts_with("Ares Predator VI — ") && t.contains("w/ Hip Shooter")), "{cells:?}");
+    assert!(crate::sheet::html_sheet(&app.ch, &app.r, "test").contains("Situational power"));
+}
+
+/// the Matrix page's modifiers (user's request, Jan 2027): wounds, the device's Matrix damage and a situational modifier on every pool;
+/// wounds aren't taken off damage resistance or agents; the side panel's pools lose the wound modifier too
+#[test]
+fn matrix_modifiers_applied() {
+    setup();
+    let mut app = App::new(None);
+    let mut ch = rules::new_character();
+    ch.set("manual", true);
+    for a in ["Logic", "Intuition", "Willpower", "Charisma", "Reaction", "Body"] { ch["attributes"][a].set("set", 5); }
+    ch["skills"]["Cracking"].set("set", 4);
+    let it = |name: &str, contents: &str, rating: i64| d! {"name" => name, "rating" => rating, "qty" => "", "grade" => "", "capacity" => false,
+                                                          "contents" => contents, "label" => "", "in_play" => false};
+    ch["gear"] = crate::l![it("Hermes Ikon", "", 0), it("Erika MCD-6", "", 0), it("Agent", "Erika MCD-6", 1)];
+    app.ch = ch; app.after_change();
+    assert_eq!(matrix::persona_device(&app.ch), Some(1), "the cyberdeck");
+    assert_eq!(matrix::modifiers(&app.ch, &app.r).0 + matrix::modifiers(&app.ch, &app.r).1, 0, "unhurt");
+    app.ch.set("condition", d! {"physical" => 3, "stun" => 3});          // two rows: −2
+    app.ch["gear"][1].set("damage", 7);                                    // −2
+    app.ch.set("matrix", d! {"situational" => 1});
+    app.after_change();
+    let (w, dm, sit, how) = matrix::modifiers(&app.ch, &app.r);
+    assert_eq!((w, dm, sit), (-2, -2, 1), "{how:?}");
+    app.page = PAGES.iter().position(|p| *p == "Matrix").unwrap();
+    let ui = shown(&mut app);
+    let cells = ui.cells();
+    // Brute Force: Cracking 4 + Logic 5 = 9, −2 −2 +1 = 6
+    assert!(cells.iter().any(|c| c.text == "6" && c.tip.contains("Cracking + Logic = 9") && c.tip.contains("wound modifier") && c.tip.contains("+1 situational")));
+    // biofeedback: Willpower 5, no wounds (damage resistance) and no device: 5 + 1
+    assert!(cells.iter().any(|c| c.text == "6" && c.tip.starts_with("Resist biofeedback: Willpower = 5") && !c.tip.contains("wound")));
+    // an agent: Rating 1 × 2 = 2, the device's damage and the situational modifier only: 2 − 2 + 1 = 1
+    assert!(cells.iter().any(|c| c.text == "1" && c.tip.starts_with("Rating 1 × 2 = 2") && !c.tip.contains("wound")));
+    // the agent takes damage only from the device it runs on: damage on the commlink (not its host) leaves it alone
+    app.ch["gear"][1].set("damage", 0); app.ch["gear"][0].set("damage", 9); app.after_change();
+    assert_eq!(matrix::agent_damage(&app.ch, Some(1)).0, 0);
+    assert_eq!(matrix::agent_damage(&app.ch, Some(0)).0, -3);
+    assert_eq!(matrix::agent_damage(&app.ch, None).0, 0, "not running");
+    let ui2 = shown(&mut app);
+    let cells = ui2.cells();
+    assert!(cells.iter().any(|c| c.text == "3" && c.tip.starts_with("Rating 1 × 2 = 2") && !c.tip.contains("Matrix damage")), "2 + 1 situational");
+    app.ch["gear"][1].set("damage", 7); app.ch["gear"][0].set("damage", 0); app.after_change();
+    // switched off on the page
+    app.ch["matrix"].set("no_wounds", true); app.ch["matrix"].set("no_device_damage", true); app.after_change();
+    assert_eq!(matrix::modifiers(&app.ch, &app.r).0 + matrix::modifiers(&app.ch, &app.r).1, 0);
+    assert_eq!(matrix::persona(&app.ch, &app.r).3, 0, "the modifier keys don't override the persona");
+    // the side panel: the Defense test and the actions' dice lose the wound modifier
+    app.ch["career"].set("finished", true); app.after_change();
+    let (v, h) = crate::gui::actions::defense_test(&app);
+    assert_eq!(v, 10 - 2, "{h}");
+    app.ch.set("common_actions", crate::l!["Dodge"]); app.after_change();
+    let (d, _) = crate::gui::actions::dice(&app, "Dodge").unwrap();
+    assert!(d.ends_with("(−2)"), "{d}");
+    assert_eq!(crate::gui::condition::minus_wounds("8–12", 2), "6–10");
+}
+
+/// a changeling with no collective (Companion p.118; user's request, Jan 2027): the Identity page's metagenic section, its picker (only
+/// metagenic qualities, by category, red past 30 Karma) and the random roll opening it on a category; older saves' "Random (no collective)"
+#[test]
+fn no_collective_metagenic_picker_and_roll() {
+    setup();
+    // Natural Venom (Companion p.119) is there, priced by level = its Karma; the heading read as a quality is gone and an old save finds 360 Degree Sight
+    assert_eq!(rules::data().data["metagenic_cat"]["Natural Venom"].s(), "Beneficial Secretions and Spittle");
+    assert!(!rules::data().quality.has("Metagenic Morphisms"));
+    let mut old = rules::new_character();
+    old["positive"].push(crate::d! {"name" => "Metagenic Morphisms", "id" => rules::data().data["catalog_ids"]["qualities"]["alias"]["Metagenic Morphisms"].clone(), "detail" => "", "level" => 2, "override" => ""});
+    rules::resolve_ids(&mut old);
+    assert_eq!(old["positive"][0]["name"].s(), "360 Degree Sight");
+    let dt = rules::data();
+    for k in ["Positive", "Negative"] {
+        assert_eq!(dt.data["metagenic_cats"][k].len(), 6);
+        for c in dt.data["metagenic_cats"][k].l() { assert!(dt.data["metagenic"].l().iter().any(|q| dt.data["metagenic_cat"][q.s()] == *c), "{}", c.py()); }
+    }
+    assert!(dt.data["metagenic"].l().iter().all(|q| dt.data["metagenic_cat"][q.s()].truthy()));
+    // an older file's name opens as "No collective"
+    let mut ch = rules::new_character();
+    ch.set("collective", "Random (no collective)");
+    rules::resolve_ids(&mut ch);
+    assert_eq!(ch["collective"].s(), "No collective");
+    let mut app = App::new(None);
+    ch.set("metatype", "Human");
+    app.ch = ch; app.after_change();
+    app.page = 0;
+    assert!(has_text(&mut app, "Metagenic qualities: 0 of 30 Karma") && has_text(&mut app, "None taken yet."));
+    click(&mut app, "Add metagenic quality…");
+    match app.dialogs.last() {
+        Some(Dlg::Picker { picker, target: crate::gui::PickFor::Metagenic }) => {
+            assert_eq!(picker.rows.len(), dt.data["metagenic"].len(), "only the metagenic qualities");
+            assert_eq!(picker.filter.as_ref().unwrap().2, 0, "all categories");
+            assert!(picker.rows.iter().all(|r| r["category"].truthy()));
+        }
+        _ => panic!("no metagenic picker"),
+    }
+    app.dialogs.clear();
+    // picking goes into the right block; the total counts positive costs and negative bonuses
+    pages::picked(&mut app, crate::gui::PickFor::Metagenic, vec!["Granite".into()]);
+    pages::picked(&mut app, crate::gui::PickFor::Metagenic, vec!["Neoteny".into()]);
+    app.after_change();
+    assert_eq!(app.ch["positive"].l().last().unwrap()["name"].s(), "Granite");
+    assert_eq!(app.ch["negative"].l().last().unwrap()["name"].s(), "Neoteny");
+    assert!(has_text(&mut app, "Metagenic qualities: 25 of 30 Karma"));
+    // the picker marks what would go past 30 (Celerity 5 fits, Metagenic (Attribute) Improvement 15 doesn't)
+    pages::open_metagenic_picker(&mut app, Some("Metagenic Morphisms".into()));
+    match app.dialogs.last() {
+        Some(Dlg::Picker { picker, .. }) => {
+            let f = picker.filter.as_ref().unwrap();
+            assert_eq!(f.1[f.2], "Metagenic Morphisms", "opened on the category");
+            let row = |n: &str| picker.rows.iter().find(|r| r["name"].s() == n).unwrap().clone();
+            assert!(!row("Celerity")["_why"].truthy());
+            assert!(row("Metagenic (Attribute) Improvement")["_why"].s().contains("past 30 Karma"));
+        }
+        _ => panic!(),
+    }
+    app.dialogs.clear();
+    // the roll: a category of the right kind, shown, and the picker open on it
+    for _ in 0..12 {
+        click(&mut app, "Roll a random trait");
+        let roll = app.st.meta_roll.clone();
+        let Some(Dlg::Picker { picker, .. }) = app.dialogs.last() else { panic!("no picker after the roll") };
+        let f = picker.filter.as_ref().unwrap();
+        let cat = f.1[f.2].clone();
+        let a: usize = roll.split(' ').nth(1).unwrap().parse().unwrap();
+        let kind = if a % 2 == 1 { "Positive" } else { "Negative" };
+        assert!(dt.data["metagenic_cats"][kind].l().iter().any(|c| c.s() == cat), "{roll}");
+        assert!(roll.ends_with(&cat));
+        app.dialogs.clear();
+    }
+    // another collective: no section
+    app.ch.set("collective", "Monolith"); app.after_change();
+    assert!(!has_text(&mut app, "Roll a random trait"));
 }

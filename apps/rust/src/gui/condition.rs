@@ -32,6 +32,18 @@ pub fn wound_modifier(ch: &V, phys: i64, stun: i64) -> (i64, String) {
     (pen, how.join("; "))
 }
 
+/// the character's wound modifier now (user's request, Jan 2027: applied to the side panel's and Matrix page's pools): the damage on
+/// the Condition page, each track at most its boxes -> (penalty, how)
+pub fn current_wounds(ch: &V, r: &V) -> (i64, String) {
+    let d = &r["derived"];
+    let (p, s) = (n(&ch["condition"]["physical"]).int(), n(&ch["condition"]["stun"]).int());
+    wound_modifier(ch, p.min(d["Physical boxes"].int()).max(0), s.min(d["Stun boxes"].int()).max(0))
+}
+/// a shown pool with the wound modifier taken off each number ("11" -> "9", "8–12" -> "6–10"; at least 0); "+1"-style bonuses are left
+pub fn minus_wounds(v: &str, pen: i64) -> String {
+    if pen <= 0 || v.starts_with('+') { return v.to_string(); }
+    regex::Regex::new(r"\d+").unwrap().replace_all(v, |c: &regex::Captures| (c[0].parse::<i64>().unwrap_or(0) - pen).max(0).to_string()).into_owned()
+}
 /// damage taken (Core p.38): Stun past a full Stun monitor becomes Physical, Physical past a full monitor becomes Overflow
 pub fn take(ch: &mut V, r: &V, amount: i64, physical: bool) {
     let max = |k: &str| r["derived"][k].int();

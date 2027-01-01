@@ -51,6 +51,10 @@ RENAMED = {
         "Northrop-Lockheed Vespae": "Missile: Northrop-Lockheed Vespae (SAM)",
         "Saab-Saaker AIM-11V": "Missile: Saab-Saaker AIM-11V (AAM)",
     },
+    "qualities": {
+        # Companion p.123: the Metagenic Morphisms heading was read as a quality carrying 360 Degree Sight's cost (Jan 2027)
+        "Metagenic Morphisms": "360 Degree Sight",
+    },
 }
 
 

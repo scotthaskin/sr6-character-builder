@@ -2684,7 +2684,7 @@
    "Meat Surrogacy": "560bd270-e881-4f82-90a0-e3bef424771a",
    "Mentor Spirit": "927e9739-8adf-4cbb-a155-925782c2b53d",
    "Metagenic (Attribute) Improvement": "628e5a8f-1b55-43b2-80b2-f381ffb75412",
-   "Metagenic Morphisms": "d848552d-8147-4f9a-90e8-e6414aed93c7",
+   "Metagenic Morphisms": "0da6d0bd-2850-416e-a334-880220a52228",
    "Metahuman Traits": "12aa3968-db32-4821-852e-09189e97926c",
    "Military Medicine": "8fdf68c6-5c96-4851-b554-55350f4a51d8",
    "Misaligned Souls": "871fe0d7-6ef8-4c12-8c3a-8abfb8687a61",
@@ -2701,6 +2701,7 @@
    "Nasty Vibe": "70c9cb04-c097-4932-9077-d0d5e7b3ff30",
    "Natural Born Follower": "18face69-777c-4425-abba-2306fb0d6da3",
    "Natural Hacker": "5c3c3466-1c69-4fbe-bf70-7e513268c464",
+   "Natural Venom": "49f38651-c8ad-4e0d-9c67-2604c932f13d",
    "Neoteny": "15ccc665-b00a-44b5-89db-3ee282788823",
    "Network Connections": "dc2eb8d3-68e6-497f-aa58-cd1e03f3224f",
    "Network Synergy": "84d9796d-e144-4b79-a9ce-0ee79c8b666e",
@@ -2850,7 +2851,9 @@
    "Zero-Zone Mentality": "68052b3d-397a-4eed-ab01-49cb4b01681a",
    "rEVOlutionary": "3c9a710b-f20d-4239-9fad-60c7946ad066"
   },
-  "merged": {}
+  "merged": {
+   "d848552d-8147-4f9a-90e8-e6414aed93c7": "0da6d0bd-2850-416e-a334-880220a52228"
+  }
  },
  "spells": {
   "ids": {

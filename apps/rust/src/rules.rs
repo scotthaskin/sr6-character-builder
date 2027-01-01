@@ -240,6 +240,259 @@ pub fn add_dv(dv: &str, add: i64, pt: i64) -> String {
     if add == 0 && pt == 0 { return dv.to_string(); }
     regex::Regex::new(r"(\d+)([PS])").unwrap().replace_all(dv, |c: &regex::Captures| { let b: i64 = c[1].parse().unwrap_or(0); format!("{}{}", b + add + pt.min(b), &c[2]) }).into_owned()
 }
+/// an adept power's situational bonus (user's request, Jan 2027): shown beside the pools it applies to ("12 w/ Great Leap"), never added
+/// to the pools the rules work out. `kind`: "skill" (`target` = skill names split by '|'), "resist" (defending / resisting), "combat",
+/// "other"; `edge` = the power gives Edge in a situation (the Actions page's Edge section); `short` = a few words for a table cell,
+/// `text` = the whole of it in our own words with the book page
+pub struct Sit { pub power: String, pub kind: &'static str, pub target: String, pub edge: bool, pub short: String, pub text: String }
+/// the situational adept powers the character has, worked out with its numbers (career values once creation is finished). Read from
+/// Core p.156-158, Street Wyrd p.77-84, Deadly Arts p.170-172, Smooth Operations p.111-112, Deus ex Arcana p.168. Powers already
+/// applied elsewhere (Combat Sense / Side Step on defense, Lie Detector on Judge Intentions, the weapon powers, Pain Resistance,
+/// Multitasking, Sustenance, Mystic Armor, the attribute / ability powers) aren't repeated, except for their situational parts
+pub fn situational_powers(ch: &V, r: &V) -> Vec<Sit> {
+    let fin = ch["career"]["finished"].truthy();
+    let at = |a: &str| if fin && r["career"]["attrs"][a].is_dict() { r["career"]["attrs"][a]["augmented"].int() } else { r["attrs"][a]["augmented"].int() };
+    let magic = if r["magic_now"].is_none() { r["magic_after_essence"].int() } else { n(&r["magic_now"]).int() };
+    let pool = |s: &str| if fin { r["career"]["skills"][s]["pool"].int() } else { r["skills"][s]["pool"].int() };
+    let rank = |s: &str| (pool(s) - at(r["skills"][s]["linked"].s())).max(0);
+    let lv = |p: &str| power_level(ch, p);
+    let pl = |k: i64| if k == 1 { "" } else { "s" };
+    let mut out: Vec<Sit> = vec![];
+    let mut add = |power: &str, kind: &'static str, target: &str, edge: bool, short: String, text: String| {
+        out.push(Sit { power: power.to_string(), kind, target: target.to_string(), edge, short, text });
+    };
+    // ---- senses and Perception
+    if lv("Enhanced Perception") > 0 {
+        add("Enhanced Perception", "skill", "Perception", true, "+1 Edge finding hidden things".into(),
+            "Enhanced Perception (Core p.157): 1 Edge when you Observe in Detail, or make a Perception test to find something hidden or overhear what you aren't meant to.".into());
+    }
+    for p in ch["magic"]["powers"].l().iter().filter(|p| p["name"].s() == "Improved Sense") {
+        let sense = p["detail"].py().replace("None", "");
+        let s = if sense.trim().is_empty() { "the sense in Detail".to_string() } else { sense.trim().to_lowercase() };
+        add("Improved Sense", "skill", "Perception", true, format!("+1 Edge ({s})"),
+            format!("Improved Sense (Core p.157): a bonus Edge on a test using {s}, kept only if you spend it on that test; once per sense."));
+    }
+    if lv("Starlight Sight") > 0 {
+        add("Starlight Sight", "skill", "Perception", false, format!("{} in the dark", pool("Perception") + 1),
+            format!("Starlight Sight (Deadly Arts p.172): while on (a Minor Action), low-light vision and flare compensation, and +1 die on Perception tests in the dark: {} dice.", pool("Perception") + 1));
+    }
+    if lv("Linguistics") > 0 {
+        add("Linguistics", "skill", "Perception", false, format!("{} understanding a language you know", pool("Perception") + 1),
+            format!("Linguistics (Street Wyrd p.81): +1 die on Perception tests to understand a language you're trained in ({} dice); a new language at the basic level after an hour of hearing it, with no Karma.", pool("Perception") + 1));
+    }
+    if lv("Motion Sense") > 0 {
+        let p = rank("Perception") + magic;
+        add("Motion Sense", "skill", "Perception", false, format!("{p} sensing motion (3)"),
+            format!("Motion Sense (Deadly Arts p.171): Perception + Magic = {p} dice, threshold 3 (against Stealth + Agility if the target is hiding), to sense movement within Magic × 2 = {} m; a target found this way cuts blind-fire penalties by 2. Astral barriers and spells stop it unless you use it as a Major Action.", magic * 2));
+    }
+    if lv("Bloodhound") > 0 {
+        add("Bloodhound", "skill", "Perception|Outdoors", false, format!("sniff out {}, track {}", rank("Perception") + at("Intuition"), rank("Outdoors") + at("Intuition")),
+            format!("Bloodhound (Deadly Arts p.170): sniff out danger or people nearby with Perception + Intuition ({} dice), track by scent with Outdoors (Tracking) + Intuition ({} dice), and know people by their smell (a Memory test). −1 die resisting inhaled irritants without a mask.",
+                    rank("Perception") + at("Intuition"), rank("Outdoors") + at("Intuition")));
+    }
+    if lv("Empathic Sense") > 0 {
+        add("Empathic Sense", "skill", "Perception", true, format!("read feelings {}", rank("Perception") + at("Intuition")),
+            format!("Empathic Sense (Street Wyrd p.80): a Minor Action and Perception + Intuition ({} dice) read a visible target's feelings and health (the Assensing table, those parts only); using what you learn gives 1 Edge on an opposed social test against them.", rank("Perception") + at("Intuition")));
+    }
+    if lv("Direction Sense") > 0 {
+        add("Direction Sense", "skill", "Outdoors", true, "+1 Edge finding the way".into(),
+            "Direction Sense (Core p.156): 1 Edge on an Outdoors test about directions, spent on that test.".into());
+    }
+    // ---- movement
+    let gl = lv("Great Leap");
+    if gl > 0 {
+        let p = rank("Athletics") + at("Strength") + gl;
+        add("Great Leap", "skill", "Athletics", false, format!("{p} jumping"),
+            format!("Great Leap {gl} (Street Wyrd p.81): after a Minor Action to focus, a Jumping test (Athletics + Strength) gets +{gl} dice = {p}, and each hit carries you 2 m running, 1 m standing, 0.5 m straight up."));
+    }
+    let da = lv("Dash");
+    if da > 0 { add("Dash", "skill", "Athletics", false, format!("+{da} m sprinting"), format!("Dash {da} (Street Wyrd p.79): with a Minor Action to focus, a Sprint goes {da} m further.")); }
+    let ff = lv("Freefall");
+    if ff > 0 { add("Freefall", "other", "", false, format!("+{} m before falling damage", ff * 3), format!("Freefall {ff} (Street Wyrd p.81): you fall {} m further before working out falling damage (Core p.113).", ff * 3)); }
+    // ---- social
+    let inf = pool("Influence");
+    let cv = lv("Commanding Voice");
+    if cv > 0 {
+        add("Commanding Voice", "skill", "Influence", false, format!("{} intimidating", inf + cv),
+            format!("Commanding Voice {cv} (Street Wyrd p.78): a Major Action; +{cv} dice on an opposed Influence (Intimidation) test you start ({} dice), and a target who loses obeys the order for a moment (in danger, at most {cv} rounds; nothing directly self-harming).", inf + cv));
+    }
+    let clv = lv("Calming Voice");
+    if clv > 0 {
+        add("Calming Voice", "skill", "Influence", false, format!("{} calming", inf + clv),
+            format!("Calming Voice {clv} (Smooth Operations p.111): a Major Action; +{clv} dice on Influence tests to calm people or defuse a situation ({} dice); Charisma + Influence (3) = {} dice lifts Confused, Frightened, Panicked, Misdirected, Smitten or Suckered from someone.",
+                    inf + clv, at("Charisma") + rank("Influence")));
+    }
+    let at_ = lv("Authoritative Tone");
+    if at_ > 0 {
+        add("Authoritative Tone", "skill", "Influence", false, format!("{} leading", inf + at_),
+            format!("Authoritative Tone {at_} (Smooth Operations p.111): a Major Action; +{at_} dice on Influence (Leadership) tests ({} dice), and those you lead gain the Follower status.", inf + at_));
+    }
+    if lv("Command Presence") > 0 {
+        add("Command Presence", "skill", "Influence", true, format!("{} leading, +1 Edge", inf + 2),
+            format!("Command Presence (Deadly Arts p.170): +2 dice and 1 Edge on Influence (Leadership) tests ({} dice); Small Unit Tactics thresholds 2 lower.", inf + 2));
+    }
+    if lv("Vocal Control") > 0 {
+        add("Vocal Control", "skill", "Con|Influence", true, "+1 Edge using your voice".into(),
+            "Vocal Control (Core p.158): 1 Edge on a Con or Influence test your voice plays a part in, once per encounter.".into());
+    }
+    let cc = lv("Cosmetic Control");
+    if cc > 0 {
+        add("Cosmetic Control", "skill", "Con", false, format!("Edge Boosts −{cc} (acting, disguise, impersonation)"),
+            format!("Cosmetic Control {cc} (Street Wyrd p.78-79): Edge Boosts cost {cc} less on Con tests for acting, disguise or impersonation (the gamemaster may allow some Influence tests too)."));
+    }
+    let fs = lv("Facial Sculpt");
+    if fs > 0 {
+        add("Facial Sculpt", "skill", "Stealth", false, format!("{} disguised", pool("Stealth") + fs),
+            format!("Facial Sculpt {fs} (Smooth Operations p.111): a Major Action, for Magic hours; +{fs} dice on Stealth (Disguise) tests: {} dice.", pool("Stealth") + fs));
+    }
+    let nf = lv("Nimble Fingers");
+    if nf > 0 {
+        let more = if nf > 1 { format!(", +{} dice", nf - 1) } else { String::new() };
+        add("Nimble Fingers", "skill", "Stealth|Engineering|Con", false, format!("Edge Boosts −1 on fine handwork{more}"),
+            format!("Nimble Fingers {nf} (Street Wyrd p.82-83): Edge Boosts cost 1 less on sleight of hand or pickpocketing (Stealth), lockpicking (Engineering) and fine handwork in a performance (Con){}.",
+                    if nf > 1 { format!("; +{} dice on them, and {} extra Minor Action{} only for picking up or putting down, reloading, using a simple device and the like", nf - 1, nf - 1, pl(nf - 1)) } else { String::new() }));
+    }
+    let ae = lv("Animal Empathy");
+    if ae > 0 {
+        add("Animal Empathy", "other", "", false, format!("Edge Boosts −1 on Charisma tests vs {}critters", if ae >= 2 { "all " } else { "mundane " }),
+            format!("Animal Empathy {ae} (Street Wyrd p.77): Edge Boosts cost 1 less on Charisma-based tests against mundane critters{}.", if ae >= 2 { ", and Awakened ones too" } else { "" }));
+    }
+    if lv("Enthralling Performance") > 0 {
+        let p = rank("Con") + magic;
+        add("Enthralling Performance", "skill", "Con", false, format!("enthrall {p}"),
+            format!("Enthralling Performance (Street Wyrd p.80-81): a Minor Action with a performance; Con (Performance) + Magic = {p} dice by default, the hits added to the audience's Perception thresholds; they stay entranced up to (Charisma + Magic) × net hits = {} × net hits minutes unless shaken out of it.", at("Charisma") + magic));
+    }
+    let ld = lv("Lie Detector");
+    if ld > 0 {
+        add("Lie Detector", "other", "", false, format!("+{ld} spotting lies, assensing feelings"),
+            format!("Lie Detector {ld} (Smooth Operations p.111): +{ld} on Judge Intentions (already counted there), and on assensing for feelings and tests to tell whether someone is lying."));
+    }
+    // ---- resisting and defending
+    if lv("Kinesics") > 0 {
+        let km = lv("Kinesics Mastery");
+        add("Kinesics", "resist", "", true, format!("+1 Edge resisting social tests ({} time{} an encounter)", 1 + km, pl(1 + km)),
+            format!("Kinesics (Core p.157): 1 Edge when resisting social tests or tests to read your feelings, intentions or honesty; {} time{} an encounter{}.",
+                    1 + km, pl(1 + km), if km > 0 { format!(" with Kinesics Mastery {km} (Street Wyrd p.81)") } else { String::new() }));
+    }
+    if lv("Charismatic Endurance") > 0 {
+        let comp = r["derived"]["Composure (WIL+CHA)"].int();
+        add("Charismatic Endurance", "resist", "", true, "+1 Edge defending against social tests".into(),
+            format!("Charismatic Endurance (Smooth Operations p.111): 1 Edge whenever you defend against an opposed social test, and a Composure (2) test ({comp} dice) shakes off an unwanted social status."));
+    }
+    let cr = lv("Cool Resolve");
+    if cr > 0 { add("Cool Resolve", "resist", "", false, format!("+{cr} resisting Influence and Fear"), format!("Cool Resolve {cr} (Street Wyrd p.78): you may add +{cr} dice when resisting someone else's Influence and when resisting the Fear power.")); }
+    let iw = lv("Iron Will");
+    if iw > 0 { add("Iron Will", "resist", "", false, format!("+{iw} resisting magical mind control"), format!("Iron Will {iw} (Street Wyrd p.81): +{iw} dice resisting magical mind control or emotional manipulation (spells, critter powers, adept powers).")); }
+    let cm = lv("Countermagic");
+    if cm > 0 { add("Countermagic", "resist", "", false, format!("+{cm} resisting spells"), format!("Countermagic {cm} (Street Wyrd p.79): a Minor Action; +{cm} dice on tests to resist spells.")); }
+    if lv("Spell Resistance") > 0 { add("Spell Resistance", "resist", "", true, "+1 Edge when a spell targets you".into(), "Spell Resistance (Core p.158): 1 Edge whenever a spell targets you.".into()); }
+    let ssh = lv("Spell Shroud");
+    if ssh > 0 { add("Spell Shroud", "resist", "", false, format!("+{ssh} against Detection spells"), format!("Spell Shroud {ssh} (Street Wyrd p.83): +{ssh} dice on tests against Detection spells.")); }
+    let cl = lv("Cloak");
+    if cl > 0 { add("Cloak", "resist", "", false, format!("−{cl} to read your aura"), format!("Cloak {cl} (Street Wyrd p.78): tests to read your aura may take −{cl} dice.")); }
+    if lv("Missile Parry") > 0 {
+        let p = at("Reaction") + at("Intuition") + rank("Close Combat");
+        add("Missile Parry", "resist", "", false, format!("Block thrown weapons: {p}"),
+            format!("Missile Parry (Street Wyrd p.82): Block (adding Close Combat) works against thrown and projectile weapons, not bullets: Reaction + Intuition + Close Combat = {p} dice before other bonuses; net hits above the weapon's DV let you catch it."));
+    }
+    if lv("Plague Cloud") > 0 {
+        add("Plague Cloud", "resist", "", true, "+1 Edge vs ranged attacks while on".into(),
+            "Plague Cloud (Deus ex Arcana p.168): while on (a Minor Action), 1 Edge when a ranged attack targets you, and whoever hits you in melee resists Pollutant damage.".into());
+    }
+    if lv("Blind Fighting") > 0 { add("Blind Fighting", "combat", "", false, "no vision Edge for melee foes".into(), "Blind Fighting (Street Wyrd p.78): poor vision never gives a close combat opponent Edge against you (ambush and surprise still do).".into()); }
+    // ---- combat
+    let surprise = at("Reaction") + at("Intuition") + lv("Combat Sense");
+    if lv("Danger Sense") > 0 {
+        add("Danger Sense", "combat", "", true, format!("Surprise test {surprise} (3), +1 Edge"),
+            format!("Danger Sense (Core p.156): 1 Edge before a Surprise test (Reaction + Intuition{} = {surprise} dice, threshold 3, Core p.108).", if lv("Combat Sense") > 0 { " + Combat Sense" } else { "" }));
+    } else if lv("Combat Sense") > 0 {
+        add("Combat Sense", "combat", "", false, format!("Surprise test {surprise} (3)"),
+            format!("Combat Sense {} (Core p.156): its dice also count on Surprise tests: Reaction + Intuition + {} = {surprise} dice, threshold 3 (Core p.108).", lv("Combat Sense"), lv("Combat Sense")));
+    }
+    let ab = lv("Adrenaline Boost");
+    if ab > 0 { add("Adrenaline Boost", "combat", "", false, format!("+{} initiative for {magic} rounds", ab * 2), format!("Adrenaline Boost {ab} (Core p.156): a Minor Action; +{} initiative score for Magic ({magic}) combat rounds, then drain {ab}.", ab * 2)); }
+    if lv("Air Dance") > 0 {
+        let g = n(&ch["initiation"]).int();
+        add("Air Dance", "combat", "", false, format!("+1 Minor per {} initiative ahead", (10 - g).max(1)),
+            format!("Air Dance (Street Wyrd p.77): at the start of a round, +1 Minor Action for every {} points of initiative (10 − your initiate grade) you're ahead of the fastest opponent.", (10 - g).max(1)));
+    }
+    if lv("Quick Strike") > 0 { add("Quick Strike", "combat", "", false, "may act first".into(), "Quick Strike (Street Wyrd p.83): after rolling initiative you may act first that round instead (your score and actions are unchanged); two with it go by their initiative.".into()); }
+    let ct = lv("Counterstrike");
+    if ct > 0 {
+        add("Counterstrike", "skill", "Close Combat", false, format!("+{ct} + Block's net hits after a Block"),
+            format!("Counterstrike {ct} (Street Wyrd p.79): on your first turn after blocking a close combat attack, a Minor Action adds {ct} dice plus the Block's net hits to your next close combat attack on that attacker."));
+    }
+    if lv("Maneuver") > 0 {
+        let p = rank("Close Combat") + at("Intuition");
+        add("Maneuver", "skill", "Close Combat", false, format!("outmaneuver {p} vs Intuition"),
+            format!("Maneuver (Street Wyrd p.82): a Major Action; Close Combat + Intuition = {p} dice against the opponent's Intuition; net hits become bonus dice on your next attack on them or your next defense against them, until the end of the next round."));
+    }
+    let bk = lv("Berserk");
+    if bk > 0 { add("Berserk", "combat", "", false, format!("+{bk} Physical, −{bk} Mental for {} rounds", bk * 2),
+        format!("Berserk {bk} (Street Wyrd p.77-78): a Minor Action; for {} rounds +{bk} to every Physical attribute (within the +4), −{bk} to every Mental one (not below 1), {bk} box{} of damage ignored for wound modifiers; you must attack; drain {} at the end.", bk * 2, if bk == 1 { "" } else { "es" }, bk * 2)); }
+    if lv("Distance Strike") > 0 { add("Distance Strike", "combat", "", false, format!("unarmed attacks up to {magic} m"), format!("Distance Strike (Street Wyrd p.79): your unarmed attacks reach up to Magic ({magic}) metres, with their usual DV and Attack Rating; the target may defend as against melee or ranged.")); }
+    let dg = lv("Distance Grasp");
+    if dg > 0 { add("Distance Grasp", "other", "", false, format!("Strength {dg}, {} m", dg * magic), format!("Distance Grasp {dg} (Street Wyrd p.79): a Minor Action; handle things up to {} m away (levels × Magic) with Strength {dg}; no attacks.", dg * magic)); }
+    if lv("Aid Sorcery") > 0 { let l = lv("Aid Sorcery"); add("Aid Sorcery", "other", "", false, format!("+{l} Sorcery dice to a caster you touch"), format!("Aid Sorcery {l} (Street Wyrd p.77): a Major Action, then a Minor each round to keep it; a spellcaster you touch adds {l} dice to Sorcery tests, and you resist {l} Stun drain each time.")); }
+    // ---- rolls of the power itself
+    for p in ch["magic"]["powers"].l().iter().filter(|p| p["name"].s() == "Attribute Boost (Attribute)" || p["name"].s() == "Attribute Boost: Mental") {
+        let l = n(&p["level"]).int().max(1);
+        let a = p["detail"].py().replace("None", "");
+        let a = if a.trim().is_empty() { "the attribute in Detail".to_string() } else { a.trim().to_string() };
+        let page = if p["name"].s() == "Attribute Boost: Mental" { "Street Wyrd p.77" } else { "Core p.156" };
+        add(p["name"].s(), "combat", "", false, format!("Magic + {l} = {} to boost {a}", magic + l),
+            format!("{} {l} ({page}): a Major Action; roll Magic + {l} = {} dice; each hit adds 1 to {a} for dice pools only (within the +4), for net hits rounds, then drain {l}.", p["name"].s(), magic + l));
+    }
+    if lv("Fortitude") > 0 { let p = at("Willpower") + magic; add("Fortitude", "other", "", false, format!("Willpower + Magic {p}"), format!("Fortitude (Deadly Arts p.170): a Minor Action and Willpower + Magic = {p} dice (threshold: the cause's net hits; a glitch fails) shake off Chilled, Confused, Dazed, Fatigued, Frightened, Immobilized, Nauseated, Panicked or Stilled.")); }
+    if lv("Empathic Healing") > 0 { let p = magic + at("Willpower"); add("Empathic Healing", "other", "", false, format!("Magic + Willpower {p}"), format!("Empathic Healing (Street Wyrd p.80): touch and Magic + Willpower = {p} dice (threshold 5 − the target's Essence); each hit moves a box of Physical damage from them to you, one box per Major Action.")); }
+    if lv("Pain Relief") > 0 { let p = at("Agility") + magic; add("Pain Relief", "other", "", false, format!("Agility + Magic {p}"), format!("Pain Relief (Street Wyrd p.83): a Major Action; Agility + Magic = {p} dice; each hit lets the target ignore a box of Stun for wound modifiers for Magic hours (or undoes Nerve Strike).")); }
+    if lv("Sharp Tongue") > 0 { let p = at("Charisma") + magic; add("Sharp Tongue", "other", "", false, format!("Charisma + Magic {p}"), format!("Sharp Tongue (Smooth Operations p.111): a Major Action; Charisma + Magic = {p} dice against Intuition + Willpower; net hits are unresisted Stun damage (or Dazed, with net hits of at least their Willpower).")); }
+    if lv("Pheromone Control") > 0 { let p = at("Charisma") + magic; add("Pheromone Control", "other", "", false, format!("Charisma + Magic {p}"), format!("Pheromone Control (Smooth Operations p.111): a Major Action; Charisma + Magic = {p} dice against Charisma + Willpower to give the chosen social status (net hits its level).")); }
+    if lv("Three-Dimensional Memory") > 0 {
+        let p = (at("Logic") + at("Intuition")).max(magic + at("Intuition")).max(at("Logic") + magic);
+        add("Three-Dimensional Memory", "other", "", false, format!("Memory {p}"), format!("Three-Dimensional Memory (Street Wyrd p.84): remembering a place you studied (a Major Action or more), Magic may replace Logic or Intuition in the Memory test: {p} dice; threshold 1 within a day, 2 a week, 3 a month, 4 longer."));
+    }
+    let rh = lv("Rapid Healing");
+    if rh > 0 { add("Rapid Healing", "other", "", false, format!("+{rh} hit{} on healing you", pl(rh)), format!("Rapid Healing {rh} (Core p.158): Healing tests on you get +{rh} hit{}.", pl(rh))); }
+    let mo = lv("Momentum");
+    if mo > 0 { add("Momentum", "other", "", false, format!("extended tests: {mo} step{} of the penalty ignored", pl(mo)), format!("Momentum {mo} (Street Wyrd p.82): in an extended test the −1 per interval starts {mo} interval{} later.", pl(mo))); }
+    if lv("Stillness") > 0 { add("Stillness", "skill", "Stealth", false, "searchers −2 while you keep still".into(), format!("Stillness (Deadly Arts p.172): a Minor Action; while you keep completely still (up to Magic × 2 = {} hours) motion, bio and noise sensors miss you, Perception + Intuition to find you takes −2 dice and detection spells −1; astral means still work.", magic * 2)); }
+    if lv("Traceless Walk") > 0 { add("Traceless Walk", "skill", "Stealth", false, "no tracks; trackers can't use Edge".into(), "Traceless Walk (Core p.158): you leave no tracks and set off no leg-triggered traps; Hearing tests to hear you and Outdoors tests to track you can't gain or spend Edge.".into()); }
+    out
+}
+/// the situational notes of the adept powers for one skill (Skills page Augmented by): "Great Leap: 12 jumping"
+pub fn situational_for_skill(sits: &[Sit], skill: &str) -> Vec<String> {
+    sits.iter().filter(|s| s.kind == "skill" && s.target.split('|').any(|t| t == skill)).map(|s| format!("{}: {}", s.power, s.short)).collect()
+}
+/// a weapon's situational adept powers (user's request, Jan 2027): (power, dice it adds, what it gives in our words) for the side panel;
+/// Hip Shooter on pistols (a holstered pistol: our reading, any pistol), Knife Fighter on blades (not implant weapons), Long Gunner on weapons
+/// reaching Far and Extreme (not vehicle-mounted), Nail Driver's die at Close / Near (its AR is in the AR column), Counterstrike on melee
+pub fn weapon_situational(ch: &V, x: &V, skill: &str, mounted: bool, pool: i64) -> Vec<(String, i64, String)> {
+    let mut out = vec![];
+    if mounted { return out; }
+    let lv = |p: &str| power_level(ch, p);
+    let area = x["area"].s();
+    let ar: Vec<String> = x["ar"].py().split('/').map(|s| s.trim().to_string()).collect();
+    let reaches = |k: usize| ar.get(k).map(|v| !(v.is_empty() || v == "—" || v == "-")).unwrap_or(false);
+    let (hs, kf, lg) = (lv("Hip Shooter"), lv("Knife Fighter"), lv("Long Gunner"));
+    if hs > 0 && area.contains("Pistol") {
+        out.push(("Hip Shooter".into(), hs, format!("Hip Shooter {hs} (Deadly Arts p.170): drawn from a holster, +2 Attack Rating at Close and Near, and +{hs} dice on the first attack after a successful Quick Draw ({} dice); not while grappled.", pool + hs)));
+    }
+    if kf > 0 && area == "Blades" && x["cat"].s() == "Melee" {
+        out.push(("Knife Fighter".into(), kf, format!("Knife Fighter {kf} (Deadly Arts p.170-171): drawn from a sheath, +3 Attack Rating at Close, and +{kf} dice on the first attack after a successful Quick Draw ({} dice); not while grappled.", pool + kf)));
+    }
+    if lg > 0 && x["cat"].s() == "Ranged" && reaches(3) && reaches(4) {
+        out.push(("Long Gunner".into(), lg, format!("Long Gunner {lg} (Deadly Arts p.171): a Minor Action; +2 Attack Rating at Far and Extreme, and +{lg} dice on the first attack in an engagement ({} dice).", pool + lg)));
+    }
+    if skill == "Firearms" && lv("Nail Driver") > 0 {
+        out.push(("Nail Driver".into(), 1, format!("Nail Driver (Deadly Arts p.171): +1 die at Close and Near range ({} dice; its +2 Attack Rating is in the AR column).", pool + 1)));
+    }
+    let ct = lv("Counterstrike");
+    if ct > 0 && (skill == "Close Combat" || skill == "Exotic Weapons") {
+        out.push(("Counterstrike".into(), ct, format!("Counterstrike {ct} (Street Wyrd p.79): after a successful Block, a Minor Action on your next turn adds {ct} dice plus the Block's net hits to your next attack on that attacker ({}+ dice).", pool + ct)));
+    }
+    out
+}
 /// rounds in one pack of ammunition (user's request, Dec 2026): the "Ammo: … (10 rounds)" / "(10)" items, bought by the pack
 pub fn rounds_per_pack(name: &str) -> Option<i64> {
     if !name.starts_with("Ammo:") { return None; }
@@ -2516,7 +2769,7 @@ pub fn compute(ch0: &V) -> V {
     r.set("racial", V::List(racial));
     r.set("racial_levels", rl.clone());
     let posneg: Vec<V> = pos.iter().chain(neg.iter()).cloned().collect();
-    // a random changeling's metagenic qualities bought at creation: at most 30 Karma, positive costs and negative bonuses
+    // a changeling with no collective: metagenic qualities bought at creation: at most 30 Karma, positive costs and negative bonuses
     // added (Companion p.118; user's reading, Dec 2026)
     let random_changeling = ch["collective"].s() == dt.data["random_collective"].s();
     // (a row counts only in its own block, as the sheet's G / H columns)
@@ -2526,6 +2779,7 @@ pub fn compute(ch0: &V) -> V {
         if !q["override"].blank() { n(&q["override"]) } else { &dt.quality[q["name"].s()]["karma"] * &vmax(&V::Int(1), &n(&q["level"])) }
     }).collect::<Vec<_>>().iter());
     let meta_over = random_changeling && meta_tot > dt.data["metagenic_cap"];
+    r.set("metagenic_total", meta_tot.clone());          // the Identity page's "N of 30 Karma"
     let qrow = |q: &V, want: &str| {
         let d_ = dt.quality.get(q["name"].s());
         let typ = if d_.is_none() { "Unknown".to_string() } else { d_["type"].py() };
@@ -3114,7 +3368,7 @@ pub fn career_raise(ch: &V, r: &V, kind: &str, name: &str) -> (V, V, String) {
 
 /// Why a quality can't be added now (user's request, Dec 2026: the Add quality picker lists these in red, with this as the hover
 /// text, and won't pick them), or None. The same rules as the quality status (a row added anyway reads the same problem), plus
-/// the limits an added row would break: six qualities and the 20 net bonus at creation (Core p.66), the random changeling's 30
+/// the limits an added row would break: six qualities and the 20 net bonus at creation (Core p.66), the 30 Karma of metagenic qualities with no collective
 /// Karma (Companion p.118), and in play the Karma for a positive one (2 x its Karma, Core p.69).
 pub fn quality_unavailable(ch: &V, r: &V, name: &str) -> Option<String> {
     let dt = data();
@@ -3142,7 +3396,7 @@ pub fn quality_unavailable(ch: &V, r: &V, name: &str) -> Option<String> {
         let now = r["positive"].l().iter().chain(r["negative"].l().iter()).filter(|q| is_metagenic(q["name"].s()) && !q["in_play"].truthy())
             .map(|q| (&q["cost"] + &q["bonus"]).num()).sum::<f64>();
         if now + karma.num() > dt.data["metagenic_cap"].num() {
-            return Some(format!("Would take your metagenic qualities past 30 Karma for a random changeling ({} now; Companion p.118)", fmt_num(&V::Float(now))));
+            return Some(format!("Would take your metagenic qualities past 30 Karma with no collective ({} now; Companion p.118)", fmt_num(&V::Float(now))));
         }
     }
     if creation {
@@ -3506,6 +3760,8 @@ pub fn with_ids(ch: &V) -> V {
 /// resolve_name), and the ids are dropped (the character in memory refers to items by name). A fitted item's contents
 /// naming a renamed host follow the rename.
 pub fn resolve_ids(ch: &mut V) {
+    // the collective "Random (no collective)" is "No collective" since Jan 2027 (Companion p.118)
+    if ch.is_dict() && ch["collective"].s() == "Random (no collective)" { ch.set("collective", "No collective"); }
     let mut renamed: BTreeMap<String, String> = BTreeMap::new();
     let fix = |row: &mut V, kind: &str, key: &str, idk: &str, renamed: &mut BTreeMap<String, String>| {
         if !row.is_dict() { return; }

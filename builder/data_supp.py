@@ -69,10 +69,15 @@ Q_EXTRA = [('Brumeur', 'Positive', 12, 1, '6 Karma for Awakened characters: type
            # Companion p.123 (a Metagenic Morphism; the parser skips a name starting with a digit): 5 Karma, or 10 for the version
            # without the drawbacks: level 2 here (user's request, Dec 2026)
            ('360 Degree Sight', 'Positive', 5, 2, 'Level 1 (5 Karma): with the drawbacks; level 2 (10 Karma): without them', 'Companion', 123,
-            'See Companion p.123.')]
+            'See Companion p.123.'),
+           # Companion p.119 (Beneficial Secretions and Spittle; cost "see text", so the parser skipped it; user's request, Jan 2027):
+           # Karma = the sum of the chosen vector(s), speed, power and effect costs, 9 to 30: 1 Karma per level, the level = that total
+           ('Natural Venom', 'Positive', 1, 30, 'Level = the Karma: vectors (contact 3, exhaled 3, injected 1, spat 5; one or more) + '
+            'speed (1 turn 3, immediate 5) + power (2 per level of Power, up to 4 levels) + effect (Stun 3, Physical 5); put the choices in Detail',
+            'Companion', 119, 'See Companion p.119.')]
 INFECTED = {'Bandersnatch', 'Banshee', 'Chiron', 'Dzoo-Noo-Qua', 'Ghoul', 'Gnawer', 'Goblin', 'Grendel', 'Harvester', 'Jabbawock',
             'Lamia', 'Loup-Garou', 'Mutaqua', 'Nibiinaabe', 'Nosferatu', 'Vampire', 'Wendigo'}
-Q_DROP = re.compile(r'^(Improved (Body|Armor|Handling|Seating|Size|Acceleration|Speed Interval|Top Speed|Cargo Space)|Easily Modified|Own Qualities|'
+Q_DROP = re.compile(r'^(Metagenic Morphisms$|Improved (Body|Armor|Handling|Seating|Size|Acceleration|Speed Interval|Top Speed|Cargo Space)|Easily Modified|Own Qualities|'
                     r'Customization|Dependents, SINner\)|Always Late\)|Affiliation \(Group\)|Infestation|Counterstrike|Freefall|Great Leap|'
                     r'Adrenaline Boost|Attribute Boost|Combat Sense|Critical Strike|Improved Ability|Improved Physical|Improved Reflexes|'
                     r'Mystic Armor|Pain Resistance|Rapid Healing|Representation I/II)')
@@ -779,7 +784,7 @@ def _gills(base, karma, usual, before, after):
 COLLECTIVES = [
     # not every changeling fits a collective (Companion p.118, Random Selection): no qualities of its own, its metagenic
     # qualities bought as usual (user's request, Dec 2026)
-    ("Random (no collective)", "Any", 0, "Any", []),
+    ("No collective", "Any", 0, "Any", []),          # Companion p.118: a changeling fitting none (was "Random (no collective)")
     ("Monolith", "Andean and Alpine", 15, "Human, ork, troll",
      [("Granite", "", ""), ("Magnetosense", "", ""), ("Thermographic Vision", "", ""), ("Stubby Arms", "", "")]),
     ("Raptor (feathers)", "Andean and Alpine", 15, "Elf, human",

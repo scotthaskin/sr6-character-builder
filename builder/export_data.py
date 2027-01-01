@@ -99,7 +99,7 @@ data = {
     "limb_group": g["LIMB_GROUP"],          # one per side / one pair (build.py)
     "qty_one": sorted(g["QTY_ONE"]),          # quantity always 1 (qty_one.py)
     "dr_group": {k: list(v) for k, v in g["DR_GROUP"].items()},
-    "qual_needs": g["QUAL_NEEDS"], "qual_detail": g["QUAL_DETAIL"], "qual_needs_msg": g["QUAL_NEEDS_MSG"], "metagenic": g["METAGENIC"], "metagenic_msg": g["METAGENIC_MSG"], "metagenic_cap": g["METAGENIC_CAP"], "metagenic_cap_msg": g["METAGENIC_CAP_MSG"], "random_collective": g["RANDOM_COLL"], "foci": g["FOCI"], "metamagics": [dict(zip(["name", "who", "src", "page", "multi", "text"], m)) for m in g["METAMAGICS"]], "metamagic_who_msg": g["METAMAGIC_WHO_MSG"], "metamagic_needs": g["METAMAGIC_NEEDS"],
+    "qual_needs": g["QUAL_NEEDS"], "qual_detail": g["QUAL_DETAIL"], "qual_needs_msg": g["QUAL_NEEDS_MSG"], "metagenic": g["METAGENIC"], "metagenic_cat": g["METAGENIC_CAT"], "metagenic_cats": {t_: list(c_) for t_, c_ in g["METAGENIC_CATS"].items()}, "metagenic_msg": g["METAGENIC_MSG"], "metagenic_cap": g["METAGENIC_CAP"], "metagenic_cap_msg": g["METAGENIC_CAP_MSG"], "random_collective": g["RANDOM_COLL"], "foci": g["FOCI"], "metamagics": [dict(zip(["name", "who", "src", "page", "multi", "text"], m)) for m in g["METAMAGICS"]], "metamagic_who_msg": g["METAMAGIC_WHO_MSG"], "metamagic_needs": g["METAMAGIC_NEEDS"],
     "mentors": [dict(zip(["name", "src", "page", "all", "magician", "adept", "disadvantage"], m[:7]),
                      free=(dict(zip(["power", "count", "details"], m[7])) if m[7] else None)) for m in g["MENTORS"]],
     "mentor_know": g["MENTOR_KNOW"], "mentor_sides": g["MENTOR_SIDES"], "focus_bond": g["FOCUS_BOND"],

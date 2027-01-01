@@ -74,6 +74,11 @@ pub fn show(app: &mut App, ui: &mut Ui) {
     // ---- the weapons: dice pool and Attack Rating each (user's request, Dec 2026: a section of its own; the Gear page's Combat panel
     // checkbox leaves one out); unarmed first (its AR is also in the Combat box)
     let weapons = rules::weapon_pools(&app.ch, &r);
+    // the wound modifier (user's request, Jan 2027): taken off the pools shown, "(−N)" beside them, amber
+    let (pen, why) = super::condition::current_wounds(&app.ch, &r);
+    let wounded = |p: i64, how: &str| -> (String, String) {
+        if pen > 0 { (format!("{} (−{pen})", (p - pen).max(0)), format!("{how}\n−{pen} wound modifier ({why}) = {}", (p - pen).max(0))) } else { (p.to_string(), how.to_string()) }
+    };
     {
         ui.group(|ui| {
             ui.strong("Weapons");
@@ -81,13 +86,30 @@ pub fn show(app: &mut App, ui: &mut Ui) {
                 ui.label(""); ui.label("Pool").tip("Dice pool (hover a weapon for how it was worked out)"); ui.label("AR").tip("Attack Rating at close / near / medium / far / extreme range"); ui.end_row();
                 let (p, h) = rules::unarmed_pool(&app.ch, &r);
                 let ar_h = how("Attack Rating, unarmed");
-                ui.label("Unarmed").tip(&h); ui.strong(num(&p)).tip(&h); ui.label(num(&d["Attack Rating, unarmed"])).tip(&ar_h); ui.end_row();
+                // situational adept powers beside the weapon: "13 w/ Hip Shooter" (user's request, Jan 2027; not added to the pool)
+                let sit_label = |name: String, sits: &[(String, i64, String)], p: i64| -> String {
+                    if sits.is_empty() { return name; }
+                    format!("{name} — {}", sits.iter().map(|(pw, dv, _)| format!("{} w/ {pw}", (p - pen).max(0) + dv)).collect::<Vec<_>>().join(", "))
+                };
+                let sit_how = |h: &str, sits: &[(String, i64, String)]| -> String {
+                    if sits.is_empty() { h.to_string() } else { format!("{h}\n{}\n(situational: not in the pool)", sits.iter().map(|x| x.2.clone()).collect::<Vec<_>>().join("\n")) }
+                };
+                let us = rules::weapon_situational(&app.ch, &crate::d! {"cat" => "Melee", "area" => "Unarmed", "ar" => ""}, "Close Combat", false, p.int());
+                let (uv, uh) = wounded(p.int(), &sit_how(&h, &us));
+                ui.label(sit_label("Unarmed".into(), &us, p.int())).tip(&uh);
+                if pen > 0 { ui.colored(uv, WARN_FG, true); ui.tip_last(&uh); } else { ui.strong(uv).tip(&uh); }
+                ui.label(num(&d["Attack Rating, unarmed"])).tip(&ar_h); ui.end_row();
                 for w in &weapons {
-                    let how = w["how"].py();
-                    // a weapon on a drone: your pool / the drone's autopilot pool
-                    let v = if w["drone_pool"].is_none() { num(&w["pool"]) } else { format!("{} / drone {}", num(&w["pool"]), num(&w["drone_pool"])) };
+                    let row = w["row"].int() as usize;
+                    let mounted = !w["drone_pool"].is_none() || w["name"].s().contains(" (on ");
+                    let sits = rules::weapon_situational(&app.ch, &r["gear"][row], w["skill"].s(), mounted, w["pool"].int());
+                    let (pv, how) = wounded(w["pool"].int(), &sit_how(&w["how"].py(), &sits));
+                    // a weapon on a drone: your pool / the drone's autopilot pool (the drone isn't hurt by your wounds)
+                    let v = if w["drone_pool"].is_none() { pv } else { format!("{pv} / drone {}", num(&w["drone_pool"])) };
                     let (ar, ar_how) = ar_shown(app, &r, w);
-                    ui.label(w["name"].py()).tip(&how); ui.strong(v).tip(&how); ui.label(ar).tip(&ar_how); ui.end_row();
+                    ui.label(sit_label(w["name"].py(), &sits, w["pool"].int())).tip(&how);
+                    if pen > 0 { ui.colored(v, WARN_FG, true); ui.tip_last(&how); } else { ui.strong(v).tip(&how); }
+                    ui.label(ar).tip(&ar_how); ui.end_row();
                 }
                 // ammunition: rounds left, counted down one at a time (user's request, Dec 2026)
                 for i in 0..app.ch["gear"].len() {
@@ -143,6 +165,19 @@ pub fn show(app: &mut App, ui: &mut Ui) {
             }
         });
     });
+    // ---- adept powers that help in a situation (user's request, Jan 2027): shown, not added to any pool
+    let sits = rules::situational_powers(&app.ch, &r);
+    if !sits.is_empty() {
+        ui.group(|ui| {
+            ui.strong("Adept powers (situational)");
+            ui.grid(false, |ui| {
+                for s_ in &sits {
+                    let t = format!("{}{}", s_.text, if s_.edge { "\nGives Edge (at most 2 gained in a combat round, Core p.45)." } else { "" });
+                    ui.label(&s_.power).tip(&t); ui.label(&s_.short).tip(&t); ui.end_row();
+                }
+            });
+        });
+    }
     // ---- the damage tracks: boxes, and the damage taken (the same values as the Condition page)
     ui.group(|ui| {
         ui.strong("Condition");

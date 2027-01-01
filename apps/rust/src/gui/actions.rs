@@ -227,7 +227,13 @@ pub fn dice(app: &App, name: &str) -> Option<(String, String)> {
     if ["Block", "Dodge", "Hit the Dirt", "Full Defense", "Avoid Incoming"].contains(&name) && cs > 0 { add += cs; parts.push(format!("+{cs} Combat Sense")); }
     if ["Block", "Dodge", "Hit the Dirt", "Full Defense"].contains(&name) && ss > 0 { add += ss; parts.push(format!("+{ss} Side Step")); }
     let (v, how) = if add > 0 { let t = v.parse::<i64>().unwrap_or(0) + add; (t.to_string(), format!("{how}\n{} (adept powers) = {t}", parts.join(" "))) } else { (v, how) };
-    Some((v, format!("{how}\nWound and situational modifiers aren't added.")))
+    // the wound modifier (Core p.38; user's request, Jan 2027): taken off the dice shown, with a note
+    let (pen, why) = super::condition::current_wounds(ch, r);
+    if pen > 0 && !v.starts_with('+') {
+        let w = super::condition::minus_wounds(&v, pen);
+        return Some((format!("{w} (−{pen})"), format!("{how}\n−{pen} wound modifier ({why}) = {w}\nSituational modifiers aren't added.")));
+    }
+    Some((v, format!("{how}\nSituational modifiers aren't added.")))
 }
 /// the Defense test against an attack (Core p.41, p.105; user's request, Dec 2026: in the side panel's Combat box): Reaction + Intuition,
 /// + Combat Sense (Core p.156); the hover lists what the defensive actions make of it
@@ -235,14 +241,17 @@ pub fn defense_test(app: &App) -> (i64, String) {
     let (ch, r) = (&app.ch, &app.r);
     let at = |a: &str| super::matrix::attr(ch, r, a);
     let cs = rules::power_level(ch, "Combat Sense");
-    let v = at("Reaction") + at("Intuition") + cs;
-    let mut how = vec![format!("Defense test against an attack (Core p.105): Reaction {} + Intuition {}{} = {v} dice", at("Reaction"), at("Intuition"),
+    let full = at("Reaction") + at("Intuition") + cs;
+    let (pen, why) = super::condition::current_wounds(ch, r);
+    let v = (full - pen).max(0);
+    let mut how = vec![format!("Defense test against an attack (Core p.105): Reaction {} + Intuition {}{} = {full} dice", at("Reaction"), at("Intuition"),
         if cs > 0 { format!(" + {cs} Combat Sense") } else { String::new() })];
+    if pen > 0 { how.push(format!("−{pen} wound modifier ({why}) = {v}")); }
     how.push("Your hits are taken off the attacker's; what's left are the attacker's net hits (a tie or better: a miss).".into());
     for a in ["Block", "Dodge", "Full Defense", "Hit the Dirt"] {
         if let Some((d, _)) = dice(app, a) { how.push(format!("With {a}: {d}")); }
     }
-    how.push("Wound and situational modifiers aren't added.".into());
+    how.push("Situational modifiers aren't added.".into());
     (v, how.join("\n"))
 }
 /// the ticked actions the character can use, for the side panel
@@ -338,7 +347,11 @@ fn maneuvers(app: &mut App, ui: &mut Ui) {
              threshold by 2 or more gives a point of Edge, which the leader hands to one of them.");
     let mut you = vec![if sut { "You have Small Unit Tactics.".to_string() } else { "You don't have the Small Unit Tactics knowledge skill (add it on the Skills page to lead).".to_string() }];
     match maneuver_pool(app) {
-        Some((p, how)) => you.push(format!("Your roll as leader: {p} dice ({how}).")),
+        Some((p, how)) => {
+            let (pen, _) = super::condition::current_wounds(&app.ch, &app.r);
+            you.push(if pen > 0 { format!("Your roll as leader: {} dice with your wound modifier −{pen} ({p} unhurt: {how}).", (p - pen).max(0)) }
+                     else { format!("Your roll as leader: {p} dice ({how}).") });
+        }
         None => you.push("You can't make the leader's roll (no Influence).".into()),
     }
     if cc {
@@ -384,6 +397,17 @@ fn edge(app: &mut App, ui: &mut Ui) {
     if !gifts.is_empty() {
         ui.label(format!("Your mentor spirit ({}): {}.", app.ch["magic"]["mentor"].py(), gifts.iter().map(|g| g.text.clone()).collect::<Vec<_>>().join("; ")));
         ui.hint("The book gives no minimum: a 1-Edge boost is shown as still costing 1 (our reading).");
+    }
+    // adept powers that give Edge in a situation (user's request, Jan 2027)
+    let gains: Vec<rules::Sit> = rules::situational_powers(&app.ch, &app.r).into_iter().filter(|s| s.edge).collect();
+    if !gains.is_empty() {
+        ui.label("Edge from your adept powers:");
+        ui.grid(true, |ui| {
+            for h in ["Power", "When"] { ui.strong(h); }
+            ui.end_row();
+            for g in &gains { ui.strong(&g.power).tip(&g.text); ui.label(&g.short).tip(&g.text); ui.end_row(); }
+        });
+        ui.hint("Edge still can't go above your Edge rating, and at most 2 Edge can be gained in a combat round (Core p.45).");
     }
     ui.strong("Edge Boosts");
     ui.grid(true, |ui| {

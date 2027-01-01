@@ -114,7 +114,7 @@ pub enum Act {
 pub enum PriceThen { Buy { name: String, host: Option<usize> }, Sell { gone: Vec<usize>, paid: V, name: String },
                      /// repairing a vehicle, drone or device on the Condition page (user's request, Dec 2026): the cost goes on the nuyen log
                      Repair { row: usize, name: String } }
-pub enum PickFor { Quality(String), Spells, Formulas, Mentor, Powers, Forms, MartialArts, Knowledge, Metamagics, LifeModules }
+pub enum PickFor { Quality(String), Metagenic, Spells, Formulas, Mentor, Powers, Forms, MartialArts, Knowledge, Metamagics, LifeModules }
 
 pub enum Dlg {
     Message { title: String, text: String },
@@ -190,6 +190,7 @@ pub struct PageState {
     pub g_search: String, pub g_type: String, pub g_avail: bool, pub g_sel: Option<String>, pub g_sort: Option<(usize, bool)>, pub g_open: std::collections::HashSet<String>, pub o_collapse_empty: bool, pub o_jump: bool, pub undo_req: Option<String>,
     pub o_search: String, pub o_type: String, pub o_sel: Option<usize>,
     pub q_sel: Option<(String, usize)>,
+    pub meta_roll: String,          // the last "Roll a random trait" result (Identity page, no collective)
     pub gen_arch: Option<usize>,          // Generate Character page
     /// the character open before the last Generate or Reset to defaults (the Generate page's Undo): (character, file, unsaved changes)
     pub gen_prev: Option<(V, Option<String>, bool)>,

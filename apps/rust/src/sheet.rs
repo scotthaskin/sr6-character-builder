@@ -305,6 +305,12 @@ pub fn html_sheet(ch: &V, r: &V, version: &str) -> String {
             let rows: Vec<Vec<String>> = r["powers"].l().iter().map(|p| vec![format!("<b>{}</b>", escv(&p["name"])), escv(&p["detail"]),
                 if p["level"].truthy() { num(&p["level"]) } else { String::new() }, num(&p["pp"])]).collect();
             parts += &table(&["Adept power", "Detail", "Level", "PP"], &rows, &[]);
+            // what they give in a situation (user's request, Jan 2027)
+            let sits = rules::situational_powers(ch, r);
+            if !sits.is_empty() {
+                let rows: Vec<Vec<String>> = sits.iter().map(|x| vec![format!("<b>{}</b>", esc(&x.power)), esc(&x.short)]).collect();
+                parts += &table(&["Situational power", "What it gives (not in the pools)"], &rows, &[]);
+            }
         }
         if r["forms"].len() > 0 {
             let rows: Vec<Vec<String>> = r["forms"].l().iter().map(|f| vec![format!("<b>{}</b>", escv(&f["name"])), gv(f, "fade"), gv(f, "duration")]).collect();

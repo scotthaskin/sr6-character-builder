@@ -110,7 +110,7 @@ pub fn identity_rows(app: &mut App, ui: &mut Ui, generate: bool) {
             if !c.is_empty() { app.ch["metatype"] = V::from(c[rb(c.len())].as_str()); }
         }
         // SURGE collective (Sixth World Companion p.117): optional, chosen with the metatype, so on the same row
-        ui.label("SURGE").tip("SURGE collective, optional (Sixth World Companion p.117): a changeling's set of metagenic qualities found together in one \
+        ui.label("SURGE collective").tip("Optional (Sixth World Companion p.117): a changeling's set of metagenic qualities found together in one \
             region. It costs its Karma and its qualities are racial (free, outside the six-quality limit). Each is usually seen in certain metatypes, but \
             isn't limited to them.");
         combo(ui, "collective", &mut app.ch["collective"], &colls, 220.0);
@@ -194,6 +194,7 @@ pub(crate) fn identity(app: &mut App, ui: &mut Ui) {
                         t }).collect();
                     ui.para(format!("SURGE collective {} ({}; Companion p.{}): {}", c["name"].py(), c["region"].py(), c["page"].py(), qs.join(", ")));
                     ui.label(format!("Karma cost: {} · usually: {}", c["karma"].py(), c["usual"].py()));
+                    if c["name"].s() == dt.data["random_collective"].s() { metagenic_section(app, ui); }
                 }
             });
         }
@@ -576,6 +577,7 @@ fn contents_tip(kind: &str, name: &str, none: bool) -> String {
 // ============================================================================================== Skills
 pub(crate) fn skills(app: &mut App, ui: &mut Ui) {
     let r = app.r.clone();
+    let sits = rules::situational_powers(&app.ch, &r);          // adept powers' situational bonuses (user's request, Jan 2027)
     let dt = rules::data();
     let career = app.career();
     let manual = app.ch["manual"].truthy();
@@ -678,7 +680,14 @@ pub(crate) fn skills(app: &mut App, ui: &mut Ui) {
             {          // the mentor spirit's Edge Boost discount on this skill (user's request, Dec 2026)
                 let mut a = x["augmented_by"].py();
                 for t in rules::mentor_notes(&app.ch, "skill", &nm) { if !a.is_empty() { a.push_str(", "); } a.push_str(&t); }
+                // adept powers that help in a situation: shown, not added to the pool (user's request, Jan 2027)
+                let st = rules::situational_for_skill(&sits, &nm);
+                for t in &st { if !a.is_empty() { a.push_str(", "); } a.push_str(t); }
                 ui.label(a);
+                if !st.is_empty() {
+                    let tips: Vec<String> = sits.iter().filter(|x| x.kind == "skill" && x.target.split('|').any(|t| t == nm)).map(|x| x.text.clone()).collect();
+                    ui.tip_last(&format!("{}\nSituational: not added to the pool.", tips.join("\n")));
+                }
             }
             if career {
                 let cs = &r["career"]["skills"][nm.as_str()];
@@ -810,6 +819,58 @@ pub fn book_html(src: &str, page: &str, name: &str) -> String {
     }
 }
 
+/// a changeling with no SURGE collective (Companion p.118; user's request, Jan 2027): the metagenic qualities taken at creation, their
+/// total against the 30 Karma cap (the engine's sum: positive costs plus negative bonuses), a picker of only the metagenic qualities, and
+/// the book's random roll (a D6 for positive / negative, a second for the category), which opens the picker on that category
+fn metagenic_section(app: &mut App, ui: &mut Ui) {
+    let dt = rules::data();
+    let cap = dt.data["metagenic_cap"].int();
+    let tot = rules::n(&app.r["metagenic_total"]).num();
+    let txt = format!("Metagenic qualities: {} of {cap} Karma", num(&V::Float(tot)));
+    if tot > cap as f64 { ui.colored(txt, BAD_FG, true); } else { ui.strong(txt); }
+    ui.tip_last("Without a collective, a changeling chooses metagenic qualities at creation up to 30 Karma: positive costs and negative \
+                 bonuses added together (Companion p.118). They're bought on the Qualities page like any quality.");
+    let mut taken = vec![];
+    for (key, f) in [("positive", "cost"), ("negative", "bonus")] {
+        for q in app.r[key].l() {
+            if rules::is_metagenic(q["name"].s()) && !q["in_play"].truthy() { taken.push(format!("{} ({})", q["name"].py(), num(&q[f]))); }
+        }
+    }
+    ui.label(if taken.is_empty() { "None taken yet.".to_string() } else { format!("Taken: {}", taken.join(", ")) });
+    ui.horizontal(|ui| {
+        if ui.button("Add metagenic quality…").tip("Only the metagenic qualities (Companion p.118-130), with their category").clicked() { open_metagenic_picker(app, None); }
+        if ui.button("Roll a random trait").tip("Companion p.118: a D6, odd positive / even negative, then a D6 for the category; you pick the quality").clicked() {
+            let (a, b) = (crate::gui::generate::random_below(6) + 1, crate::gui::generate::random_below(6) + 1);
+            let kind = if a % 2 == 1 { "Positive" } else { "Negative" };
+            let cat = dt.data["metagenic_cats"][kind].l()[b - 1].py();
+            app.st.meta_roll = format!("Rolled {a} ({}) and {b}: {cat}", kind.to_lowercase());
+            open_metagenic_picker(app, Some(cat));
+        }
+    });
+    if !app.st.meta_roll.is_empty() { ui.hint(&app.st.meta_roll.clone()); }
+}
+/// the metagenic quality picker, filtered to a category when given (the random roll)
+pub fn open_metagenic_picker(app: &mut App, cat: Option<String>) {
+    let dt = rules::data();
+    let mut rows: Vec<V> = dt.data["metagenic"].l().iter().map(|nm| {
+        let q = &dt.quality[nm.s()];
+        let mut r = q.clone();
+        r.set("category", dt.data["metagenic_cat"][nm.s()].clone());
+        r.set("kind", q["type"].clone());
+        r.set("src_p", format!("{} p.{}", q["src"].py(), q["page"].py()));
+        // red with the reason when it can't be taken (over the 30 Karma included)
+        if let Some(w) = rules::quality_unavailable(&app.ch, &app.r, nm.s()) { r.set("_why", w); }
+        r
+    }).collect();
+    rows.sort_by_key(|q| nat_key(q["name"].s()));
+    let mut cats = vec!["All".to_string()];
+    for k in ["Positive", "Negative"] { cats.extend(dt.data["metagenic_cats"][k].l().iter().map(|c| c.py())); }
+    let chosen = cat.and_then(|c| cats.iter().position(|x| *x == c)).unwrap_or(0);
+    app.dialogs.push(Dlg::Picker { picker: Picker { hide_bad: false, widths: vec![230.0, 60.0, 80.0, 220.0, 120.0], title: "Add metagenic quality".into(), rows,
+        multi: false, search: String::new(), selected: vec![], sort: None, custom: vec![], by: None, filter: Some(("category".into(), cats, chosen)),
+        columns: [("Quality", "name"), ("Karma", "karma"), ("Type", "kind"), ("Category", "category"), ("Source", "src_p")].iter().map(|(a, b)| (a.to_string(), b.to_string())).collect(),
+        detail: quality_detail }, target: PickFor::Metagenic });
+}
 /// the mentor spirit picker (user's request, Dec 2026): what every follower, magicians and adepts get and the drawback test in
 /// columns, sortable by a header click
 fn open_mentor_picker(app: &mut App) {
@@ -1041,6 +1102,13 @@ pub fn picked(app: &mut App, target: PickFor, names: Vec<String>) {
             app.st.q_search.clear();
         }
         // in play a new spell / complex form costs 5 Karma on the Karma log (Core p.69; p.68 table footnote: not bought at creation), asked like any spending
+        // a metagenic quality from the no-collective picker: into the positive or negative block by its type
+        PickFor::Metagenic => {
+            for nm in names {
+                let key = if rules::data().quality[nm.as_str()]["type"].s() == "Negative" { "negative" } else { "positive" };
+                picked(app, PickFor::Quality(key.into()), vec![nm]);
+            }
+        }
         PickFor::Spells => { for nm in names { if !app.ch["magic"]["spells"].l().iter().any(|x| x.s() == nm) {
             app.ch["magic"]["spells"].push(nm.as_str());
             if career { app.log_raise("Spell", &nm, V::from(""), "Learned on the Magic page", ""); } } } app.st.sp_search.clear(); }
