@@ -86,7 +86,6 @@ pub fn page(app: &mut App, ui: &mut Ui) {
     let lr = r["lifepath"].clone();
     let career = app.career();
     ui.heading("Life Path");
-    ui.colored("Experimental (Interface > Experimental features): still being worked on; check the result against the book.", 0x9a6700, false);
     ui.hint("Sixth World Companion p.31-48: build the character from their life. The three opening modules set the metatype, \
              the first skills and the best attribute; then choose eight adult modules (one may be taken twice). The modules give the \
              starting attributes and skills, the nuyen, the knowledge skills and the contact points; afterwards spend the 50 Karma \

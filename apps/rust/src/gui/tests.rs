@@ -3852,7 +3852,7 @@ fn experimental_features_menu() {
         let ui = shown(app);
         ui.cells().into_iter().find(|c| c.kind == ui::K_COMBO && c.opts.iter().any(|o| o == "Sum-to-Ten")).map(|c| c.opts.to_vec()).unwrap()
     };
-    assert!(!methods(&mut app).contains(&"Life Path".to_string()), "no Life Path while off");
+    assert!(methods(&mut app).contains(&"Life Path".to_string()), "Life Path is offered with experimental features off (out of experimental, Jan 2027)");
     let nav = |app: &mut App| -> Vec<String> { app.view()["nav"].as_array().unwrap().iter().map(|n| n["text"].as_str().unwrap().to_string()).collect() };
     assert_eq!(nav(&mut app).last().unwrap(), "Generate Character", "the Generate page is listed, last, with experimental features off");
     app.menu(&format!("page:{GENERATE_PAGE}"));

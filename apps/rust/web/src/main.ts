@@ -87,8 +87,8 @@ function viewMenu(v: View): { title: string; items: MItem[] }[] {
                                               { label: `${v.classic ? "✓ " : ""}Classic (Chummer-style)`, cmd: "interface:classic" },
                                               // the original interface's side panel in play (user's request, Dec 2026); the Classic one is never hidden
                                               ...(v.classic ? [] : [{ label: "", sep: true }, { label: `${v.sideShown ? "✓ " : ""}Side panel`, cmd: "side_panel" }]),
-                                              // experimental features, both interfaces (user's request, Dec 2026: off by default)
-                                              { label: "", sep: true }, { label: `${v.experimental ? "✓ " : ""}Experimental features`, cmd: "experimental" }] as MItem[] };
+                                              // the Experimental features item is hidden (user's request, Jan 2027: nothing behind it now); the command stays
+                                              ] as MItem[] };
   if (v.classic) {
     return [{ title: "View", items: v.classic.tabs.map((t, k) => ({ label: t.text, cmd: `ctab:${t.i}`, key: k < 9 ? `Ctrl+${PAGE_KEYS[k]}` : undefined })) }, iface];
   }

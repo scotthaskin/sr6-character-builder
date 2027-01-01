@@ -868,10 +868,9 @@ impl App {
             && !(k == LIFEPATH_PAGE && !crate::lifepath::is_lp(&self.ch))
             || k == GENERATE_PAGE
     }
-    /// the creation methods offered: Life Path only with experimental features on (user's request, Dec 2026), or when the character
-    /// already uses it (so an older file stays editable)
+    /// the creation methods offered (Life Path was experimental until Jan 2027)
     pub fn methods(&self) -> Vec<String> {
-        rules::METHODS.iter().filter(|m| **m != crate::lifepath::METHOD || self.settings.experimental || crate::lifepath::is_lp(&self.ch)).map(|m| m.to_string()).collect()
+        rules::METHODS.iter().map(|m| m.to_string()).collect()          // Life Path out of experimental (user's request, Jan 2027)
     }
     pub fn view(&mut self) -> serde_json::Value {
         if (self.page == MAGIC_PAGE || self.page == TRANSHUMAN_PAGE || self.page == LIFEPATH_PAGE || self.page == GENERATE_PAGE) && !self.page_shown(self.page) { self.page = 0; }          // became Mundane (or opened one) there
